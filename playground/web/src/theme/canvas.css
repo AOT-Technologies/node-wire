@@ -1,0 +1,28 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* React Flow mapped to tokens. Its own stylesheet is layered below ours so the mapping wins. */
+@import "@xyflow/react/dist/base.css" layer(base);
+@layer components {
+  .react-flow {
+    --xy-background-color: var(--nw-bg);
+    --xy-background-pattern-color: var(--nw-line);
+    --xy-edge-stroke: var(--nw-control);
+    --xy-edge-stroke-selected: var(--nw-focus);
+    --xy-edge-stroke-width: 1.5;
+    --xy-connectionline-stroke: var(--nw-fg-2);
+    --xy-connectionline-stroke-width: 1.5;
+    --xy-node-background-color: var(--nw-raised);
+    --xy-node-border-radius: var(--nw-radius-card);
+    --xy-handle-background-color: var(--nw-muted);
+    --xy-handle-border-color: var(--nw-bg);
+    --xy-selection-background-color: var(--nw-hover);
+    --xy-selection-border: 1px dotted var(--nw-control);
+    --xy-attribution-background-color: transparent;
+    background: var(--nw-bg);
+  }
+  .react-flow__node { font-family: var(--nw-font-ui); }
+  .react-flow__node-step { padding: 0; border: none; background: transparent; box-shadow: none; width: auto; border-radius: var(--nw-radius-card); }
+  .react-flow__node-step.selected, .react-flow__node-step:focus, .react-flow__node-step:focus-visible { box-shadow: none; outline: none; }
+  .react-flow__edge.selected .react-flow__edge-path { stroke: var(--nw-focus); stroke-width: 2.5; }
+  .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; }
+}

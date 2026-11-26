@@ -107,6 +107,18 @@ def _add_from_openapi_arguments(parser: argparse.ArgumentParser) -> None:
         metavar="NAME=VALUE",
         help="Header sent on every request (repeatable); ${VAR} is read from the environment",
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Codegen + gate into a scratch folder only: nothing is promoted into the repo, "
+        "no MCP hand-off, no wiring. Writes report.json (--report-path) either way",
+    )
+    parser.add_argument(
+        "--scratch-dir",
+        type=Path,
+        default=None,
+        help="With --check-only: keep the generated package here for inspection",
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
 
 
@@ -131,6 +143,8 @@ def _run_from_openapi(args: argparse.Namespace) -> None:
             report_path=args.report_path,
             auth=args.auth,
             headers=args.headers,
+            check_only=args.check_only,
+            scratch_dir=args.scratch_dir,
         )
     except UsageError as exc:
         print(f"usage error: {exc}", file=sys.stderr)

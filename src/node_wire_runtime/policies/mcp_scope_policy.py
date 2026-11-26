@@ -203,7 +203,7 @@ def load_scope_map_from_env() -> dict[str, str]:
         # Mirror MCP auth bootstrap behavior: recover config from project .env
         # when launch paths inherit incomplete shell env. Use override=False so
         # explicitly set variables (e.g. pytest conftest, production injection) are not
-        # stomped by repo .env — same as playground/scenarios load_dotenv().
+        # stomped by repo .env (load_dotenv never overrides keys already set).
         if os.environ.get("NW_REST_LOAD_DOTENV", "true").lower() not in ("0", "false", "no"):
             _load_scope_dotenv_once()
         raw = os.environ.get("NW_MCP_ACTION_SCOPE_MAP_JSON")

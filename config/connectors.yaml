@@ -6,7 +6,7 @@
 # connectors.yaml — Node Wire connector configuration
 #
 # REST API auth (not stored here; set in environment):
-#   NW_REST_API_KEY — required for /connectors, /playground, /scenarios unless NW_REST_AUTH_DISABLED=true
+#   NW_REST_API_KEY — required for /connectors and /v1 unless NW_REST_AUTH_DISABLED=true (the opt-in /playground is public)
 #
 # SECURITY RULE: This file must never contain secrets.
 #   - Non-sensitive config (base_url, host, port) → safe in YAML

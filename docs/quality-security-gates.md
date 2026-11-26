@@ -33,8 +33,7 @@ The workflow also runs these jobs:
 - `Published packages`: installs `node-wire-runtime`, `-bindings`, and `-toolhive` on Python 3.11 and 3.12 and runs the tests that need nothing else.
 - `Pytest matrix complete`: an always-run gate that reports the matrix result under one stable check name.
 - `Patch coverage`: on pull requests, fails when changed lines are covered less than 80%.
-
-Playground integration tests remain manual (`workflow_dispatch`) on Ubuntu only.
+- `Playground (frontend checks + e2e)`: on Ubuntu, runs the playground frontend's type check, ESLint + Stylelint, Vitest and build, then the Playwright journeys in `tests/playground/` (stub Claude Code, fake local model, no credentials).
 
 Workflow: `.github/workflows/lint.yml` also runs `lockfile-check` (`uv lock --check`) to fail PRs when `pyproject.toml` changes without an updated `uv.lock`.
 

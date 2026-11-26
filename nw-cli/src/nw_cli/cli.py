@@ -747,6 +747,43 @@ def _build_project_image(project: Path, tag: str, *, image: str | None = None) -
         progress.result("Image", image)
 
 
+@app.command("playground")
+@guard
+def playground(
+    port: Optional[int] = typer.Option(
+        None, "--port", help="Port to serve on (default 8000, or the next free one)"
+    ),
+    no_open: bool = typer.Option(False, "--no-open", help="Don't open the browser"),
+    dev: bool = typer.Option(
+        False, "--dev", help="Frontend dev mode: Vite with HMR + server auto-reload"
+    ),
+    kit: bool = typer.Option(False, "--kit", help="Open the component catalogue (/playground/kit)"),
+    allow_with_auth: bool = typer.Option(
+        False,
+        "--allow-with-auth",
+        help="Start even though REST auth is configured (the playground API is unauthenticated)",
+    ),
+    rebuild: bool = typer.Option(False, "--rebuild", help="Rebuild the frontend even if unchanged"),
+) -> None:
+    """Start the local playground: builds the frontend if it changed, then serves it."""
+    # Imported lazily: the other commands never pay for uvicorn or the REST app.
+    from nw_cli.playground import PlaygroundError, run
+
+    try:
+        run(
+            port=port,
+            open_browser=not no_open,
+            dev=dev,
+            kit=kit,
+            allow_with_auth=allow_with_auth,
+            rebuild=rebuild,
+            log=lambda msg: console.print(msg, highlight=False),
+        )
+    except PlaygroundError as exc:
+        ui.error(str(exc))
+        raise typer.Exit(1) from None
+
+
 @app.command("gen-stacklok")
 @guard
 def gen_stacklok(

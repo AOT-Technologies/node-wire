@@ -49,7 +49,12 @@ exposure: github: 9 of 1239 actions (DELETE 1, GET 4, PATCH 1, POST 2, PUT 1)
 
 ## What a hidden action looks like
 
-Hiding is enforced in two places. **Listings** leave it out, so clients never see it: no REST route (and none in `/openapi.json` or the playground), no MCP tool in `tools/list`, no hit in `nw_search_tools`, no tool in a stacklok server. **The call check** in the shared `invoke()` refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.
+Hiding is enforced in two places. **Listings** leave it out, so clients never see it: no REST route (and none in `/openapi.json`), no MCP tool in `tools/list`, no hit in `nw_search_tools`, no tool in a stacklok server. **The call check** in the shared `invoke()` refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.
+
+The local playground is the one exception, on purpose: it is a developer tool for a checkout. Its
+connector Docs tab lists hidden actions labelled "hidden by profile <name>", and its **Try it** form
+and circuit steps can still run them, because they call the connector directly instead of going
+through `invoke()`. Playground Chat uses the MCP tools, so it never sees hidden actions.
 
 | Surface | A call to a hidden action |
 |---|---|

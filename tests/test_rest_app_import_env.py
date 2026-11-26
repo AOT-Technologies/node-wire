@@ -80,7 +80,7 @@ def _import_app(**overrides: str) -> tuple[set[str], str]:
 
 
 def _playground_routes(paths: set[str]) -> set[str]:
-    return {p for p in paths if p.startswith(("/playground", "/scenarios"))}
+    return {p for p in paths if p.startswith("/playground")}
 
 
 def test_playground_is_off_when_the_env_var_is_unset() -> None:
@@ -90,8 +90,8 @@ def test_playground_is_off_when_the_env_var_is_unset() -> None:
 
 def test_playground_mounts_only_when_explicitly_enabled() -> None:
     paths, _ = _import_app(NW_REST_PLAYGROUND_ENABLED="true")
-    assert "/scenarios/stripe-charge" in paths
-    assert any(p.startswith("/playground") for p in paths)
+    assert "/playground/api/status" in paths
+    assert "/playground" in paths
 
 
 @pytest.mark.parametrize("secret_env", ["NW_REST_API_KEY", "NW_REST_JWT_SECRET"])
@@ -107,7 +107,7 @@ def test_playground_mounts_with_auth_only_with_the_second_flag() -> None:
         NW_REST_API_KEY="x" * 32,
         NW_REST_PLAYGROUND_ALLOW_WITH_AUTH="true",
     )
-    assert "/scenarios/stripe-charge" in paths
+    assert "/playground/api/status" in paths
 
 
 # --------------------------------------------------------------------------- #
@@ -165,15 +165,15 @@ def test_mount_playground_mounts_with_auth_only_with_the_second_flag(
         NW_REST_API_KEY="x" * 32,
         NW_REST_PLAYGROUND_ALLOW_WITH_AUTH="true",
     )
-    assert "/scenarios/stripe-charge" in mounted
+    assert "/playground/api/status" in mounted
 
 
 def test_mount_playground_mounts_when_enabled_without_auth(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mounted = _mounted_paths(monkeypatch, NW_REST_PLAYGROUND_ENABLED="true")
-    assert "/scenarios/stripe-charge" in mounted
-    assert "/playground/feature-flags" in mounted
+    assert "/playground/api/status" in mounted
+    assert "/playground/api/circuits/{cid}/runs" in mounted
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies
+// SPDX-License-Identifier: Apache-2.0
+// The app header (board 01) on every screen: logo, tenant switcher, nav, GitHub, theme toggle.
+import { useEffect } from 'react';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { IconButton, Inline, Select, Text, TextLink } from '../ui';
+import { useStatus, useTenants } from '../lib/queries';
+import { useTenant } from '../lib/tenant';
+import { useTheme } from '../lib/theme';
+import css from './AppShell.module.css';
+
+const NAV = [
+  { to: '/connectors', label: 'Connectors' },
+  { to: '/chat', label: 'Chat' },
+  { to: '/circuits', label: 'Circuits' },
+] as const;
+const MANAGE = '__manage__';
+
+export function TenantSwitcher() {
+  const status = useStatus().data;
+  const tenants = useTenants(!!status?.multitenancy);
+  const { tenant, drafts, setTenant } = useTenant();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const all = [...new Set([...(tenants.data ?? []), ...drafts])].sort();
+  useEffect(() => {
+    if (!status?.multitenancy || !tenants.data) return;
+    if (!tenant || !all.includes(tenant)) setTenant(all[0] ?? null);
+  }, [status?.multitenancy, tenants.data, tenant, all.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!status?.multitenancy) return null;
+  return (
+    <Select
+      label="Tenant"
+      variant="pill"
+      icon="building"
+      mono
+      value={tenant ?? ''}
+      placeholder="No tenant yet"
+      onValueChange={(v) => {
+        if (v === MANAGE) { navigate({ to: '/tenants' }); return; }
+        setTenant(v);
+        qc.invalidateQueries({ queryKey: ['connectors'] });
+        qc.invalidateQueries({ queryKey: ['connector'] });
+      }}
+      items={[
+        ...all.map((t) => ({ value: t, label: t, group: 'Tenants', hint: drafts.includes(t) && !(tenants.data ?? []).includes(t) ? 'draft' : undefined })),
+        { value: MANAGE, label: 'Manage tenants' },
+      ]}
+    />
+  );
+}
+
+export function AppShell() {
+  const [theme, toggle] = useTheme();
+  const status = useStatus().data;
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const fullBleed = /^(\/playground)?\/(circuits\/[^/]+|chat)/.test(path);
+  return (
+    <div className={css.shell} data-layout={fullBleed ? 'full' : 'page'}>
+      <a className="nw-visually-hidden" href="#main">Skip to content</a>
+      <header className={css.header}>
+        <Inline gap={4} align="center">
+          <Link to="/" className={css.logo} aria-label="node-wire Playground home">
+            <svg className={css.mark} viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+              <circle cx="7" cy="14" r="4.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+              <circle cx="21" cy="14" r="4.5" fill="currentColor" />
+              <line x1="11.5" y1="14" x2="16.5" y2="14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+            <span className={css.wordmark}>node-wire</span>
+            <span className={css.divider} aria-hidden="true" />
+            <Text role="small" tone="muted" as="span">Playground</Text>
+          </Link>
+          <TenantSwitcher />
+        </Inline>
+        <Inline gap={2} align="center">
+          <nav aria-label="Main">
+            <ul className={css.nav}>
+              {NAV.map((n) => (
+                <li key={n.to}>
+                  <Link to={n.to} className={css.navLink} activeProps={{ 'aria-current': 'page' } as never} data-control="">
+                    {n.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <a className={css.iconLink} href={status?.repo ?? 'https://github.com/AOT-Technologies/node-wire'} target="_blank" rel="noreferrer" aria-label="node-wire on GitHub" data-control="">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></svg>
+          </a>
+          <IconButton icon="contrast" label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} variant="outline" onClick={toggle} />
+        </Inline>
+      </header>
+      <main id="main" className={css.main} tabIndex={-1}>
+        <Outlet />
+      </main>
+      {!fullBleed && (
+        <footer className={css.footer}>
+          <Inline gap={4} justify="between" wrap>
+            <Text role="caption">node-wire {status?.version ?? ''} · local playground</Text>
+            <Inline gap={4}>
+              <TextLink to="/tenants" tone="muted">Tenants</TextLink>
+              <TextLink to="/kit" tone="muted">Component kit</TextLink>
+            </Inline>
+          </Inline>
+        </footer>
+      )}
+    </div>
+  );
+}

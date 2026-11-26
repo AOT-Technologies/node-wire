@@ -1,0 +1,54 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The design's 20 --nw-* colours, verbatim from research/04 Appendix A.4. */
+@layer theme {
+[data-theme="light"] {
+  --nw-bg:        #FFFFFF; /* page */
+  --nw-surface:   #F5F6F7; /* panels, rails, code */
+  --nw-raised:    #FFFFFF; /* cards, inputs */
+  --nw-sunken:    #ECEDEF; /* tiles, chips, hover */
+  --nw-fg:        #0C0D0D; /* primary text, icons */
+  --nw-fg-2:      #2C373C; /* secondary text */
+  --nw-muted:     #696969; /* captions, labels */
+  --nw-line:      #E2E5E8; /* hairlines */
+  --nw-line-2:    #D7DBDE; /* card and panel borders, decoration */
+  --nw-control:   #858D92; /* borders of inputs, buttons, switches (3:1) */
+  --nw-inv-bg:    #0C0D0D; /* primary button, user bubble */
+  --nw-inv-fg:    #FFFFFF;
+  --nw-shadow:    0 1px 2px rgba(12, 13, 13, 0.06);
+  --nw-focus:     #0C0D0D; /* focus ring */
+  --nw-hover:     rgba(12, 13, 13, 0.05); /* hover tint */
+  --nw-ok:        #1F8A5B; /* status dots and icons only, never text */
+  --nw-fail:      #D61A53;
+  --nw-run:       #946C00;
+  --nw-skip:      #7D868A;
+  background: var(--nw-bg);
+  color: var(--nw-fg);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --nw-bg:        #0C0D0D;
+  --nw-surface:   #15191B;
+  --nw-raised:    #1B2124;
+  --nw-sunken:    #232A2E;
+  --nw-fg:        #FFFFFF;
+  --nw-fg-2:      #D7DBDE;
+  --nw-muted:     #97A0A4;
+  --nw-line:      #2C373C;
+  --nw-line-2:    #3A4549;
+  --nw-control:   #6E7A80;
+  --nw-inv-bg:    #FFFFFF;
+  --nw-inv-fg:    #0C0D0D;
+  --nw-shadow:    0 1px 2px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+  --nw-focus:     #FFFFFF;
+  --nw-hover:     rgba(255, 255, 255, 0.07);
+  --nw-ok:        #2EB67D;
+  --nw-fail:      #F0517F;
+  --nw-run:       #ECB22E;
+  --nw-skip:      #7E898E;
+  background: var(--nw-bg);
+  color: var(--nw-fg);
+}
+}

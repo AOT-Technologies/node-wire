@@ -1,0 +1,26 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--nw-space-5); align-items: center; }
+  .split { display: grid; grid-template-columns: minmax(0, calc(var(--nw-size-col-lg) + var(--nw-space-16))) minmax(0, 1fr); gap: var(--nw-space-8); align-items: start; padding-top: var(--nw-space-6); }
+  .emptyWrap { padding-top: var(--nw-space-6); }
+  .configList { display: grid; gap: var(--nw-space-2); }
+  .configCol { display: flex; flex-direction: column; gap: var(--nw-space-2); }
+  .grow { flex: 1 1 auto; min-width: 0; }
+  .docs { display: flex; flex-direction: column; gap: var(--nw-space-4); max-width: var(--nw-size-prose); padding-top: var(--nw-space-6); }
+  .actionsSection { padding-top: var(--nw-space-4); }
+  .actions { border-top: var(--nw-hairline) solid var(--nw-line); }
+  .actions > li { border-bottom: var(--nw-hairline) solid var(--nw-line); }
+  .actionSearch { flex: 0 1 var(--nw-size-col-lg); min-width: 0; }
+  .prose { font: var(--nw-role-body); line-height: 1.7; color: var(--nw-fg-2); overflow-wrap: anywhere; }
+  .prose :is(h1, h2) { font: var(--nw-role-h2); font-size: var(--nw-text-24); color: var(--nw-fg); margin: var(--nw-space-6) 0 var(--nw-space-3); }
+  .prose :is(h3, h4) { font: var(--nw-role-h3); color: var(--nw-fg); margin: var(--nw-space-5) 0 var(--nw-space-2); }
+  .prose > :first-child { margin-top: 0; }
+  .prose :is(p, ul, ol, table, pre) { margin: 0 0 var(--nw-space-3); }
+  .prose :is(ul, ol) { padding-left: var(--nw-space-5); list-style: disc; }
+  .prose code { font: var(--nw-role-code); }
+  .prose pre { background: var(--nw-surface); border: var(--nw-hairline) solid var(--nw-line); border-radius: var(--nw-radius-control); padding: var(--nw-space-3); overflow: auto; }
+  .prose table { border-collapse: collapse; }
+  .prose :is(td, th) { border-bottom: var(--nw-hairline) solid var(--nw-line); padding: var(--nw-space-1) var(--nw-space-3) var(--nw-space-1) 0; text-align: left; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+}

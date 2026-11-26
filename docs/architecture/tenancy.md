@@ -34,7 +34,8 @@ The format is shown in the `config/tenants.example.yaml` that `nw gen-stacklok` 
   `config_name` (the `factory.get` argument, the REST body field or the MCP tool argument).
 - Configs are created, changed and deleted through the store: the REST API
   (`POST`/`GET`/`PUT`/`DELETE /v1/connectors/{cid}/configs[/{name}]`, `PUT …/{name}/default`), the
-  playground, or by editing `tenants.yaml`. **MCP never writes configs.** `__default__` is the
+  playground's Connector detail and Tenants screens (which call those `/v1` routes), or by editing
+  `tenants.yaml`. **MCP never writes configs.** `__default__` is the
   exception: it comes from `connectors.yaml` only, and `/v1` writes to it return `400`.
 - A store write takes effect on the next `get()`, because the cached instance for that config is
   dropped at once.
@@ -45,7 +46,7 @@ The highest source wins:
 
 | Transport | 1st | 2nd | 3rd |
 |---|---|---|---|
-| REST / gRPC | The caller's tenant (tenant-bound key or JWT `tenant` claim), else `X-Tenant-ID` header (see below) | — | — |
+| REST / gRPC | The caller's tenant (tenant-bound key or JWT `tenant` claim), else `X-Tenant-ID` header (see [Who may pick a tenant](#who-may-pick-a-tenant)) | — | — |
 | MCP streamable-http | The caller's tenant, else `X-Tenant-ID` header (per request) | — | — |
 | MCP stdio | `nw_select_tenant` selection, unless `NW_MCP_TENANT_PIN_LOCKED=true` | `NW_TENANT_ID` pin | — |
 
@@ -149,7 +150,7 @@ For development, enable the encrypted local file:
 |------|--------|
 | `NW_ALLOW_LOCAL_SECRET_FILE` | `true` |
 | `NW_LOCAL_SECRET_KEY` | a Fernet key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
-| `NW_LOCAL_SECRET_FILE` | absolute path **outside the source tree** (and outside `/app` in the image), e.g. a mounted volume |
+| `NW_LOCAL_SECRET_FILE` | absolute path **outside the source tree** (and outside `/app` in the image), for example a mounted volume |
 
 The file is Fernet-encrypted and created `0600`. Startup refuses a missing key, a relative path or a
 path inside the source tree. A wrong key is an error, never an empty store. There is no key
@@ -163,7 +164,7 @@ dropped, with a warning, when `tenants.yaml` is written.
 
 | Change | Migration |
 |---|---|
-| `/v1` secret writes return `400` until a store is configured | Enable the local file (above), or use env vars / a cloud backend. |
+| `/v1` secret writes return `400` until a store is configured | Enable the local file (see [Where tenant secrets are stored](#where-tenant-secrets-are-stored)), or use env vars / a cloud backend. |
 | An existing `tenants.yaml` with plaintext `secrets:` | With a store configured it migrates automatically on the next start and the file is rewritten as names only. With no store it still loads (a warning is logged) and is kept `0600`. |
 | Inline secret fields are no longer written | None needed. |
 

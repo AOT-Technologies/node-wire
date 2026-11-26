@@ -1,0 +1,121 @@
+{
+  "name": "Epic visit note",
+  "description": "After a consultation: find the patient's encounters in Epic and upload the visit note as a DocumentReference.",
+  "definition": {
+    "trigger": {
+      "kind": "manual",
+      "inputs": [
+        {
+          "key": "patient_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "note",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "id": "find_encounters",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "search_encounter",
+        "config": "tenant_default",
+        "inputs": {
+          "patient_id": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "build_note",
+        "kind": "transform",
+        "title": "Build note",
+        "fields": {
+          "subject": {
+            "$template": "Patient/{{ ctx.trigger.patient_id }}"
+          },
+          "encounter_count": {
+            "$ref": "ctx.steps.find_encounters.output.total"
+          },
+          "data": {
+            "$ref": "ctx.trigger.note"
+          }
+        }
+      },
+      {
+        "id": "upload_note",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "create_document_reference",
+        "config": "tenant_default",
+        "inputs": {
+          "identifier": [
+            {
+              "system": "urn:node-wire:playground",
+              "value": "visit-note"
+            }
+          ],
+          "status": "current",
+          "type": {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "11506-3",
+                "display": "Progress note"
+              }
+            ]
+          },
+          "subject": {
+            "$ref": "ctx.steps.build_note.output.subject"
+          },
+          "data": {
+            "$ref": "ctx.steps.build_note.output.data"
+          },
+          "content_type": "text/plain"
+        },
+        "on_error": "stop"
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "port": "ok",
+        "to": "find_encounters"
+      },
+      {
+        "from": "find_encounters",
+        "port": "ok",
+        "to": "build_note"
+      },
+      {
+        "from": "build_note",
+        "port": "ok",
+        "to": "upload_note"
+      }
+    ],
+    "layout": {
+      "trigger": {
+        "x": 200,
+        "y": 24
+      },
+      "find_encounters": {
+        "x": 200,
+        "y": 144
+      },
+      "build_note": {
+        "x": 200,
+        "y": 264
+      },
+      "upload_note": {
+        "x": 200,
+        "y": 384
+      }
+    }
+  },
+  "id": "epic_visit_note"
+}

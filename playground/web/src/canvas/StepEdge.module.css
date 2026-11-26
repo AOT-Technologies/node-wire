@@ -1,0 +1,12 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .path.path { fill: none; stroke: var(--nw-muted); stroke-width: 2; transition: opacity var(--nw-dur-base) var(--nw-ease); }
+  .path.path[data-port="error"] { stroke-dasharray: 5 4; }
+  .path.path[data-v="taken"] { stroke: var(--nw-fg); stroke-width: 2; }
+  .path.path[data-v="dim"] { opacity: 0.35; }
+  .path.path[data-v="running"] { stroke: var(--nw-run); stroke-width: 2; stroke-dasharray: 6 4; animation: nw-dash 0.6s linear infinite; }
+  .label { position: absolute; font: var(--nw-role-code); font-size: var(--nw-text-11); color: var(--nw-fg-2); background: var(--nw-bg); padding: 0 var(--nw-space-1); border-radius: var(--nw-radius-control); pointer-events: all; }
+  .label[data-v="dim"] { color: var(--nw-muted); }
+  .label[data-v="taken"] { color: var(--nw-fg); }
+}

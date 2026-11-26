@@ -98,7 +98,8 @@ Node Wire supports REST, gRPC, and MCP entry modes:
 
 | Mode | Command | Default port / transport | Use case |
 |------|---------|--------------------------|----------|
-| REST API | `uv run node-wire` | `8000` | HTTP clients, Swagger UI, playground |
+| REST API | `uv run node-wire` | `8000` | HTTP clients, Swagger UI |
+| Playground | `uv run nw playground` | `8000` or the next free port, `127.0.0.1` only | Trying connectors, chat, circuits and connector builds in a browser |
 | gRPC | `MODE=GRPC uv run node-wire` | `50051` | gRPC clients |
 | MCP | `python -m agents.mcp_entrypoint` | `stdio` or HTTP | AI agents, ToolHive, Inspector |
 
@@ -124,8 +125,21 @@ Once it is running:
 
 - Health check: `GET http://localhost:8000/health`
 - Swagger UI: `http://localhost:8000/docs`
-- Playground: `http://localhost:8000/playground/`
 - Call an action: `POST http://localhost:8000/connectors/<id>/<action>` with the action's fields as the JSON body (the connector must be in `NW_ALLOWED_CONNECTORS` in `.env`). Keeping auth on instead? Use an API key with scopes, see [Build a connector — Security](connectors-build.md#security-rest-plugins-secrets).
+
+### Playground
+
+The playground is a local web app on top of the REST API, for a checkout only. It needs Node 22 or
+newer and pnpm (`corepack enable`):
+
+```bash
+uv run nw playground
+```
+
+It builds the frontend when `playground/web` changed, serves on `127.0.0.1` (port 8000 or the next
+free one) and opens `/playground/` in the browser. It refuses to start when REST auth is configured
+unless you pass `--allow-with-auth`. Flags, data and tests are in the
+[playground guide](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md).
 
 ### MCP
 

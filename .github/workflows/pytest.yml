@@ -275,11 +275,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "${status}"
 
-  playground-integration:
-    name: Playground integration tests
+  playground-e2e:
+    name: Playground (frontend checks + e2e)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: github.event_name == 'workflow_dispatch'
 
     steps:
       - name: Checkout repository
@@ -294,64 +293,43 @@ jobs:
             pyproject.toml
             uv.lock
 
+      # The playground frontend is built on demand by `nw playground`: Node 22 + pnpm.
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable pnpm
+        run: corepack enable
+
       - name: Install dependencies
-        run: uv sync --frozen --extra agents --dev
+        run: |
+          uv sync --frozen --extra agents --dev
+          pnpm --dir playground/web install --frozen-lockfile
+
+      - name: Frontend checks (types, ESLint + Stylelint, Vitest, build)
+        working-directory: playground/web
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm build
 
       - name: Install Playwright browsers
         run: uv run python -m playwright install chromium --with-deps
 
-      - name: Run playground integration tests
+      # Real server, stub Claude Code, fake local model, temp SQLite + data dir; no credentials.
+      - name: Run playground e2e journeys
         env:
-
-          #gdrive
-          GOOGLE_DRIVE_ACCESS_TOKEN: ${{ secrets.GOOGLE_DRIVE_ACCESS_TOKEN }}
-          GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
-          GDRIVE_TEST_RECIPIENT_EMAIL: ${{ secrets.GDRIVE_TEST_RECIPIENT_EMAIL }}
-
-          #stripe
-          STRIPE_BASIC_AUTH: ${{ secrets.STRIPE_BASIC_AUTH }}
-          STRIPE_TEST_CUSTOMER_ID: ${{ secrets.STRIPE_TEST_CUSTOMER_ID }}
-          STRIPE_TEST_PRICE_ID: ${{ secrets.STRIPE_TEST_PRICE_ID }}
-
-          #salesforce
-          SALESFORCE_INSTANCE_URL: ${{ secrets.SALESFORCE_INSTANCE_URL }}
-          SALESFORCE_TOKEN_URL: ${{ secrets.SALESFORCE_TOKEN_URL }}
-          SALESFORCE_CLIENT_ID: ${{ secrets.SALESFORCE_CLIENT_ID }}
-          SALESFORCE_CLIENT_SECRET: ${{ secrets.SALESFORCE_CLIENT_SECRET }}
-          SALESFORCE_REFRESH_TOKEN: ${{ secrets.SALESFORCE_REFRESH_TOKEN }}
-
-          #slack
-          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-          SLACK_TEST_CHANNEL: ${{ secrets.SLACK_TEST_CHANNEL }}
-          SLACK_TEST_USER_ID: ${{ secrets.SLACK_TEST_USER_ID }}
-          SLACK_TEST_CHANNEL_ID: ${{ secrets.SLACK_TEST_CHANNEL_ID }}
-
-          #epic fhir
-          EPIC_CLIENT_ID: ${{ secrets.EPIC_CLIENT_ID }}
-          EPIC_PRIVATE_KEY: ${{ secrets.EPIC_PRIVATE_KEY }}
-          EPIC_TOKEN_URL: ${{ secrets.EPIC_TOKEN_URL }}
-          EPIC_KID: ${{ secrets.EPIC_KID }}
-          EPIC_FHIR_BASE_URL: ${{ secrets.EPIC_FHIR_BASE_URL }}
-
-          #cerner
-          CERNER_CLIENT_ID: ${{ secrets.CERNER_CLIENT_ID }}
-          CERNER_PRIVATE_KEY: ${{ secrets.CERNER_PRIVATE_KEY }}
-          CERNER_TOKEN_URL: ${{ secrets.CERNER_TOKEN_URL }}
-          CERNER_KID: ${{ secrets.CERNER_KID }}
-          CERNER_FHIR_BASE_URL: ${{ secrets.CERNER_FHIR_BASE_URL }}
-          CERNER_SCOPES: ${{ secrets.CERNER_SCOPES }}
-
-          # Disable authentication and dotenv loading for playground tests, and restrict connectors
-          NW_REST_AUTH_DISABLED: "true"
-          NW_REST_LOAD_DOTENV: "false"
-          NW_ALLOWED_CONNECTORS: "google_drive,salesforce,stripe,slack,fhir_epic,fhir_cerner,http_generic"
+          # Shared runners are slower than a laptop; the budget test reads this.
+          NW_PLAYGROUND_STARTUP_BUDGET: "4.0"
         shell: bash
         run: |
           set +e
-          uv run pytest tests/playground/ --no-cov -v --junitxml=pytest-junit.xml
+          uv run pytest tests/playground/ --no-cov -v --junitxml=pytest-junit.xml --override-ini="addopts=" --tracing=retain-on-failure
           status=$?
           set -e
-          uv run python scripts/ci_step_summary.py pytest pytest-junit.xml --title "Playground integration"
+          uv run python scripts/ci_step_summary.py pytest pytest-junit.xml --title "Playground e2e"
           summary_status=$?
           if [[ "${status}" -ne 0 ]]; then
             exit "${status}"

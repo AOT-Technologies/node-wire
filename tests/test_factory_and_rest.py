@@ -63,23 +63,14 @@ def test_ready_endpoint_returns_503_on_factory_error(monkeypatch: pytest.MonkeyP
     assert resp.status_code == 503
 
 
-def test_agent_transport_defaults_to_stdio(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("NW_MCP_TRANSPORT", raising=False)
+def test_playground_status_reports_the_mcp_transport(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("TOOLHIVE_MCP_URL", raising=False)
     client = TestClient(app)
-    resp = client.get("/scenarios/agent-transport")
+    resp = client.get("/playground/api/status")
     assert resp.status_code == 200
-    assert resp.json() == {"transport": "stdio", "label": "stdio"}
-
-
-def test_agent_transport_reports_streamable_http(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("NW_MCP_TRANSPORT", "streamable-http")
-    client = TestClient(app)
-    resp = client.get("/scenarios/agent-transport")
-    assert resp.status_code == 200
-    assert resp.json() == {
-        "transport": "streamable-http",
-        "label": "Streamable HTTP",
-    }
+    assert resp.json()["mcp_transport"] == "in-process"
+    monkeypatch.setenv("TOOLHIVE_MCP_URL", "http://127.0.0.1:9/mcp")
+    assert client.get("/playground/api/status").json()["mcp_transport"] == "proxy"
 
 
 def test_rest_post_without_auth_returns_401_when_key_required(

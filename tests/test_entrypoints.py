@@ -110,7 +110,7 @@ def test_bindings_entrypoint_mcp_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_server.list_tools.return_value = [{"name": "a.b"}]
     with (
         patch("bindings_entrypoint.init_observability"),
-        patch("bindings_entrypoint.McpServer", return_value=mock_server),
+        patch("bindings.mcp_server.server.McpServer", return_value=mock_server),
         patch("time.sleep", side_effect=RuntimeError("stop_loop")),
     ):
         import bindings_entrypoint
@@ -129,3 +129,23 @@ def test_bindings_entrypoint_unknown_mode_exits(monkeypatch: pytest.MonkeyPatch)
         import bindings_entrypoint
 
         bindings_entrypoint.main()
+
+
+def test_api_mode_does_not_import_the_mcp_sdk() -> None:
+    """API mode skips the MCP SDK (~1 s of startup): importing the entrypoint must not load it."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parent.parent
+    code = "import sys, bindings_entrypoint; print('mcp' in sys.modules, 'bindings.mcp_server.server' in sys.modules)"
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=repo,
+        env={**__import__("os").environ, "PYTHONPATH": str(repo / "src")},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split()[-2:] == ["False", "False"]

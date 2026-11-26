@@ -54,6 +54,18 @@ The following terms describe who is calling and whether the call is allowed:
 | **Scope** | A permission string. By convention an action needs `mcp:<connector_id>.<action>`. `NW_MCP_ACTION_SCOPE_MAP_JSON` can override this per action. |
 | **Scope policy** | The allow/deny decision made before an action runs, by `ScopePolicyHook` ([Seams](seams.md#policyhook)). |
 
+## Playground circuits
+
+The local playground adds these terms. They live in `playground/engine/`, not in the runtime, and
+no binding exposes them. The playground UI calls the circuit editor "wire-kit"; that is only a label.
+
+| Term | Meaning |
+|---|---|
+| **Circuit** | A saved, repeatable graph of steps joined by edges, started by hand with trigger inputs. Circuits are shared by all tenants. |
+| **Step** | One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a stable snake_case id. Edges leave a step by its `ok`, `error`, `true` or `false` port. |
+| **Run** | One execution of a circuit as one tenant (the playground's header tenant), stored step by step. Retrying from a step makes a new run linked to the old one. |
+| **ctx** | A run's data: `tenant`, `trigger.<key>`, and per step `steps.<id>.status`, `.output`, `.error` and (conditions only) `.result`. Step inputs are literals or one whole ctx path. |
+
 ## Next steps
 
 - [Seams](seams.md): where the layers hand off and what the factory injects.

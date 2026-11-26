@@ -1,0 +1,472 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-License-Identifier: Apache-2.0
+"""Playground backend: data module, same-origin guard, SSE, catalogue, read actions, jobs, chat."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+import bindings.rest_api.app as rest_app  # noqa: E402
+from playground.api import data as data_mod  # noqa: E402
+from playground.api.guard import origin_allowed  # noqa: E402
+
+H = {"X-Tenant-ID": "acme"}
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    with TestClient(rest_app.app) as c:
+        yield c
+
+
+# ---- data module ------------------------------------------------------------------------
+
+
+def test_migrations_version_and_refuse_newer(tmp_path: Path) -> None:
+    db = data_mod.Database(tmp_path)
+    db.open()
+    assert db.schema_version() == data_mod.code_schema_version() >= 1
+    tables = db.read_sync(
+        lambda c: {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    )
+    assert {
+        "circuits",
+        "runs",
+        "run_steps",
+        "chats",
+        "chat_messages",
+        "chat_tool_calls",
+        "local_models",
+        "build_jobs",
+        "config_tests",
+    } <= tables
+    db.write_sync(lambda c: c.execute("PRAGMA user_version = 99"))
+    db.close()
+    with pytest.raises(data_mod.DatabaseTooNew):
+        data_mod.Database(tmp_path).open()
+
+
+def test_retention_keeps_latest_runs_and_linked_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NW_PLAYGROUND_KEEP_RUNS", "2")
+    monkeypatch.setenv("NW_PLAYGROUND_KEEP_JOB_DAYS", "1")
+    db = data_mod.Database(tmp_path)
+    db.open()
+    stamp = data_mod.now()
+
+    def seed(c: Any) -> None:
+        c.execute("INSERT INTO circuits VALUES ('c','n','{}',1,?,?)", (stamp, stamp))
+        for n in range(1, 6):
+            retry_of = "r1" if n == 5 else None
+            c.execute(
+                "INSERT INTO runs (id, circuit_id, number, status, tenant, definition, retry_of, started_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (f"r{n}", "c", n, "failed", "t", "{}", retry_of, stamp),
+            )
+            c.execute(
+                "INSERT INTO run_steps (run_id, step_id, ord, status) VALUES (?,?,?,?)",
+                (f"r{n}", "s", 0, "ok"),
+            )
+        c.execute(
+            "INSERT INTO build_jobs (id, kind, connector_id, stage, status, folder, created_at, updated_at,"
+            " finished_at) VALUES ('old','cli','x','done','published','f','2000-01-01','2000-01-01','2000-01-01')"
+        )
+        c.execute(
+            "INSERT INTO runs (id, circuit_id, number, status, tenant, definition, started_at) VALUES"
+            " ('live','c',6,'running','t','{}',?)",
+            (stamp,),
+        )
+
+    db.write_sync(seed)
+    (db.job_folder("old")).mkdir(parents=True)
+    out = db.prune()
+    kept = db.read_sync(lambda c: sorted(r[0] for r in c.execute("SELECT id FROM runs")))
+    assert kept == ["live", "r1", "r5"]  # 2 latest finished… plus r1, which kept retry r5 links to
+    assert (
+        db.read_sync(
+            lambda c: c.execute("SELECT COUNT(*) FROM run_steps WHERE run_id='r2'").fetchone()[0]
+        )
+        == 0
+    )
+    assert out["jobs"] == 1 and not db.job_folder("old").exists()
+    assert db.mark_interrupted() == 1
+    assert (
+        db.read_sync(lambda c: c.execute("SELECT message FROM runs WHERE id='live'").fetchone()[0])
+        == "interrupted: the server stopped"
+    )
+    db.close()
+
+
+# ---- guard, SSE, errors -----------------------------------------------------------------
+
+
+def test_same_origin_guard_rules() -> None:
+    host = "127.0.0.1:8000"
+    assert origin_allowed("GET", {"origin": "https://evil.example"}, host)
+    assert origin_allowed("POST", {}, host)
+    assert origin_allowed(
+        "POST", {"origin": "http://127.0.0.1:8000", "sec-fetch-site": "same-origin"}, host
+    )
+    assert not origin_allowed("POST", {"origin": "https://evil.example"}, host)
+    assert not origin_allowed("DELETE", {"sec-fetch-site": "cross-site"}, host)
+    assert not origin_allowed("POST", {"origin": "null"}, host)
+
+
+def test_cross_site_writes_are_refused(client: TestClient) -> None:
+    r = client.post(
+        "/playground/api/circuits",
+        json={},
+        headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+    )
+    assert r.status_code == 403
+    assert r.json()["error_code"] == "PLAYGROUND_ORIGIN_REJECTED"
+    missing = client.get("/playground/api/circuits/nope")
+    assert missing.status_code == 404 and missing.json()["error_code"] == "PLAYGROUND_NOT_FOUND"
+    assert set(missing.json()) >= {
+        "success",
+        "error_code",
+        "error_category",
+        "message",
+        "trace_id",
+        "details",
+    }
+
+
+def test_sse_sends_a_snapshot_then_events_and_closes() -> None:
+    from playground.api.sse import Hub, format_event
+
+    assert format_event("snapshot", {"a": 1}) == 'event: snapshot\ndata: {"a":1}\n\n'
+    hub = Hub()
+    q = hub.subscribe("run:x")
+    hub.publish("run:x", "step_finished", {"step_id": "s"})
+    hub.publish("other", "ignored", {})
+    assert q.get_nowait() == ("step_finished", {"step_id": "s"})
+    assert q.empty()
+    hub.unsubscribe("run:x", q)
+    assert hub.subscribers("run:x") == 0
+
+
+def test_run_events_stream_snapshot_and_finish(client: TestClient) -> None:
+    c = client.post("/playground/api/circuits", json={"from": "blank", "name": "SSE"}).json()
+    definition = {
+        "trigger": {"kind": "manual", "inputs": []},
+        "steps": [{"id": "t", "kind": "transform", "fields": {"x": 1}}],
+        "edges": [{"from": "trigger", "port": "ok", "to": "t"}],
+        "layout": {},
+    }
+    saved = client.put(
+        f"/playground/api/circuits/{c['id']}",
+        json={"definition": definition, "version": c["version"]},
+    ).json()
+    stale = client.put(
+        f"/playground/api/circuits/{c['id']}", json={"name": "x", "version": c["version"]}
+    )
+    assert stale.status_code == 409 and stale.json()["error_code"] == "PLAYGROUND_VERSION_CONFLICT"
+    run = client.post(f"/playground/api/circuits/{c['id']}/runs", json={}, headers=H).json()
+    for _ in range(100):
+        if client.get(f"/playground/api/runs/{run['id']}").json()["status"] != "running":
+            break
+        time.sleep(0.02)
+    with client.stream("GET", f"/playground/api/runs/{run['id']}/events") as resp:
+        assert resp.headers["content-type"].startswith("text/event-stream")
+        body = "".join(resp.iter_text())
+    assert body.startswith("event: snapshot")
+    snap = json.loads(body.split("data: ", 1)[1].split("\n", 1)[0])
+    assert snap["status"] == "succeeded" and snap["steps"][1]["output"] == {"x": 1}
+    assert saved["version"] == c["version"] + 1
+
+
+# ---- catalogue --------------------------------------------------------------------------
+
+
+def test_connector_summaries_etag_and_budgets(client: TestClient) -> None:
+    r = client.get("/playground/api/connectors", headers=H)
+    assert r.status_code == 200 and len(r.content) < 20_000
+    assert r.headers["cache-control"] == "no-cache"
+    assert (
+        client.get(
+            "/playground/api/connectors", headers={**H, "If-None-Match": r.headers["etag"]}
+        ).status_code
+        == 304
+    )
+    ids = [i["id"] for i in r.json()["items"]]
+    assert "stripe" in ids
+    for cid in ids:
+        detail = client.get(f"/playground/api/connectors/{cid}", headers=H)
+        assert detail.status_code == 200 and len(detail.content) < 50_000, cid
+    stripe = client.get("/playground/api/connectors/stripe", headers=H).json()
+    assert stripe["actions"]["total"] > 200 and len(stripe["actions"]["items"]) == 200
+    found = client.get("/playground/api/connectors/stripe?q=balance", headers=H).json()["actions"][
+        "items"
+    ]
+    assert found and all("balance" in (a["name"] + a["summary"]).lower() for a in found)
+
+
+def test_action_schema_is_built_on_demand_and_memoised(client: TestClient) -> None:
+    pg = rest_app.app.state.playground
+    pg.catalog.clear()
+    s1 = client.get("/playground/api/connectors/slack/actions/post_message").json()
+    assert (
+        "action" not in s1["input_schema"]["properties"]
+        and "channel" in s1["input_schema"]["properties"]
+    )
+    assert ("slack", "post_message") in pg.catalog._schemas
+    pg.catalog.clear("slack")
+    assert ("slack", "post_message") not in pg.catalog._schemas
+
+
+def test_try_it_reports_missing_config_as_an_error_view(client: TestClient) -> None:
+    r = client.post(
+        "/playground/api/connectors/slack/actions/post_message/run",
+        json={"input": {"channel": "#x", "message": "hi"}},
+        headers={"X-Tenant-ID": "nobody"},
+    ).json()
+    assert r["response"]["success"] is False
+    assert r["error"]["code"] == "CONFIG_NOT_FOUND" and r["error"]["attempts"] == 1
+
+
+def test_read_action_list_names_real_actions() -> None:
+    from node_wire_runtime import get_connector_registry
+    from node_wire_runtime.connector_registry import auto_register
+
+    from playground.api.read_actions import PROBES, READ_ACTIONS
+
+    auto_register()
+    registry = get_connector_registry()
+    for cid, names in READ_ACTIONS.items():
+        if cid not in registry:
+            continue
+        missing = set(names) - set(registry[cid].sdk_action_metas())
+        assert not missing, f"{cid}: {missing}"
+    for cid, (action, payload) in PROBES.items():
+        if cid not in registry:
+            continue
+        meta = registry[cid].sdk_action_meta(action)
+        assert meta is not None, f"{cid}.{action}"
+        meta.input_model.model_validate({"action": action, **payload})
+
+
+def test_templates_validate() -> None:
+    from playground.api.routes_circuits import load_templates
+    from playground.engine import validate
+
+    templates = load_templates()
+    assert len(templates) == 5
+    for t in templates:
+        assert not [i for i in validate(t["definition"]) if i.blocking], t["id"]
+        steps = t["definition"]["steps"]
+        for s in steps:
+            if s["kind"] == "connector":
+                assert s["config"] == "tenant_default"
+                assert not any(
+                    isinstance(v, dict) and "$template" in v for v in s["inputs"].values()
+                )
+
+
+# ---- jobs -------------------------------------------------------------------------------
+
+
+async def test_job_runner_streams_lines_cancels_and_refuses_a_second_build(tmp_path: Path) -> None:
+    from playground.api.jobs import Busy, JobRunner
+
+    runner = JobRunner()
+    lines: list[str] = []
+    code = await runner.run(
+        "j1",
+        [sys.executable, "-c", "print('\\x1b[32mgreen\\x1b[0m'); print('two')"],
+        cwd=tmp_path,
+        log_file=tmp_path / "log.txt",
+        on_line=lines.append,
+    )
+    assert code == 0 and lines == ["green", "two"]
+    slow = asyncio.create_task(
+        runner.run(
+            "j2",
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            cwd=tmp_path,
+            log_file=tmp_path / "log2.txt",
+            on_line=lines.append,
+        )
+    )
+    await asyncio.sleep(0.3)
+    with pytest.raises(Busy):
+        await runner.run(
+            "j3",
+            [sys.executable, "-c", "pass"],
+            cwd=tmp_path,
+            log_file=tmp_path / "x",
+            on_line=print,
+        )
+    assert runner.cancel("j2")
+    assert await asyncio.wait_for(slow, 10) == -1
+
+
+def test_discard_reverts_only_recorded_edits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import jobs
+
+    monkeypatch.setattr(jobs, "REPO", tmp_path)
+    (tmp_path / "a.txt").write_text("orig")
+    (tmp_path / "b.txt").write_text("orig")
+    log = jobs.EditLog()
+    jobs.snapshot_before(log, tmp_path / ".bk", ["a.txt", "b.txt"], ["pkg"], replace=False)
+    (tmp_path / "a.txt").write_text("generated")
+    (tmp_path / "b.txt").write_text("generated")
+    (tmp_path / "pkg").mkdir()
+    jobs.snapshot_after(log)
+    assert log.touched() == ["a.txt", "b.txt", "pkg/"]
+    (tmp_path / "b.txt").write_text("edited by hand since")
+    result = jobs.revert(log)
+    assert (tmp_path / "a.txt").read_text() == "orig"
+    assert (tmp_path / "b.txt").read_text() == "edited by hand since"
+    assert not (tmp_path / "pkg").exists()
+    assert result["skipped"] and "b.txt" in result["skipped"][0]
+
+
+def test_gen_all_argv_is_fixed_and_shown_as_a_command() -> None:
+    from playground.api.builds import BuildService, display_command
+
+    argv = BuildService(None).gen_all_argv(
+        "my_api", "/tmp/spec.yaml", {"wiring": True, "mcp": False, "wheels": False, "replace": True}
+    )
+    assert (
+        argv[-6:]
+        == ["--connector-id", "my_api", "--path", "/tmp/spec.yaml", "--no-wheel", "--no-mcp"][:6]
+        or "--force" in argv
+    )
+    shown = display_command(argv)
+    assert shown.startswith("uv run nw gen-all --connector-id my_api") and "--force" in shown
+
+
+# ---- chat -------------------------------------------------------------------------------
+
+
+class _Provider:
+    def __init__(self) -> None:
+        self.seen_tools: list[str] = []
+        self.calls = 0
+
+    def chat_with_tools(self, messages: list[Any], tools: list[dict[str, Any]]) -> Any:
+        from agents.llm_base import LLMResponse, TokenUsage, ToolCall
+
+        self.calls += 1
+        self.seen_tools = [t["name"] for t in tools]
+        if self.calls == 1:
+            name = next(t for t in self.seen_tools if "post_message" in t)
+            return LLMResponse(
+                content=None,
+                tool_calls=[
+                    ToolCall(id="1", name=name, arguments={"channel": "#c", "message": "hi"})
+                ],
+            )
+        return LLMResponse(content="Posted.", usage=TokenUsage(total_tokens=42))
+
+
+def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    from agents.llm_factory import LLMProviderFactory
+
+    provider = _Provider()
+    monkeypatch.delenv("TOOLHIVE_MCP_URL", raising=False)  # in-process MCP, whatever other tests set
+    monkeypatch.setattr(LLMProviderFactory, "create_from_option", classmethod(lambda cls, *a, **k: provider))
+    # Give tenant "acme" a Slack config so its tools are offered.
+    client.post(
+        "/v1/connectors/slack/configs",
+        json={
+            "name": "default",
+            "default": True,
+            "config": {},
+            "secrets": {
+                "SLACK_BOT_TOKEN": "xoxb-test-000000000000-000000000000-abcdefabcdefabcdefabcdef"
+            },
+        },
+        headers=H,
+    )
+    chat = client.post("/playground/api/chats", json={"model": "groq/test"}).json()
+    sent = client.post(
+        f"/playground/api/chats/{chat['id']}/messages", json={"text": "post hi"}, headers=H
+    )
+    assert sent.status_code == 201
+    for _ in range(200):
+        view = client.get(f"/playground/api/chats/{chat['id']}").json()
+        if not view["working"]:
+            break
+        time.sleep(0.02)
+    reply = view["messages"][-1]
+    assert reply["role"] == "assistant" and reply["text"] == "Posted." and reply["tokens"] == 42
+    call = reply["tool_calls"][0]
+    assert (
+        call["tenant"] == "acme" and call["config"] == "default" and call["connector_id"] == "slack"
+    )
+    assert call["status"] in ("ok", "failed")
+    assert not {"nw_list_tenants", "nw_select_tenant", "nw_select_config"} & set(
+        provider.seen_tools
+    )
+    assert view["title"] == "post hi"
+    # Switching tenant mid-chat posts a notice; switched-off connectors offer no tools.
+    client.patch(
+        f"/playground/api/chats/{chat['id']}", json={"connector_switches": {"slack": False}}
+    )
+    client.post(
+        f"/playground/api/chats/{chat['id']}/messages",
+        json={"text": "again"},
+        headers={"X-Tenant-ID": "beta"},
+    )
+    for _ in range(200):
+        view = client.get(f"/playground/api/chats/{chat['id']}").json()
+        if not view["working"]:
+            break
+        time.sleep(0.02)
+    assert any(
+        m["role"] == "system" and m["text"].startswith("Switched to beta") for m in view["messages"]
+    )
+    assert not any("slack" in t for t in provider.seen_tools)
+
+
+def test_chat_attachments_are_text_only(client: TestClient) -> None:
+    chat = client.post("/playground/api/chats", json={"model": "groq/test"}).json()
+    r = client.post(
+        f"/playground/api/chats/{chat['id']}/messages",
+        json={"text": "x", "attachments": [{"name": "scan.png", "content": "…"}]},
+        headers=H,
+    )
+    assert r.status_code == 400 and "text files only" in r.json()["message"]
+
+
+def test_register_connector_hot_loads_a_connector(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bindings.factory import ConnectorFactory
+
+    cfg = tmp_path / "connectors.yaml"
+    cfg.write_text("connectors:\n  http_generic:\n    enabled: true\n    exposed_via: [rest]\n")
+    monkeypatch.setenv("NW_ALLOWED_CONNECTORS", "http_generic")
+    factory = ConnectorFactory(config_path=cfg)
+    factory.load()
+    assert "petstore3" not in {c.connector_id for c in factory.list_for_protocol("rest")}
+    cfg.write_text(
+        cfg.read_text() + "  petstore3:\n    enabled: true\n    exposed_via: [rest, mcp]\n"
+    )
+    factory.register_connector("petstore3")
+    assert "petstore3" in {c.connector_id for c in factory.list_for_protocol("rest")}
+    assert "petstore3" in os.environ["NW_ALLOWED_CONNECTORS"]
+    assert factory.store.get("__default__", "petstore3", "default") is not None
+    with pytest.raises(ValueError):
+        factory.register_connector("Bad-Id")

@@ -1,0 +1,7 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .warnList { list-style: disc; padding-left: var(--nw-space-5); }
+  .valueRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nw-space-2); }
+  .bound { display: inline-flex; align-items: center; gap: var(--nw-space-1); min-width: 0; flex: 1; }
+}

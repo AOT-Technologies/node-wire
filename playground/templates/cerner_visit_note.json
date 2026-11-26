@@ -1,0 +1,118 @@
+{
+  "name": "Cerner visit note",
+  "description": "The Cerner variant of the visit note: encounters, then the note as a DocumentReference.",
+  "definition": {
+    "trigger": {
+      "kind": "manual",
+      "inputs": [
+        {
+          "key": "patient_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "note",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "id": "find_encounters",
+        "kind": "connector",
+        "connector_id": "fhir_cerner",
+        "action": "search_encounter",
+        "config": "tenant_default",
+        "inputs": {
+          "patient_id": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "build_note",
+        "kind": "transform",
+        "title": "Build note",
+        "fields": {
+          "subject": {
+            "$template": "Patient/{{ ctx.trigger.patient_id }}"
+          },
+          "data": {
+            "$ref": "ctx.trigger.note"
+          }
+        }
+      },
+      {
+        "id": "upload_note",
+        "kind": "connector",
+        "connector_id": "fhir_cerner",
+        "action": "create_document_reference",
+        "config": "tenant_default",
+        "inputs": {
+          "identifier": [
+            {
+              "system": "urn:node-wire:playground",
+              "value": "visit-note"
+            }
+          ],
+          "status": "current",
+          "type": {
+            "coding": [
+              {
+                "system": "https://fhir.cerner.com/codeset/72",
+                "code": "2820507",
+                "display": "Admission Note Physician"
+              }
+            ]
+          },
+          "subject": {
+            "$ref": "ctx.steps.build_note.output.subject"
+          },
+          "data": {
+            "$ref": "ctx.steps.build_note.output.data"
+          },
+          "content_type": "text/plain"
+        },
+        "on_error": "stop"
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "port": "ok",
+        "to": "find_encounters"
+      },
+      {
+        "from": "find_encounters",
+        "port": "ok",
+        "to": "build_note"
+      },
+      {
+        "from": "build_note",
+        "port": "ok",
+        "to": "upload_note"
+      }
+    ],
+    "layout": {
+      "trigger": {
+        "x": 200,
+        "y": 24
+      },
+      "find_encounters": {
+        "x": 200,
+        "y": 144
+      },
+      "build_note": {
+        "x": 200,
+        "y": 264
+      },
+      "upload_note": {
+        "x": 200,
+        "y": 384
+      }
+    }
+  },
+  "id": "cerner_visit_note"
+}

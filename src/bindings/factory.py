@@ -702,6 +702,72 @@ class ConnectorFactory:
                 self._evict_if_needed()
                 return inst
 
+    def register_connector(self, connector_id: str) -> None:
+        """Load a connector into this running process (hot-load a newly generated one).
+
+        Imports its ``node_wire_<id>.logic`` module (registering the class and its error map),
+        adds it to this process's ``NW_ALLOWED_CONNECTORS`` set, and reads its entry from
+        ``connectors.yaml`` (enabled, ``exposed_via``, settings) so it bootstraps a ``__default__``
+        config like the connectors loaded at startup. Tenants get no config: they add one.
+
+        Bindings that built routes or tool lists at startup (REST routes, ``/docs``) only see
+        it after a restart. Raises ``ValueError`` for an invalid id, ``LookupError`` when the
+        connector has no ``connectors.yaml`` entry, ``ImportError`` when its package is missing.
+        """
+        import importlib
+        import sys
+
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", connector_id or ""):
+            raise ValueError(f"invalid connector id {connector_id!r}")
+        allowed = {
+            x.strip() for x in os.environ.get("NW_ALLOWED_CONNECTORS", "").split(",") if x.strip()
+        }
+        if connector_id not in allowed:
+            allowed.add(connector_id)
+            os.environ["NW_ALLOWED_CONNECTORS"] = ",".join(sorted(allowed))
+        module = f"node_wire_{connector_id}.logic"
+        importlib.invalidate_caches()
+        if module in sys.modules:
+            importlib.reload(sys.modules[module])
+        else:
+            importlib.import_module(module)
+        if connector_id not in get_connector_registry():
+            raise ImportError(f"{module} did not register connector {connector_id!r}")
+
+        with open(self._config_path, "r", encoding="utf-8") as f:
+            raw = _resolve_env_vars(yaml.safe_load(f) or {})
+        cfg = (raw.get("connectors") or {}).get(connector_id)
+        if cfg is None:
+            raise LookupError(f"{connector_id!r} has no entry in {self._config_path}")
+        cfg_raw: Dict[str, Any] = dict(cfg)
+        exposed_via = list(cfg.get("exposed_via", []))
+        self._configs[connector_id] = ConnectorConfig(
+            id=connector_id,
+            enabled=bool(cfg.get("enabled", False)),
+            exposed_via=exposed_via,
+            raw=cfg_raw,
+        )
+        bootstrap = os.environ.get("NW_CONFIG_BOOTSTRAP_YAML", "true").strip().lower()
+        if self._configs[connector_id].enabled and bootstrap not in ("0", "false", "no"):
+            doc: Dict[str, Any] = {
+                "name": "default",
+                "default": True,
+                "config": {
+                    k: v
+                    for k, v in cfg_raw.items()
+                    if k not in ("enabled", "exposed_via", "auth", "auth_schemes")
+                },
+                "auth": cfg_raw.get("auth", {}),
+                "auth_schemes": cfg_raw.get("auth_schemes", {}),
+                "exposed_via": exposed_via,
+            }
+            store = self._store
+            if store.get(DEFAULT_TENANT, connector_id, "default") is None:
+                store.create(DEFAULT_TENANT, connector_id, doc)
+            else:
+                store.update(DEFAULT_TENANT, connector_id, "default", doc)
+        logger.info("Connector registered at runtime", extra={"connector_id": connector_id})
+
     def is_exposed(self, connector_id: str, protocol: str) -> bool:
         """Whether ``connector_id`` may be reached over ``protocol``.
 

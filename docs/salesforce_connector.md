@@ -63,7 +63,7 @@ Add the following to your `config/connectors.yaml`:
 connectors:
   salesforce:
     enabled: true          # the shipped config has this off: set it to true to use the connector
-    exposed_via: ["rest"]  # add grpc and mcp only together with an exposure profile (below)
+    exposed_via: ["rest"]  # add grpc and mcp only together with an exposure profile (see "Limiting what a deployment can do")
     # api_version: v68.0   # optional; v68.0 is the default
     auth:
       provider: oauth2
@@ -120,16 +120,20 @@ If registered via MCP, the agent can call the advertised tool `salesforce_create
 
 ## Playground interface
 
-The Node Wire playground includes a **CRM Synchronization** panel specifically for Salesforce. This interface allows you to:
+To try Salesforce in the local playground, start it with `uv run nw playground` (see
+[Installation](installation.md#playground)), then open **Connectors** → **Salesforce**. The
+connector ships disabled, so it is listed only after you enable it in `config/connectors.yaml`
+(see the next section).
 
-- **Toggle between Lead and Contact management**: Use the action dropdown to switch contexts.
-- **Execute full CRUD operations**: The form dynamically adjusts based on whether you are creating, reading, updating, or deleting a record.
-- **Real-time pipeline visualization**: Watch the synchronization steps (Authentication → Fetch/Update → Verification) in real-time.
-- **Instant record validation**: See the exact Salesforce resource IDs and data returned by the API.
+- **Configuration** creates a config for the current tenant with the OAuth secrets (token URL,
+  client ID, client secret, refresh token) and runs **Test connection**, which calls the read-only
+  `describe_global` action.
+- **Docs** lists every action with its input and output fields, and a **Try it** form that runs the
+  action against a config you pick. Actions hidden by the active exposure profile are labelled and
+  can still be run here.
 
-Access the playground at `http://localhost:8000/playground/` (when running locally), then select **Connectors** → **Salesforce**:
-
-![Playground CRM Synchronization panel for Salesforce leads, with the Smart Pipeline steps and Technical Audit log beside it](images/playground-salesforce-crm.png)
+Once a config is Ready, circuit steps can use Salesforce actions. Chat can use them only when the
+connector is exposed on `mcp`.
 
 ## Limiting what a deployment can do
 
@@ -145,7 +149,7 @@ has Salesforce **disabled** and on REST only. Before you turn on `grpc` or `mcp`
 | `salesforce-bulk` | 17 | Only Bulk API 2.0 |
 
 `NW_EXPOSE_PROFILE` is enforced on REST, gRPC and MCP alike (a hidden action is not listed and is refused if called), so the safe setting is
-not just a comment. It is one name for the whole server: a loaded connector with no file of that name exposes nothing. See
+not only a comment. It is one name for the whole server: a loaded connector with no file of that name exposes nothing. See
 [Action exposure profiles](exposure.md).
 
 Also use a Salesforce user with only the permissions the deployment needs: the connector can do whatever that user can.

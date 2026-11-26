@@ -1,0 +1,41 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .root { display: flex; flex-direction: column; min-width: 0; }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--nw-space-4);
+    border-bottom: var(--nw-hairline) solid var(--nw-line);
+  }
+  .list { display: flex; gap: var(--nw-space-1); min-width: 0; overflow-x: auto; }
+  .end { margin-left: auto; display: flex; align-items: center; gap: var(--nw-space-3); }
+  .tab {
+    position: relative;
+    min-height: var(--nw-control-h);
+    padding: 0 var(--nw-space-4);
+    border: 0;
+    border-radius: var(--nw-radius-control) var(--nw-radius-control) 0 0;
+    background: transparent;
+    color: var(--nw-muted);
+    font-size: var(--nw-text-14);
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nw-space-2);
+    white-space: nowrap;
+  }
+  .tab::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(var(--nw-hairline) * -1) 0;
+    height: var(--nw-focus-width);
+    background: transparent;
+  }
+  .tab[data-state="active"] { color: var(--nw-fg); font-weight: 600; }
+  .tab[data-state="active"]::after { background: var(--nw-fg); }
+  .tab:disabled, .tab[data-disabled] { opacity: 0.45; cursor: not-allowed; }
+  .badge { font-weight: 500; color: inherit; }
+  .panel { padding-top: var(--nw-space-4); min-width: 0; }
+  .panel:focus-visible { outline-offset: var(--nw-focus-offset); }
+}

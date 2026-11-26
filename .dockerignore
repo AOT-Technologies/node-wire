@@ -19,6 +19,9 @@ config/playground_tenants.yaml.tmp
 tests
 docs
 playground
+playground/web/node_modules
+playground/dist
+playground/.data
 grafana
 htmlcov
 .coverage

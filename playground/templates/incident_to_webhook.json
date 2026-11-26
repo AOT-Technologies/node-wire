@@ -1,0 +1,129 @@
+{
+  "name": "Incident to webhook",
+  "description": "Post an incident to an HTTP webhook; if the call fails, the error output emails the on-call address over SMTP.",
+  "definition": {
+    "trigger": {
+      "kind": "manual",
+      "inputs": [
+        {
+          "key": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "severity",
+          "type": "string",
+          "required": false
+        }
+      ]
+    },
+    "steps": [
+      {
+        "id": "compose",
+        "kind": "transform",
+        "title": "Compose incident",
+        "fields": {
+          "title": {
+            "$ref": "ctx.trigger.title"
+          },
+          "severity": {
+            "$ref": "ctx.trigger.severity"
+          },
+          "tenant": {
+            "$ref": "ctx.tenant"
+          }
+        }
+      },
+      {
+        "id": "post_incident",
+        "kind": "connector",
+        "connector_id": "http_generic",
+        "action": "request",
+        "config": "tenant_default",
+        "inputs": {
+          "method": "POST",
+          "url": "https://httpbin.org/post",
+          "body": {
+            "$ref": "ctx.steps.compose.output"
+          }
+        },
+        "on_error": "error_output"
+      },
+      {
+        "id": "failure_email",
+        "kind": "transform",
+        "title": "Failure email",
+        "fields": {
+          "subject": {
+            "$template": "Incident webhook failed: {{ ctx.trigger.title }}"
+          },
+          "body": {
+            "$template": "The webhook call failed with {{ ctx.steps.post_incident.error.code }}: {{ ctx.steps.post_incident.error.message }}"
+          }
+        }
+      },
+      {
+        "id": "email_oncall",
+        "kind": "connector",
+        "connector_id": "smtp",
+        "action": "send_email",
+        "config": "tenant_default",
+        "inputs": {
+          "to": "oncall@example.org",
+          "subject": {
+            "$ref": "ctx.steps.failure_email.output.subject"
+          },
+          "body": {
+            "$ref": "ctx.steps.failure_email.output.body"
+          }
+        },
+        "on_error": "stop"
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "port": "ok",
+        "to": "compose"
+      },
+      {
+        "from": "compose",
+        "port": "ok",
+        "to": "post_incident"
+      },
+      {
+        "from": "post_incident",
+        "port": "error",
+        "to": "failure_email"
+      },
+      {
+        "from": "failure_email",
+        "port": "ok",
+        "to": "email_oncall"
+      }
+    ],
+    "layout": {
+      "trigger": {
+        "x": 200,
+        "y": 24
+      },
+      "compose": {
+        "x": 200,
+        "y": 144
+      },
+      "post_incident": {
+        "x": 200,
+        "y": 264
+      },
+      "failure_email": {
+        "x": 360,
+        "y": 404
+      },
+      "email_oncall": {
+        "x": 360,
+        "y": 524
+      }
+    }
+  },
+  "id": "incident_to_webhook"
+}

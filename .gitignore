@@ -83,6 +83,7 @@ nw-stacklok-builder/scoping/*/analyze.json
 nw-stacklok-builder/scoping/*/spec-analysis.md
 nw-stacklok-builder/scoping/*/tool-scoping.md
 .claude/skills/ai-scoping
+.claude/skills/build-node-wire-connector
 .claude/agents/spec-analyzer.md
 .claude/agents/endpoint-scoper.md
 .gemini/skills/ai-scoping

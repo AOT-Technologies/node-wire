@@ -1,0 +1,22 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .text { margin: 0; min-width: 0; }
+  .text[data-role="display"] { font: var(--nw-role-display); letter-spacing: -0.02em; }
+  .text[data-role="h1"] { font: var(--nw-role-h1); letter-spacing: -0.01em; }
+  .text[data-role="h2"] { font: var(--nw-role-h2); }
+  .text[data-role="h3"] { font: var(--nw-role-h3); }
+  .text[data-role="body"] { font: var(--nw-role-body); }
+  .text[data-role="small"] { font: var(--nw-role-small); }
+  .text[data-role="caption"] { font: var(--nw-role-caption); color: var(--nw-muted); }
+  .text[data-role="label"] { font: var(--nw-role-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--nw-muted); }
+  .text[data-role="code"] { font: var(--nw-role-code); }
+
+  .text[data-tone="default"] { color: var(--nw-fg); }
+  .text[data-tone="fg2"] { color: var(--nw-fg-2); }
+  .text[data-tone="muted"] { color: var(--nw-muted); }
+  .text[data-tone="inverse"] { color: var(--nw-inv-fg); }
+
+  .text[data-strong="true"] { font-weight: 600; }
+  .text[data-truncate="true"] { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -40,6 +40,7 @@ Global options go before the command (`uv run nw -v gen-all ...`):
 | `nw docker-build` | `docker build` inside `nw-mcp-builder/out/<server>-mcp/` |
 | `nw expose` | Author [exposure profiles](../exposure.md): `new`, `resolve [--check]`, `search` |
 | `nw gen-stacklok` | Scope an OpenAPI spec with stacklok's `/ai-scoping`, then build a stacklok MCP server on the node-wire runtime |
+| `nw playground` | Build the local playground's frontend if it changed, then serve it on `127.0.0.1` |
 
 ### `nw gen-all`
 
@@ -200,6 +201,18 @@ uv run nw expose resolve --check
 ```
 
 Creates and refreshes `expose/<connector_id>/<profile>.yaml`. `gen-all` runs `resolve` for the connector it builds. Selectors, flags and run-time behaviour are in [Action exposure](../exposure.md).
+
+### `nw playground`
+
+```bash
+uv run nw playground            # build the frontend if needed, serve, open the browser
+uv run nw playground --dev      # Vite with hot reload + server auto-reload
+```
+
+Needs Node 22+ and pnpm (`corepack enable`). Serves on port 8000 or the next free one. Flags:
+`--port`, `--no-open`, `--dev`, `--kit`, `--rebuild`, `--allow-with-auth`. It refuses to start
+when REST auth is configured unless you pass `--allow-with-auth`. Screens, data and tests are in
+the [playground guide](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md).
 
 ### `nw gen-stacklok`
 

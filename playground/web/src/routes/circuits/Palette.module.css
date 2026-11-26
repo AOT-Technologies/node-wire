@@ -1,0 +1,15 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .list { display: grid; gap: calc(var(--nw-space-1) + 1px * 2); }
+  .item {
+    width: 100%; display: flex; align-items: center; gap: var(--nw-space-2); min-height: calc(var(--nw-control-h) - var(--nw-space-1));
+    padding: 0 var(--nw-space-3); border-radius: var(--nw-radius-control); border: var(--nw-hairline) solid var(--nw-line);
+    background: var(--nw-raised); text-align: left; cursor: grab;
+  }
+  .item[data-kind="connector"] { padding-left: var(--nw-space-2); }
+  .item[data-kind="logic"] { gap: var(--nw-space-3); }
+  .grip { display: inline-flex; color: var(--nw-muted); }
+  .item:disabled { opacity: 0.5; cursor: not-allowed; }
+  .label { flex: 1; font: var(--nw-role-small); }
+}

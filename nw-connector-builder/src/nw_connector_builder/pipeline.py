@@ -45,11 +45,14 @@ def run_build(
     report_path: Path | None = None,
     auth: str | None = None,
     headers: list[str] | dict[str, str] | None = None,
+    check_only: bool = False,
+    scratch_dir: Path | None = None,
 ) -> int:
     """Return process exit code (0 success, 1 hard/post-promote failure).
 
     ``auth``: ``--auth`` (``bearer`` / ``header:<name>`` / ``query:<name>``) for a spec that
-    declares no auth. ``headers``: ``--header NAME=VALUE`` strings (or a parsed mapping) sent
+    declares no auth. ``check_only``: stop after the gate, promote nothing (the report is written
+    to ``report_path``; the staged package is copied to ``scratch_dir`` when given). ``headers``: ``--header NAME=VALUE`` strings (or a parsed mapping) sent
     on every request.
     """
     abort_report_path = report_path or (Path.cwd() / "report.json")
@@ -124,6 +127,23 @@ def run_build(
             "message": gate.message,
             "pytest_output": gate.pytest_output[-4000:] if gate.pytest_output else "",
         }
+        if check_only:
+            report = build_report(
+                connector_id=connector_id,
+                meta=meta,
+                result=result,
+                gate=gate_info,
+                error=None if gate.ok else gate.message,
+            )
+            print_report(report)
+            write_report(report, abort_report_path)
+            if scratch_dir is not None:
+                shutil.rmtree(scratch_dir, ignore_errors=True)
+                shutil.copytree(staging_root, scratch_dir)
+            if not gate.ok:
+                raise BuildError(gate.message)
+            return 0
+
         if not gate.ok:
             report = build_report(
                 connector_id=connector_id,

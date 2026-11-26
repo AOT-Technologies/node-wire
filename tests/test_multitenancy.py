@@ -996,7 +996,7 @@ def test_rest_config_missing_tenant_returns_400(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_rest_config_create_upserts_on_conflict(monkeypatch: pytest.MonkeyPatch):
-    """POST create is create-or-update for playground per-connector Add config."""
+    """POST create is create-or-update (the playground's config form saves through it)."""
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
     factory = _config_factory()
     factory.store.create("acme", "slack", _doc("dup", default=True))

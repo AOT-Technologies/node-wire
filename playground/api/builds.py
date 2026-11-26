@@ -1,0 +1,1017 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-License-Identifier: Apache-2.0
+"""Build a connector (CLI) and Build with AI: jobs, stages, checks, publish, discard.
+
+CLI flow: spec (upload or server-fetched URL) → ``nw gen-all`` → optional exposure profile
+(``nw expose new``) → credential-free checks → Publish (hot-load). AI flow: resources → Review
+(Claude Code + the ``build-node-wire-connector`` skill writes ``review.json``) → Build (resumed
+session writes ``draft-openapi.yaml``; every iteration is a check-only generator run) → Test →
+Publish (real ``nw gen-all`` + hot-load). The playground never commits; Discard reverts only the
+edits a build recorded. No sandbox credentials anywhere.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from playground.api import claude_harness
+from playground.api.data import dumps, loads, new_id, now
+from playground.api.errors import (
+    PLAYGROUND_BUSY,
+    PLAYGROUND_CLAUDE_UNAVAILABLE,
+    PlaygroundError,
+    not_found,
+    validation,
+)
+from playground.api.jobs import (
+    REPO,
+    WIRED_FILES,
+    EditLog,
+    JobRunner,
+    connector_dirs,
+    revert,
+    snapshot_after,
+    snapshot_before,
+)
+
+logger = logging.getLogger("playground.builds")
+
+CONNECTOR_ID = re.compile(r"^[a-z][a-z0-9_]*$")
+PROFILE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+SPEC_MAX = 10 * 1024 * 1024
+RESOURCE_MAX = 20 * 1024 * 1024
+BUILD_MAX = 50 * 1024 * 1024
+MAX_LINKS = 10
+PDF_MAX_PAGES = 100
+RESOURCE_EXTS = (".json", ".txt", ".http", ".har", ".pdf", ".yaml", ".yml", ".md")
+LOG_TAIL = 400
+GEN_TIMEOUT = 30 * 60.0
+
+
+def uv_argv(*args: str) -> list[str]:
+    uv = shutil.which("uv")
+    if uv:
+        return [uv, "run", "--no-sync", "--project", str(REPO), *args]
+    # No uv on PATH: run the entry points with this interpreter (same venv).
+    entry = {"nw": "nw_cli.cli:app", "nw-connector-builder": "nw_connector_builder.cli:main"}[
+        args[0]
+    ]
+    mod, fn = entry.split(":")
+    return [
+        sys.executable,
+        "-c",
+        f"import sys; from {mod} import {fn} as f; sys.argv[0]='{args[0]}'; f()",
+        *args[1:],
+    ]
+
+
+def display_command(argv: list[str]) -> str:
+    """The command as a person would type it (``uv run nw gen-all …``)."""
+    try:
+        i = argv.index("--project")
+        rest = argv[i + 2 :]
+    except ValueError:
+        rest = argv[3:]
+    shown = []
+    for a in rest:
+        if a.startswith(str(REPO)):
+            a = os.path.relpath(a, REPO)
+        shown.append(a if re.fullmatch(r"[\w@%+=:,./-]+", a) else json.dumps(a))
+    return "uv run " + " ".join(shown)
+
+
+class BuildService:
+    def __init__(self, pg: Any) -> None:
+        self.pg = pg
+        self.runner = JobRunner()
+        self._tasks: dict[str, asyncio.Task[None]] = {}
+
+    async def shutdown(self) -> None:
+        for job_id in list(self._tasks):
+            self.runner.cancel(job_id)
+            self._tasks[job_id].cancel()
+
+    # ---- persistence -------------------------------------------------------------------
+    def folder(self, job_id: str) -> Path:
+        return self.pg.db.job_folder(job_id)
+
+    async def _row(self, job_id: str) -> dict[str, Any]:
+        row = await self.pg.db.one("SELECT * FROM build_jobs WHERE id=?", (job_id,))
+        if row is None:
+            raise not_found("build")
+        return row
+
+    async def load(self, job_id: str) -> dict[str, Any]:
+        row = await self._row(job_id)
+        state = loads(row["state"], {})
+        return {**row, "state": state, "touched": loads(row["touched"], [])}
+
+    async def save(self, job: dict[str, Any], *, event: str = "stage_changed") -> dict[str, Any]:
+        stamp = now()
+        await self.pg.db.execute(
+            "UPDATE build_jobs SET stage=?, status=?, argv=?, session_id=?, touched=?, state=?, cost_usd=?,"
+            " duration_ms=?, updated_at=?, finished_at=? WHERE id=?",
+            (
+                job["stage"],
+                job["status"],
+                job.get("argv"),
+                job.get("session_id"),
+                dumps(job.get("touched") or []),
+                dumps(job["state"]),
+                job.get("cost_usd"),
+                job.get("duration_ms"),
+                stamp,
+                job.get("finished_at"),
+                job["id"],
+            ),
+        )
+        job["updated_at"] = stamp
+        view = self.view(job)
+        self.pg.hub.publish(f"build:{job['id']}", event, view)
+        return view
+
+    def view(self, job: dict[str, Any]) -> dict[str, Any]:
+        st = job["state"]
+        log_file = self.folder(job["id"]) / "log.txt"
+        tail: list[str] = []
+        if log_file.is_file():
+            tail = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-LOG_TAIL:]
+        return {
+            "id": job["id"],
+            "kind": job["kind"],
+            "connector_id": job["connector_id"],
+            "stage": job["stage"],
+            "status": job["status"],
+            "busy": self.runner.busy() == job["id"],
+            "created_at": job["created_at"],
+            "updated_at": job.get("updated_at"),
+            "finished_at": job.get("finished_at"),
+            "cost_usd": job.get("cost_usd"),
+            "duration_ms": job.get("duration_ms"),
+            "touched": job.get("touched") or [],
+            "log": tail,
+            **{k: v for k, v in st.items() if k not in ("edits",)},
+        }
+
+    # ---- create ------------------------------------------------------------------------
+    async def create(self, kind: str, connector_id: str) -> dict[str, Any]:
+        if kind not in ("cli", "ai"):
+            raise validation("kind must be cli or ai")
+        connector_id = (connector_id or "").strip()
+        if connector_id and not CONNECTOR_ID.match(connector_id):
+            raise validation("Connector id: lowercase letters, digits and _; starts with a letter.")
+        if kind == "ai" and not claude_harness.available():
+            raise PlaygroundError(
+                PLAYGROUND_CLAUDE_UNAVAILABLE,
+                "Build with AI needs Claude Code: install it (or set NW_CLAUDE_BIN) and log in.",
+            )
+        job_id, stamp = new_id("build"), now()
+        folder = self.folder(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        state: dict[str, Any] = {
+            "options": {"wiring": True, "mcp": False, "wheels": False, "replace": False},
+            "spec": None,
+            "command": None,
+            "actions": [],
+            "expose": None,
+            "checks": [],
+            "not_checked": [],
+            "gate": None,
+            "checks_passed": None,
+            "publish": None,
+            "error": None,
+            "edits": {},
+        }
+        if kind == "ai":
+            state.update(
+                {
+                    "resources": [],
+                    "links": [],
+                    "notes": "",
+                    "model": claude_harness.DEFAULT_MODEL,
+                    "review": None,
+                    "answers": {},
+                    "let_agent_decide": False,
+                    "checklist": [],
+                    "left_out": [],
+                    "pending_actions": None,
+                    "workdir": None,
+                }
+            )
+        await self.pg.db.execute(
+            "INSERT INTO build_jobs (id, kind, connector_id, stage, status, folder, touched, state, created_at,"
+            " updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                job_id,
+                kind,
+                connector_id,
+                "generate" if kind == "cli" else "resources",
+                "idle",
+                str(folder),
+                "[]",
+                dumps(state),
+                stamp,
+                stamp,
+            ),
+        )
+        return self.view(await self.load(job_id))
+
+    async def list(self) -> list[dict[str, Any]]:
+        rows = await self.pg.db.all(
+            "SELECT id, kind, connector_id, stage, status, created_at, updated_at FROM build_jobs"
+            " ORDER BY created_at DESC LIMIT 50"
+        )
+        return rows
+
+    def _guard_idle(self, job: dict[str, Any]) -> None:
+        if self.runner.busy():
+            raise PlaygroundError(
+                PLAYGROUND_BUSY, "Another build step is running. Wait for it or cancel it."
+            )
+        if job["status"] in ("discarded",):
+            raise validation("This build was discarded; start a new one.")
+
+    def _start(self, job_id: str, coro: Any) -> None:
+        async def wrapped() -> None:
+            try:
+                await coro
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:  # noqa: BLE001 - surface as a failed step
+                logger.exception("build step failed")
+                job = await self.load(job_id)
+                job["status"] = "failed"
+                job["state"]["error"] = f"{type(exc).__name__}: {exc}"
+                await self.save(job)
+            finally:
+                self._tasks.pop(job_id, None)
+
+        self._tasks[job_id] = asyncio.create_task(wrapped(), name=f"nw-build-{job_id}")
+
+    def _log(self, job_id: str) -> Any:
+        def on_line(line: str) -> None:
+            self.pg.hub.publish(f"build:{job_id}", "log_line", {"line": line})
+
+        return on_line
+
+    def _note(self, job_id: str, line: str) -> None:
+        log_file = self.folder(job_id) / "log.txt"
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        with log_file.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        self.pg.hub.publish(f"build:{job_id}", "log_line", {"line": line})
+
+    # ---- spec (CLI) --------------------------------------------------------------------
+    async def set_spec(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        folder = self.folder(job_id)
+        if body.get("url"):
+            url = str(body["url"]).strip()
+            content, filename = await fetch_text(url, SPEC_MAX)
+            source = {"source": "url", "url": url}
+        else:
+            filename = Path(str(body.get("filename") or "spec.yaml")).name
+            if not filename.lower().endswith((".json", ".yaml", ".yml")):
+                raise validation("Spec files are .json or .yaml")
+            content = str(body.get("content") or "")
+            source = {"source": "upload"}
+        if not content.strip():
+            raise validation("The spec is empty.")
+        if len(content.encode()) > SPEC_MAX:
+            raise validation("Specs are limited to 10 MB.")
+        ext = ".json" if content.lstrip().startswith("{") else ".yaml"
+        for old in folder.glob("spec.*"):
+            old.unlink()
+        path = folder / f"spec{ext}"
+        path.write_text(content, encoding="utf-8")
+        # Replacing the spec clears the last run.
+        (folder / "log.txt").unlink(missing_ok=True)
+        st = job["state"]
+        st.update(
+            {
+                "spec": {
+                    "filename": filename,
+                    "size": len(content.encode()),
+                    "path": str(path),
+                    **source,
+                },
+                "actions": [],
+                "checks": [],
+                "not_checked": [],
+                "gate": None,
+                "checks_passed": None,
+                "error": None,
+                "command": None,
+            }
+        )
+        job["stage"], job["status"] = "generate", "idle"
+        return await self.save(job)
+
+    def existing(self, connector_id: str) -> list[str]:
+        return [rel for rel in connector_dirs(connector_id) if (REPO / rel).exists()]
+
+    def gen_all_argv(self, connector_id: str, spec_path: str, opts: dict[str, Any]) -> list[str]:
+        argv = uv_argv("nw", "gen-all", "--connector-id", connector_id, "--path", spec_path)
+        if not opts.get("wheels"):
+            argv.append("--no-wheel")
+        if not opts.get("mcp"):
+            argv.append("--no-mcp")
+        if not opts.get("wiring", True):
+            argv.append("--no-wire")
+        if opts.get("replace"):
+            argv.append("--force")
+        return argv
+
+    async def generate(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        st = job["state"]
+        cid = str(body.get("connector_id") or job["connector_id"] or "").strip()
+        if not CONNECTOR_ID.match(cid):
+            raise validation("Connector id: lowercase letters, digits and _; starts with a letter.")
+        if not st.get("spec"):
+            raise validation("Add a spec first (upload a file or paste a URL).")
+        opts = {
+            **st["options"],
+            **{
+                k: bool(v)
+                for k, v in (body.get("options") or {}).items()
+                if k in ("wiring", "mcp", "wheels", "replace")
+            },
+        }
+        if opts["mcp"]:
+            # The MCP host bundles the connector's wheels: gen-all refuses --no-wheel without them.
+            opts["wheels"] = True
+        existing = self.existing(cid)
+        if existing and not opts["replace"]:
+            raise validation(
+                f"{cid} already exists. Tick Replace existing to overwrite it.",
+                {"existing": existing},
+            )
+        job["connector_id"] = cid
+        await self.pg.db.execute("UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id))
+        argv = self.gen_all_argv(cid, st["spec"]["path"], opts)
+        st.update({"options": opts, "command": display_command(argv), "error": None})
+        job["argv"] = dumps(argv)
+        job["stage"], job["status"] = "generate", "running"
+        view = await self.save(job)
+        self._start(job_id, self._run_generate(job_id, argv, opts))
+        return view
+
+    async def _run_generate(self, job_id: str, argv: list[str], opts: dict[str, Any]) -> None:
+        job = await self.load(job_id)
+        cid = job["connector_id"]
+        edits = EditLog.from_dict(job["state"].get("edits"))
+        snapshot_before(
+            edits,
+            self.folder(job_id) / "backup",
+            list(WIRED_FILES),
+            connector_dirs(cid),
+            replace=bool(opts.get("replace")),
+        )
+        job["state"]["edits"] = edits.as_dict()
+        await self.save(job)
+        self._note(job_id, f"$ {display_command(argv)}")
+        t0 = time.monotonic()
+        code = await self.runner.run(
+            job_id,
+            argv,
+            cwd=REPO,
+            log_file=self.folder(job_id) / "log.txt",
+            on_line=self._log(job_id),
+            timeout=GEN_TIMEOUT,
+        )
+        job = await self.load(job_id)
+        snapshot_after(edits)
+        job["state"]["edits"] = edits.as_dict()
+        job["touched"] = edits.touched()
+        job["duration_ms"] = int((time.monotonic() - t0) * 1000)
+        if code != 0:
+            job["status"] = "cancelled" if code == -1 else "failed"
+            job["state"]["error"] = {-1: "Cancelled.", -2: "Timed out after 30 minutes."}.get(
+                code, f"nw gen-all exited with code {code}. The log shows why."
+            )
+            await self.save(job, event="build_finished")
+            return
+        job["state"]["gate"] = read_gate(REPO / "packages" / "connectors" / cid / "report.json")
+        job["state"]["actions"] = await self._actions(job_id, cid, None)
+        job["stage"], job["status"] = "expose", "succeeded"
+        await self.save(job, event="build_finished")
+
+    async def _actions(self, job_id: str, cid: str, src: str | None) -> list[dict[str, Any]]:
+        out = await self._child_json(
+            job_id,
+            ["actions", "--connector-id", cid] + (["--src", src] if src else []),
+            env=self._check_env(cid, None, src),
+        )
+        if isinstance(out, list):
+            (self.folder(job_id) / "actions.json").write_text(json.dumps(out), encoding="utf-8")
+            return out
+        return []
+
+    def _check_env(self, cid: str, profile: str | None, src: str | None) -> dict[str, str]:
+        env = {
+            "NW_ALLOWED_CONNECTORS": cid,
+            "NW_MULTITENANCY_ENABLED": "true",
+            "NW_REST_LOAD_DOTENV": "false",
+            "NW_CONFIG_BOOTSTRAP_YAML": "true",
+            "NW_RATE_LIMIT_DISABLED": "true",
+            "PYTHONPATH": os.pathsep.join([str(REPO / "src"), str(REPO)]),
+        }
+        if src:
+            yaml_path = Path(src).parent / "check-connectors.yaml"
+            yaml_path.write_text(
+                f'connectors:\n  {cid}:\n    enabled: true\n    exposed_via: ["rest", "mcp"]\n',
+                encoding="utf-8",
+            )
+            env["NW_CONFIG_PATH"] = str(yaml_path)
+            env["PYTHONPATH"] = os.pathsep.join([str(Path(src) / "src"), env["PYTHONPATH"]])
+        else:
+            env["NW_CONFIG_PATH"] = str(REPO / "config" / "connectors.yaml")
+        if profile:
+            env["NW_EXPOSE_PROFILE"] = profile
+        else:
+            env["NW_EXPOSE_PROFILE"] = ""
+        return env
+
+    async def _child_json(self, job_id: str, args: list[str], *, env: dict[str, str]) -> Any:
+        """Run ``playground.api.build_checks`` in a child process; parse its last JSON line."""
+        lines: list[str] = []
+        argv = [sys.executable, "-m", "playground.api.build_checks", *args]
+
+        def keep(line: str) -> None:
+            lines.append(line)
+
+        code = await self.runner.run(
+            job_id,
+            argv,
+            cwd=REPO,
+            log_file=self.folder(job_id) / "checks.log",
+            on_line=keep,
+            env=env,
+            timeout=600,
+        )
+        for line in reversed(lines):
+            if line.startswith(("{", "[")):
+                try:
+                    return json.loads(line)
+                except json.JSONDecodeError:
+                    break
+        self._note(job_id, f"(checks exited with {code}; see checks.log)")
+        return None
+
+    # ---- expose (CLI) ------------------------------------------------------------------
+    async def expose_preview(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        from nw_cli.expose import ExposeError, expand
+
+        folder = self.folder(job_id)
+        actions_file = folder / "actions.json"
+        if not actions_file.is_file():
+            raise validation("Generate the connector first.")
+        acts = json.loads(actions_file.read_text(encoding="utf-8"))
+        metas = {
+            a["name"]: SimpleNamespace(
+                http_method=a["method"], http_path=a["path"], tags=tuple(a["tags"])
+            )
+            for a in acts
+        }
+        select = [s for s in (body.get("select") or []) if str(s).strip()] or ["name:*"]
+        exclude = [s for s in (body.get("exclude") or []) if str(s).strip()]
+        if body.get("exclude_delete") and any((a["method"] or "") == "DELETE" for a in acts):
+            exclude.append("method:DELETE")
+        try:
+            chosen = expand(metas, select, exclude)
+        except ExposeError as exc:
+            return {"ok": False, "error": str(exc), "count": 0, "total": len(acts), "actions": []}
+        q = str(body.get("q") or "").lower()
+        listed = [a for a in acts if a["name"] in set(chosen) and (not q or q in a["name"].lower())]
+        return {
+            "ok": True,
+            "error": None,
+            "count": len(chosen),
+            "total": len(acts),
+            "select": select,
+            "exclude": exclude,
+            "actions": listed[:200],
+            "deletes": sum(1 for a in acts if (a["method"] or "") == "DELETE"),
+        }
+
+    async def expose_save(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        profile = str(body.get("profile") or "").strip()
+        if not PROFILE_NAME.match(profile):
+            raise validation("Profile name: lowercase letters, digits, - and _.")
+        preview = await self.expose_preview(job_id, body)
+        if not preview["ok"]:
+            raise validation(preview["error"])
+        cid = job["connector_id"]
+        argv = uv_argv("nw", "expose", "new", cid, profile, "--force")
+        for s in preview["select"]:
+            argv += ["--select", s]
+        for x in preview["exclude"]:
+            argv += ["--exclude", x]
+        job["status"] = "running"
+        view = await self.save(job)
+
+        async def run() -> None:
+            j = await self.load(job_id)
+            edits = EditLog.from_dict(j["state"].get("edits"))
+            snapshot_before(
+                edits, self.folder(job_id) / "backup", [], [f"expose/{cid}"], replace=False
+            )
+            rel = f"expose/{cid}/{profile}.yaml"
+            snapshot_before(edits, self.folder(job_id) / "backup", [rel], [], replace=False)
+            self._note(job_id, f"$ {display_command(argv)}")
+            code = await self.runner.run(
+                job_id,
+                argv,
+                cwd=REPO,
+                log_file=self.folder(job_id) / "log.txt",
+                on_line=self._log(job_id),
+                timeout=300,
+            )
+            j = await self.load(job_id)
+            snapshot_after(edits)
+            j["state"]["edits"] = edits.as_dict()
+            j["touched"] = edits.touched()
+            if code == 0:
+                j["state"]["expose"] = {
+                    "profile": profile,
+                    "select": preview["select"],
+                    "exclude": preview["exclude"],
+                    "count": preview["count"],
+                    "total": preview["total"],
+                    "hint": f"NW_EXPOSE_PROFILE={profile}",
+                }
+                j["stage"], j["status"] = "test", "succeeded"
+            else:
+                j["status"] = "failed"
+                j["state"]["error"] = f"nw expose new exited with code {code}."
+            await self.save(j, event="build_finished")
+
+        self._start(job_id, run())
+        return view
+
+    async def skip_expose(self, job_id: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        job["stage"] = "test"
+        return await self.save(job)
+
+    # ---- test --------------------------------------------------------------------------
+    async def test(self, job_id: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        job["status"] = "running"
+        job["stage"] = "test"
+        job["state"]["checks"] = []
+        view = await self.save(job)
+        self._start(job_id, self._run_checks(job_id))
+        return view
+
+    async def _run_checks(self, job_id: str) -> None:
+        job = await self.load(job_id)
+        cid = job["connector_id"]
+        st = job["state"]
+        src = st.get("scratch") if job["kind"] == "ai" else None
+        report = (
+            Path(st["scratch_report"])
+            if src and st.get("scratch_report")
+            else REPO / "packages" / "connectors" / cid / "report.json"
+        )
+        gate = read_gate(report)
+        checks = [
+            {
+                "id": "gate",
+                "label": "Generator gate: import smoke + generated tests",
+                "status": "passed" if gate and gate.get("ok") else "failed",
+                "detail": (gate or {}).get("message")
+                or ("passed" if gate and gate.get("ok") else "no report.json"),
+                "fix": None
+                if gate and gate.get("ok")
+                else (
+                    "Fix and retest"
+                    if job["kind"] == "ai"
+                    else "Check the spec, then Generate again."
+                ),
+            }
+        ]
+        self.pg.hub.publish(f"build:{job_id}", "check_result", checks[0])
+        profile = (st.get("expose") or {}).get("profile")
+        out = await self._child_json(
+            job_id,
+            ["checks", "--connector-id", cid]
+            + (["--src", src] if src else [])
+            + (["--profile", profile] if profile else []),
+            env=self._check_env(cid, profile, src),
+        )
+        for c in (out or {}).get("checks", []):
+            checks.append(c)
+            self.pg.hub.publish(f"build:{job_id}", "check_result", c)
+        if out is None:
+            checks.append(
+                {
+                    "id": "checks",
+                    "label": "Connector checks",
+                    "status": "failed",
+                    "detail": "The check process failed; see checks.log in the job folder.",
+                    "fix": None,
+                }
+            )
+        job = await self.load(job_id)
+        job["state"]["checks"] = checks
+        job["state"]["not_checked"] = (out or {}).get("not_checked", [])
+        job["state"]["gate"] = gate
+        passed = all(c["status"] == "passed" for c in checks)
+        job["state"]["checks_passed"] = passed
+        job["stage"] = "publish" if passed else "test"
+        job["status"] = "succeeded" if passed else "failed"
+        await self.save(job, event="build_finished")
+
+    # ---- publish / discard / cancel ----------------------------------------------------
+    async def publish(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        if not job["state"].get("checks_passed"):
+            raise validation("Every check that ran must pass before Publish.")
+        tenants = [str(t) for t in (body.get("tenants") or []) if str(t).strip()]
+        job["status"] = "running"
+        job["stage"] = "publish"
+        view = await self.save(job)
+        self._start(job_id, self._run_publish(job_id, tenants))
+        return view
+
+    async def _run_publish(self, job_id: str, tenants: list[str]) -> None:
+        job = await self.load(job_id)
+        cid = job["connector_id"]
+        if job["kind"] == "ai":
+            # Nothing touched the repo before Publish: now the real gen-all on the final spec.
+            spec = self.folder(job_id) / "draft-openapi.yaml"
+            opts = {
+                "wiring": True,
+                "mcp": False,
+                "wheels": False,
+                "replace": bool(self.existing(cid)),
+            }
+            argv = self.gen_all_argv(cid, str(spec), opts)
+            edits = EditLog.from_dict(job["state"].get("edits"))
+            snapshot_before(
+                edits,
+                self.folder(job_id) / "backup",
+                list(WIRED_FILES),
+                connector_dirs(cid),
+                replace=opts["replace"],
+            )
+            job["state"]["command"] = display_command(argv)
+            await self.save(job)
+            self._note(job_id, f"$ {display_command(argv)}")
+            code = await self.runner.run(
+                job_id,
+                argv,
+                cwd=REPO,
+                log_file=self.folder(job_id) / "log.txt",
+                on_line=self._log(job_id),
+                timeout=GEN_TIMEOUT,
+            )
+            job = await self.load(job_id)
+            snapshot_after(edits)
+            job["state"]["edits"] = edits.as_dict()
+            job["touched"] = edits.touched()
+            if code != 0:
+                job["status"] = "failed"
+                job["state"]["error"] = f"nw gen-all exited with code {code}."
+                await self.save(job, event="build_finished")
+                return
+            await self.save(job)  # the edit record must survive for Discard
+        factory = self.pg.factory()
+        try:
+            await asyncio.to_thread(factory.register_connector, cid)
+        except Exception as exc:  # noqa: BLE001
+            job["status"] = "failed"
+            job["state"]["error"] = f"Hot-load failed: {exc}. Restart the playground to load it."
+            await self.save(job, event="build_finished")
+            return
+        self.pg.catalog.clear(cid)
+        if self.pg.chat is not None:
+            self.pg.chat.reset_tools()
+        job = await self.load(job_id)
+        job["state"]["publish"] = {
+            "tenants": tenants,
+            "published_at": now(),
+            "restart_note": "Public REST routes and /docs list it after the next restart.",
+            "profile_hint": (job["state"].get("expose") or {}).get("hint"),
+        }
+        job["stage"], job["status"], job["finished_at"] = "done", "published", now()
+        await self.save(job, event="build_finished")
+
+    async def discard(self, job_id: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        if self.runner.busy() == job_id:
+            self.runner.cancel(job_id)
+            task = self._tasks.get(job_id)
+            if task:
+                try:
+                    await asyncio.wait_for(asyncio.shield(task), timeout=15)
+                except (asyncio.TimeoutError, asyncio.CancelledError, Exception):  # noqa: BLE001
+                    pass
+            job = await self.load(job_id)
+        result = revert(EditLog.from_dict(job["state"].get("edits")))
+        was_published = job["status"] == "published"
+        job["state"]["discard"] = {
+            **result,
+            "note": "The connector stays loaded in this server until it restarts."
+            if was_published
+            else None,
+        }
+        job["state"]["edits"] = {}
+        job["touched"] = []
+        job["status"], job["finished_at"] = "discarded", now()
+        workdir = job["state"].get("workdir")
+        if workdir:
+            shutil.rmtree(workdir, ignore_errors=True)
+        return await self.save(job, event="build_finished")
+
+    async def cancel(self, job_id: str) -> dict[str, Any]:
+        await self.load(job_id)
+        self.runner.cancel(job_id)
+        task = self._tasks.get(job_id)
+        if task is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=15)
+            except (asyncio.TimeoutError, asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        job = await self.load(job_id)
+        if job["status"] == "running":
+            job["status"] = "cancelled"
+        return await self.save(job, event="build_finished")
+
+    async def spec_file(self, job_id: str) -> Path:
+        job = await self.load(job_id)
+        folder = self.folder(job_id)
+        if job["kind"] == "ai":
+            path = folder / "draft-openapi.yaml"
+        else:
+            path = Path((job["state"].get("spec") or {}).get("path") or folder / "missing")
+        if not path.is_file():
+            raise not_found("spec")
+        return path
+
+    # ---- Build with AI -----------------------------------------------------------------
+    async def add_resource(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        name = Path(str(body.get("name") or "")).name
+        if not name.lower().endswith(RESOURCE_EXTS):
+            raise validation(f"{name}: use Postman JSON, samples (.json .txt .http), HAR or PDF.")
+        try:
+            data = base64.b64decode(str(body.get("content_b64") or ""), validate=True)
+        except ValueError:
+            raise validation("content_b64 isn't valid base64") from None
+        if len(data) > RESOURCE_MAX:
+            raise validation(f"{name}: files are limited to 20 MB.")
+        res = job["state"]["resources"]
+        total = sum(r["size"] for r in res if r["name"] != name) + len(data)
+        if total > BUILD_MAX:
+            raise validation("A build's resources are limited to 50 MB in total.")
+        if name.lower().endswith(".pdf") and pdf_pages(data) > PDF_MAX_PAGES:
+            raise validation(f"{name}: PDFs are limited to {PDF_MAX_PAGES} pages.")
+        folder = self.folder(job_id) / "resources"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+        kind = resource_kind(name, data)
+        job["state"]["resources"] = [r for r in res if r["name"] != name] + [
+            {"name": name, "size": len(data), "kind": kind, "status": "waiting", "findings": []}
+        ]
+        if not job["connector_id"] and body.get("connector_id"):
+            job["connector_id"] = str(body["connector_id"])
+        return await self.save(job)
+
+    async def remove_resource(self, job_id: str, name: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        (self.folder(job_id) / "resources" / Path(name).name).unlink(missing_ok=True)
+        job["state"]["resources"] = [r for r in job["state"]["resources"] if r["name"] != name]
+        return await self.save(job)
+
+    async def add_link(self, job_id: str, url: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        links = job["state"]["links"]
+        if len(links) >= MAX_LINKS:
+            raise validation(f"Up to {MAX_LINKS} docs links per build.")
+        text, _ = await fetch_text(url, RESOURCE_MAX, html_to_text=True)
+        idx = len(links) + 1
+        name = f"link-{idx:02d}.txt"
+        folder = self.folder(job_id) / "resources"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(f"Source: {url}\n\n{text}", encoding="utf-8")
+        links.append({"url": url, "file": name})
+        job["state"]["resources"].append(
+            {
+                "name": name,
+                "size": len(text.encode()),
+                "kind": "docs link",
+                "status": "waiting",
+                "findings": [],
+                "url": url,
+            }
+        )
+        return await self.save(job)
+
+    async def update_ai(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        if "notes" in body:
+            job["state"]["notes"] = str(body["notes"] or "")[:8000]
+        if "connector_id" in body:
+            cid = str(body["connector_id"] or "").strip()
+            if cid and not CONNECTOR_ID.match(cid):
+                raise validation(
+                    "Connector id: lowercase letters, digits and _; starts with a letter."
+                )
+            job["connector_id"] = cid
+            await self.pg.db.execute(
+                "UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id)
+            )
+        if "model" in body and body["model"] in {m["id"] for m in claude_harness.MODELS}:
+            job["state"]["model"] = body["model"]
+        return await self.save(job)
+
+    async def review(self, job_id: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        if not job["connector_id"]:
+            raise validation("Name the connector first.")
+        if not job["state"]["resources"]:
+            raise validation(
+                "Add at least one resource (a Postman collection, samples, a PDF or a docs link)."
+            )
+        existing = self.existing(job["connector_id"])
+        if existing:
+            raise validation(
+                f"{job['connector_id']} already exists in this checkout; pick another name.",
+                {"existing": existing},
+            )
+        job["stage"], job["status"] = "review", "running"
+        for r in job["state"]["resources"]:
+            r["status"], r["findings"] = "waiting", []
+        view = await self.save(job)
+        self._start(job_id, claude_harness.run_review(self, job_id))
+        return view
+
+    async def answers(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        if not job["state"].get("review"):
+            raise validation("Run the review first.")
+        job["state"]["answers"] = {str(k): v for k, v in (body.get("answers") or {}).items()}
+        job["state"]["let_agent_decide"] = bool(body.get("let_agent_decide"))
+        job["stage"], job["status"] = "build", "running"
+        view = await self.save(job)
+        self._start(job_id, claude_harness.run_build(self, job_id))
+        return view
+
+    async def set_actions(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Leave actions out (or restore them): applied after the current step."""
+        job = await self.load(job_id)
+        leave = [str(x) for x in body.get("leave_out") or []]
+        restore = [str(x) for x in body.get("restore") or []]
+        pending = job["state"].get("pending_actions") or {"leave_out": [], "restore": []}
+        pending["leave_out"] = sorted(set(pending["leave_out"]) - set(restore) | set(leave))
+        pending["restore"] = sorted(set(pending["restore"]) - set(leave) | set(restore))
+        job["state"]["pending_actions"] = pending
+        view = await self.save(job)
+        if not self.runner.busy() and job["stage"] in ("build", "test"):
+            self._start(job_id, claude_harness.apply_actions(self, job_id))
+        return view
+
+    async def fix(self, job_id: str) -> dict[str, Any]:
+        job = await self.load(job_id)
+        self._guard_idle(job)
+        failed = [c for c in job["state"].get("checks") or [] if c["status"] == "failed"]
+        if not failed:
+            raise validation("No failed checks to fix.")
+        job["status"] = "running"
+        view = await self.save(job)
+        self._start(job_id, claude_harness.run_fix(self, job_id, failed))
+        return view
+
+
+def read_gate(report: Path) -> dict[str, Any] | None:
+    if not report.is_file():
+        return None
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    gate = data.get("gate") or {}
+    return {
+        "ok": bool(gate.get("ok")) and not data.get("error"),
+        "import_ok": gate.get("import_ok"),
+        "pytest_ok": gate.get("pytest_ok"),
+        "message": gate.get("message") or data.get("error"),
+        "operations": len(data.get("operations") or data.get("actions") or []),
+    }
+
+
+def resource_kind(name: str, data: bytes) -> str:
+    low = name.lower()
+    if low.endswith(".pdf"):
+        return "PDF"
+    if low.endswith(".har"):
+        return "HAR"
+    if low.endswith(".http"):
+        return "HTTP sample"
+    if low.endswith(".json"):
+        head = data[:4096].decode(errors="ignore")
+        if "schema.getpostman.com" in head or '"_postman_id"' in head:
+            return "Postman collection"
+        if '"log"' in head and '"entries"' in head:
+            return "HAR"
+        return "JSON sample"
+    return "Text"
+
+
+def pdf_pages(data: bytes) -> int:
+    return len(re.findall(rb"/Type\s*/Page(?![s\w])", data))
+
+
+async def fetch_text(url: str, limit: int, *, html_to_text: bool = False) -> tuple[str, str]:
+    """Download a document once through the runtime's HTTP safety checks (HTTPS + SSRF guard)."""
+    import httpx
+
+    from node_wire_runtime.http_safety import assert_safe_destination
+
+    url = url.strip()
+    if not url.lower().startswith("https://"):
+        raise validation("Links must be https:// URLs.")
+    current = url
+    async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+        for _hop in range(5):
+            try:
+                await assert_safe_destination(current)
+            except Exception:  # noqa: BLE001 - SsrfBlockedError
+                raise validation("That address is blocked (private or internal network).") from None
+            try:
+                async with client.stream(
+                    "GET", current, headers={"User-Agent": "node-wire-playground"}
+                ) as resp:
+                    if resp.is_redirect:
+                        nxt = str(resp.next_request.url) if resp.next_request else ""
+                        if not nxt.lower().startswith("https://"):
+                            raise validation("The link redirected to a non-https address.")
+                        current = nxt
+                        continue
+                    if resp.status_code >= 400:
+                        raise validation(f"The server answered {resp.status_code}.")
+                    chunks, size = [], 0
+                    async for chunk in resp.aiter_bytes():
+                        size += len(chunk)
+                        if size > limit:
+                            raise validation(
+                                f"The document is larger than {limit // (1024 * 1024)} MB."
+                            )
+                        chunks.append(chunk)
+                    raw = b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
+                    ctype = resp.headers.get("content-type", "")
+                    break
+            except httpx.HTTPError as exc:
+                raise validation(f"Couldn't download it: {type(exc).__name__}.") from None
+        else:
+            raise validation("Too many redirects.")
+    if html_to_text and (
+        "html" in ctype
+        or raw.lstrip().lower().startswith("<!doctype html")
+        or "<html" in raw[:500].lower()
+    ):
+        raw = _html_text(raw)
+    name = Path(url.split("?", 1)[0]).name or "download"
+    return raw, name
+
+
+def _html_text(html: str) -> str:
+    html = re.sub(r"(?is)<(script|style|noscript|svg).*?</\1>", " ", html)
+    html = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|pre)>", "\n", html)
+    text = re.sub(r"<[^>]+>", " ", html)
+    import html as html_mod
+
+    text = html_mod.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
+def ai_workdir(job_id: str) -> Path:
+    """Claude's work folder lives outside the repo, so no repo instructions or skills load."""
+    return Path(tempfile.gettempdir()) / "nw-playground-ai" / job_id
