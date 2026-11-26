@@ -35,12 +35,15 @@ The [playground](https://github.com/AOT-Technologies/node-wire/blob/main/playgro
 What it stores and sends:
 
 - **SQLite state.** Circuits, runs and their step inputs and outputs, chats with their messages and
-  tool calls, local model URLs and build jobs are stored in `playground/.data/playground.db`, with
+  tool calls, model connections and build jobs are stored in `playground/.data/playground.db`, with
   build files in `playground/.data/jobs/<id>/` (or under `NW_PLAYGROUND_DATA_DIR`). Nothing secret is
   stored there: secret inputs are masked. Step outputs and chat tool results can still hold
   whatever the connector returned, so delete the folder when you are done with real data.
 - **Tenant secrets** go to node-wire's own secret store. When none is configured, `nw playground`
   uses the runtime's encrypted local secret file in `~/.node-wire/playground`.
+- **Chat model API keys** that you enter in Chat settings are encrypted (Fernet) before they are
+  stored in the playground database. The encryption key is a separate file, `chat-keys.key`, in
+  `~/.node-wire/playground`, outside the repository. The API never returns a saved key.
 - **Chat** sends your prompts, attachments and the connectors' tool results to the model provider
   you pick (Groq, OpenAI, Anthropic, NVIDIA, OpenRouter or a local Ollama).
 - **Circuit LLM steps** and **Build with AI** run Claude Code with your own Claude login. The LLM

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chat, ToolCall } from '../../lib/types';
 import {
-  applyChatEvent, attachmentProblem, modelItems, tokensNote, toolContext, toolLabel, transportLine, withPendingTurn,
+  agentStatus, applyChatEvent, attachmentProblem, modelItems, modelLabel, tokensNote, toolContext, toolLabel, transportLine, withPendingTurn,
 } from './chatState';
 
 const chat = (over: Partial<Chat> = {}): Chat => ({
@@ -115,11 +115,31 @@ describe('labels', () => {
   });
   it('keeps an unavailable chat model visible but disabled', () => {
     const models = {
-      options: [{ id: 'groq/a', label: 'Groq · A', provider: 'groq', model: 'a', note: null, source: 'env' }],
-      default: 'groq/a', local_models: [],
-      providers: [{ provider: 'groq', label: 'Groq', env: 'GROQ_API_KEY', configured: true, hint: null }],
+      options: [{ id: 'local/lm_1/a', label: 'My Groq · a', provider: 'groq', model: 'a', note: null, source: 'connection' }],
+      default: 'local/lm_1/a', kinds: [],
+      local_models: [{ id: 'lm_1', name: 'My Groq', kind: 'groq', endpoint: 'https://api.groq.com/openai/v1', models: ['a'], has_key: true }],
     };
-    expect(modelItems(models, 'groq/a')).toEqual([{ value: 'groq/a', label: 'Groq · A', group: 'Groq' }]);
-    expect(modelItems(models, 'openai/x')[0]).toMatchObject({ value: 'openai/x', disabled: true });
+    expect(modelItems(models, 'local/lm_1/a')).toEqual([{ value: 'local/lm_1/a', label: 'My Groq · a', group: 'My Groq' }]);
+    expect(modelItems(models, 'local/lm_9/x')[0]).toMatchObject({ value: 'local/lm_9/x', disabled: true });
+    expect(modelLabel(models, 'local/lm_1/typed-model')).toBe('My Groq · typed-model');
+  });
+});
+
+describe('agentStatus', () => {
+  const conn = { id: 'lm_1', name: 'Groq', kind: 'groq', endpoint: 'https://api.groq.com/openai/v1', models: ['a'], has_key: true };
+  const none = { options: [], default: null, kinds: [], local_models: [] };
+  const some = { options: [{ id: 'local/lm_1/a', label: 'Groq · a', provider: 'groq', model: 'a', note: null, source: 'connection' }], default: 'local/lm_1/a', kinds: [], local_models: [conn] };
+  it('is online only with a model from a saved connection', () => {
+    expect(agentStatus(some, 'local/lm_1/a', false)).toEqual({ status: 'ok', text: 'Agent online' });
+    expect(agentStatus(some, 'local/lm_1/typed', false).text).toBe('Agent online');
+  });
+  it('says why it is not online', () => {
+    expect(agentStatus(none, null, false)).toEqual({ status: 'idle', text: 'No model connected' });
+    expect(agentStatus(some, null, false).text).toBe('No model picked');
+    expect(agentStatus(some, 'local/lm_gone/a', false).text).toBe('Model unavailable');
+    expect(agentStatus(undefined, null, false).status).toBe('idle');
+  });
+  it('shows a running turn as working', () => {
+    expect(agentStatus(none, null, true)).toEqual({ status: 'run', text: 'Working' });
   });
 });

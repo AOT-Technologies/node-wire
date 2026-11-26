@@ -19,6 +19,10 @@ def test_browse_connectors_and_filter(page_at: Any) -> None:
     page.wait_for_function(
         f"document.querySelectorAll('ul[aria-label=Connectors] > li').length < {total}"
     )
+    # "Set up only" lists connectors with a config that passed Test connection; the seeded SMTP
+    # config was never tested, so it is hidden until the switch is off again.
+    assert page.get_by_role("link", name="SMTP").count() == 0
+    page.get_by_role("switch", name="Set up only").click()
     page.get_by_label("Search connectors").fill("smtp")
     page.get_by_role("link", name="SMTP").first.wait_for()
 

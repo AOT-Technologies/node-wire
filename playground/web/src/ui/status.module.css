@@ -14,6 +14,7 @@
   .dot[data-status="fail"] { background: var(--nw-fail); }
   .dot[data-status="run"] { background: var(--nw-run); }
   .dot[data-status="skip"] { background: var(--nw-skip); }
+  .dot[data-status="warn"] { background: var(--nw-run); }
   .dot[data-status="idle"] { background: transparent; border: var(--nw-control-border) solid currentColor; }
   .dot[data-mono="true"]:not([data-status="idle"]) { background: currentColor; }
 

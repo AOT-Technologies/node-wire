@@ -24,7 +24,7 @@ export function useEventStream(url: string | null, onEvent: SseHandler, finalEve
         if (done.has(name)) { closed = true; es?.close(); }
       });
       ['snapshot', 'step_started', 'step_finished', 'run_finished', 'tool_started', 'tool_finished', 'answer', 'turn_finished', 'notice',
-        'log_line', 'stage_changed', 'check_result', 'build_finished', 'progress', 'review_ready'].forEach(listen);
+        'log_line', 'log_cleared', 'stage_changed', 'check_result', 'build_finished', 'progress', 'review_ready'].forEach(listen);
       es.onerror = () => {
         es?.close();
         if (!closed) retry = setTimeout(open, 1500);

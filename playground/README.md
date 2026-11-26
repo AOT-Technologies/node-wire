@@ -87,12 +87,26 @@ The tenant switcher in the header drives every screen.
 
 ### Chat
 
-Chat settings (the settings chip in the message box) lists the models of every provider that has a
-key in the server environment: `GROQ_API_KEY`,
-`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` (model variables as in
-`sample.env`). Keys are never entered in the UI; set the variable and restart. **Add local model**
-adds an Ollama server by URL and discovers its models. Non-public URLs are allowed only when they
-are the server's `OLLAMA_BASE_URL`.
+Chat models come from model connections you add in Chat settings (the settings chip in the
+message box). The playground does not read provider keys from `.env`.
+
+To add a model connection, follow these steps:
+
+1. Select **Add model**.
+2. Pick the provider: Groq, OpenAI (or an OpenAI-compatible gateway), Anthropic, NVIDIA,
+   OpenRouter, or Ollama.
+3. Enter the API key (Ollama needs none) and, for OpenAI-compatible gateways, NVIDIA, OpenRouter
+   or Ollama, the endpoint URL if it isn't the default.
+4. Select **Discover models**. The server asks the provider for its model list with that key.
+5. Select **Save**.
+
+Then pick any model the connection listed, or type a model id it didn't list. Each connection can
+refresh its model list, replace its key, or be removed.
+
+The API key is encrypted with a key file in `~/.node-wire/playground` (`NW_PLAYGROUND_SECRETS_DIR`
+overrides) before it is stored in the playground database, and the API never returns it. A custom
+endpoint must be a public host. For Ollama, a non-public URL is allowed only for the local default
+or the server's `OLLAMA_BASE_URL`.
 
 Tools run through node-wire's MCP server in-process. Set `TOOLHIVE_MCP_URL` to go through the
 ToolHive proxy instead; if the proxy is unreachable you get an error, not a silent fallback. Write

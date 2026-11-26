@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-"""Chat routes: chats, messages (+ SSE), stop, tool-call retry, models and local models."""
+"""Chat routes: chats, messages (+ SSE), stop, tool-call retry, and model connections."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from typing import Any
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import StreamingResponse
 
-from playground.api import models, sse
-from playground.api.data import dumps, loads, new_id, now
+from playground.api import models, sse, vault
+from playground.api.data import dumps, new_id, now
 from playground.api.errors import not_found, validation
 from playground.api.state import Playground, tenant_of
 
@@ -20,67 +20,90 @@ def build_router(pg: Playground) -> APIRouter:
     r = APIRouter()
     chat = pg.chat
 
+    async def connections() -> list[Any]:
+        return await pg.db.all("SELECT * FROM local_models ORDER BY name")
+
     async def model_options() -> dict[str, Any]:
-        options = models.env_models()
-        for lm in await pg.db.all("SELECT * FROM local_models ORDER BY name"):
-            for m in loads(lm["models"], []):
-                options.append(
-                    {
-                        "id": f"local/{lm['id']}/{m}",
-                        "label": f"{lm['name']} · {m}",
-                        "provider": "local",
-                        "model": m,
-                        "note": "Tool calling may be limited on local models.",
-                        "source": "local",
-                    }
-                )
+        rows = await connections()
+        options = models.options(rows)
         return {
             "options": options,
-            "default": models.default_model(options),
-            "providers": models.provider_rows(),
+            "default": options[0]["id"] if options else None,
+            "kinds": models.PROVIDERS,
+            "local_models": [models.connection_view(x) for x in rows],
         }
+
+    async def connection_ids() -> set[str]:
+        return {x["id"] for x in await pg.db.all("SELECT id FROM local_models")}
 
     @r.get("/models")
     async def list_models() -> dict[str, Any]:
-        out = await model_options()
-        out["local_models"] = [
-            {
-                "id": x["id"],
-                "name": x["name"],
-                "endpoint": x["endpoint"],
-                "models": loads(x["models"], []),
-            }
-            for x in await pg.db.all("SELECT * FROM local_models ORDER BY name")
-        ]
-        return out
+        return await model_options()
 
     @r.post("/local-models/discover")
     async def discover(body: dict = Body(...)) -> dict[str, Any]:
-        return await discover_ollama(str(body.get("endpoint") or ""))
+        """Try a connection before saving it: the provider's model list for this key."""
+        return await models.discover(
+            str(body.get("kind") or "ollama"),
+            str(body.get("endpoint") or ""),
+            str(body.get("api_key") or ""),
+        )
 
     @r.post("/local-models", status_code=201)
-    async def add_local_model(body: dict = Body(...)) -> dict[str, Any]:
+    async def add_connection(body: dict = Body(...)) -> dict[str, Any]:
+        """Add a model connection. The API key is encrypted before it is stored."""
+        kind = str(body.get("kind") or "ollama")
         name = str(body.get("name") or "").strip()
         endpoint = str(body.get("endpoint") or "").strip()
-        if not name or not endpoint:
-            raise validation("name and endpoint are required")
-        found = await discover_ollama(endpoint)
+        api_key = str(body.get("api_key") or "")
+        if kind not in models.KINDS:
+            raise validation(f"Unknown provider {kind}")
+        if not name:
+            raise validation("name is required")
+        if kind == "ollama" and not endpoint:
+            raise validation("endpoint is required")
+        found = await models.discover(kind, endpoint, api_key)
         if found["error"]:
             raise validation(found["error"])
+        enc = vault.encrypt(api_key.strip()) if api_key.strip() else None
         lm_id = new_id("lm")
         try:
             await pg.db.execute(
-                "INSERT INTO local_models (id, name, endpoint, models, created_at) VALUES (?,?,?,?,?)",
-                (lm_id, name[:60], found["base_url"], dumps(found["models"]), now()),
+                "INSERT INTO local_models (id, name, kind, endpoint, models, api_key_enc, created_at)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (lm_id, name[:60], kind, found["base_url"], dumps(found["models"]), enc, now()),
             )
         except Exception:  # sqlite3.IntegrityError: name taken
-            raise validation(f"A local model named {name} already exists") from None
-        return {"id": lm_id, "name": name, "endpoint": found["base_url"], "models": found["models"]}
+            raise validation(f"A model connection named {name} already exists") from None
+        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
+        return models.connection_view(row)
+
+    @r.post("/local-models/{lm_id}/refresh")
+    async def refresh_connection(lm_id: str, body: dict = Body(default={})) -> dict[str, Any]:
+        """Re-read the provider's model list; a new ``api_key`` replaces the saved one."""
+        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
+        if row is None:
+            raise not_found("model connection")
+        new_key = str(body.get("api_key") or "").strip()
+        try:
+            key = new_key or (vault.decrypt(row["api_key_enc"]) if row["api_key_enc"] else "")
+        except ValueError as exc:
+            raise validation(str(exc)) from None
+        found = await models.discover(row["kind"], row["endpoint"], key)
+        if found["error"]:
+            raise validation(found["error"])
+        enc = vault.encrypt(new_key) if new_key else row["api_key_enc"]
+        await pg.db.execute(
+            "UPDATE local_models SET models=?, api_key_enc=? WHERE id=?",
+            (dumps(found["models"]), enc, lm_id),
+        )
+        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
+        return models.connection_view(row)
 
     @r.delete("/local-models/{lm_id}")
     async def delete_local_model(lm_id: str) -> dict[str, Any]:
         if not await pg.db.execute("DELETE FROM local_models WHERE id=?", (lm_id,)):
-            raise not_found("local model")
+            raise not_found("model connection")
         return {"deleted": lm_id}
 
     @r.get("/chats")
@@ -94,6 +117,10 @@ def build_router(pg: Playground) -> APIRouter:
     async def create_chat(body: dict = Body(default={})) -> dict[str, Any]:
         opts = await model_options()
         model = body.get("model") or opts["default"]
+        if body.get("model"):
+            problem = models.check_model_id(str(model), await connection_ids())
+            if problem:
+                raise validation(problem)
         chat_id, stamp = new_id("chat"), now()
         await pg.db.execute(
             "INSERT INTO chats (id, title, model, connector_switches, created_at, updated_at) VALUES (?,?,?,?,?,?)",
@@ -115,8 +142,12 @@ def build_router(pg: Playground) -> APIRouter:
             sets.append("title=?")
             params.append(title[:80])
         if "model" in body:
+            model_id = str(body["model"] or "").strip()
+            problem = models.check_model_id(model_id, await connection_ids())
+            if problem:
+                raise validation(problem)
             sets.append("model=?")
-            params.append(body["model"])
+            params.append(model_id)
         if "connector_switches" in body:
             if not isinstance(body["connector_switches"], dict):
                 raise validation("connector_switches must be an object")
@@ -190,57 +221,3 @@ def build_router(pg: Playground) -> APIRouter:
         return {"tenant": tenant, "transport": chat.transport(), "items": items}
 
     return r
-
-
-async def discover_ollama(endpoint: str) -> dict[str, Any]:
-    """Model tags from an Ollama server. The configured Ollama (``OLLAMA_BASE_URL``, default
-    local) is trusted; any other URL goes through the SSRF guard like every outbound call."""
-    import os
-
-    import httpx
-
-    from agents.llm_factory import (
-        normalize_openai_compatible_base_url,
-        ollama_origin_from_base_url,
-        resolve_ollama_base_url,
-    )
-    from node_wire_runtime.http_safety import assert_safe_destination
-
-    try:
-        base = normalize_openai_compatible_base_url(endpoint or resolve_ollama_base_url())
-        origin = ollama_origin_from_base_url(base)
-    except ValueError:
-        return {"models": [], "base_url": None, "error": "Invalid URL. Use http or https."}
-    configured = ollama_origin_from_base_url(
-        resolve_ollama_base_url(os.environ.get("OLLAMA_BASE_URL") or None)
-    )
-    if origin.rstrip("/") != configured.rstrip("/"):
-        try:
-            await assert_safe_destination(f"{origin}/api/tags")
-        except Exception:  # noqa: BLE001 - SsrfBlockedError
-            return {
-                "models": [],
-                "base_url": None,
-                "error": "Blocked destination: only public hosts, or the server's OLLAMA_BASE_URL.",
-            }
-    try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            resp = await client.get(f"{origin.rstrip('/')}/api/tags")
-            resp.raise_for_status()
-            payload = resp.json()
-    except Exception:  # noqa: BLE001
-        return {
-            "models": [],
-            "base_url": base,
-            "error": "Couldn't reach it. Check the URL and that Ollama is running.",
-        }
-    names = sorted(
-        str(m.get("name")).strip()
-        for m in payload.get("models") or []
-        if isinstance(m, dict) and m.get("name")
-    )
-    return {
-        "models": names,
-        "base_url": base,
-        "error": None if names else "No models found on that server.",
-    }

@@ -10,7 +10,6 @@ export interface Status {
   mcp_transport: 'in-process' | 'proxy';
   claude_available: boolean;
   llm_models: { id: string; label: string }[];
-  providers: string[];
   repo: string;
 }
 
@@ -18,6 +17,10 @@ export type SetupStatus = 'ready' | 'not_configured' | 'not_set_up';
 export interface ConnectorSummary {
   id: string; name: string; description: string; category: string; monogram: string;
   action_count: number; status: SetupStatus; configs: string[];
+  /** How many of `configs` passed Test connection (and are unchanged since). */
+  ready_configs?: number;
+  /** How many of `configs` failed their last Test connection (and are unchanged since). */
+  failed_configs?: number;
 }
 export interface ActionSummary {
   name: string; title: string; summary: string; method: string | null; read_only: boolean; hidden_by?: string;
@@ -116,10 +119,14 @@ export interface Chat {
   created_at: string; updated_at: string; working: boolean; transport: string; messages: ChatMessage[];
 }
 export interface ModelOption { id: string; label: string; provider: string; model: string; note: string | null; source: string }
+/** A provider type a model connection can use (Groq, OpenAI, …, Ollama). */
+export interface ModelKind { kind: string; label: string; endpoint: string; editable: boolean; needs_key: boolean }
+/** A model connection added in Chat settings. The API key is never sent back, only `has_key`. */
+export interface ModelConnection { id: string; name: string; kind: string; endpoint: string; models: string[]; has_key: boolean }
 export interface Models {
   options: ModelOption[]; default: string | null;
-  providers: { provider: string; label: string; env: string; configured: boolean; hint: string | null }[];
-  local_models: { id: string; name: string; endpoint: string; models: string[] }[];
+  kinds: ModelKind[];
+  local_models: ModelConnection[];
 }
 
 // ---- builds ----------------------------------------------------------------------------
@@ -128,6 +135,8 @@ export interface Build {
   id: string; kind: 'cli' | 'ai'; connector_id: string; stage: string; status: string; busy: boolean;
   created_at: string; updated_at: string; finished_at: string | null; cost_usd: number | null; duration_ms: number | null;
   touched: string[]; log: string[];
+  /** When the current or last Generate / Test / Publish run started (ISO). */
+  run_started_at?: string | null;
   options: { wiring: boolean; mcp: boolean; wheels: boolean; replace: boolean };
   spec: { filename: string; size: number; source: string; url?: string } | null;
   command: string | null;

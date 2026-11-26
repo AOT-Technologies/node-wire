@@ -6,6 +6,8 @@ import css from './status.module.css';
 
 /** Coarse status for dots and chips. `idle` = not configured / not run (a ring). */
 export type Status = 'ok' | 'fail' | 'run' | 'skip' | 'idle';
+/** Dots also show `warn` (amber): something needs attention, e.g. a connector with untested configs. */
+export type DotStatus = Status | 'warn';
 /** Step/run status for icons. */
 export type RunStatus = 'ok' | 'failed' | 'skipped' | 'running' | 'not_run' | 'waiting' | 'cancelled';
 
@@ -14,7 +16,7 @@ export const RUN_STATUS_WORD: Record<RunStatus, string> = {
 };
 
 export interface StatusDotProps {
-  status: Status;
+  status: DotStatus;
   /** Accessible name; without it the dot is decorative (put the word next to it). */
   label?: string;
   /** Monochrome (fg) instead of the status colour: "Ready" / "2 configs" on connector lists. */

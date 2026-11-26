@@ -20,7 +20,7 @@ export {
 export { Tabs, TabPanel, type TabsProps } from './Tabs';
 export {
   Chip, StatusDot, StatusIcon, StatusLine, Spinner, RUN_STATUS_WORD,
-  type Status, type RunStatus, type ChipProps, type ChipTone, type StatusDotProps, type StatusIconProps, type StatusLineProps, type SpinnerProps,
+  type Status, type DotStatus, type RunStatus, type ChipProps, type ChipTone, type StatusDotProps, type StatusIconProps, type StatusLineProps, type SpinnerProps,
 } from './status';
 export {
   Card, Tile, Callout, InlineStatus, EmptyState, Disclosure, KeyValue,

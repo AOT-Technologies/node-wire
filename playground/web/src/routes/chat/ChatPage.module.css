@@ -87,6 +87,8 @@
   .composerFoot { display: flex; justify-content: flex-end; }
 
   /* settings dialog */
+  .modelSource { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--nw-space-3); align-items: end; }
+  .modelList { max-height: calc(var(--nw-space-24) * 3); overflow-y: auto; padding-right: var(--nw-space-1); }
   .settingsList { display: flex; flex-direction: column; }
   .settingsList > li { padding: var(--nw-space-3) 0; border-bottom: var(--nw-hairline) solid var(--nw-line); }
   .settingsList > li:last-child { border-bottom: 0; }

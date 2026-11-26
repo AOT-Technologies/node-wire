@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, Callout, Chip, EmptyState, Inline, LinkButton, Stack, StatusLine, Text } from '../../ui';
+import { Button, Callout, Chip, EmptyState, LinkButton, StatusLine, Text } from '../../ui';
 import { post, patch } from '../../lib/api';
 import { keys, useConnectors, useEffectiveTenant, useModels, useStatus } from '../../lib/queries';
 import type { Chat, Models, ToolCall } from '../../lib/types';
@@ -13,7 +13,7 @@ import { NoTenant } from '../shared/NoTenant';
 import { ChatRail } from './ChatRail';
 import { ChatSettings } from './ChatSettings';
 import { useChat, useChatTools, useDraftTools, chatToolsKey, type ChatTool } from './chatQueries';
-import { connectorsOnLabel, modelLabel, transportLine, withPendingTurn } from './chatState';
+import { agentStatus, connectorsOnLabel, modelLabel, transportLine, withPendingTurn } from './chatState';
 import { Composer, type Attachment } from './Composer';
 import { Thread } from './Thread';
 import css from './ChatPage.module.css';
@@ -55,26 +55,20 @@ function ChatFrame(props: {
   const noProvider = models !== undefined && models.options.length === 0;
   const on = (props.tools ?? []).filter((t) => t.enabled).length;
   const settingsLabel = `${modelLabel(models, model)} · ${connectorsOnLabel(on)}`;
+  const agent = agentStatus(models, model, props.working);
   return (
     <section className={css.main} aria-labelledby="chat-title">
       <header className={css.head}>
         <Text role="h3" as="h1" id="chat-title" truncate>{props.title}</Text>
-        <StatusLine status={props.working ? 'run' : 'ok'}>
-          {`${props.working ? 'Working' : 'Agent online'} · ${transportLine(props.transport)}`}
-        </StatusLine>
+        <StatusLine status={agent.status}>{`${agent.text} · ${transportLine(props.transport)}`}</StatusLine>
       </header>
       <div className={css.scroll} data-chat-scroll="">{props.children}</div>
       <div className={css.dock}>
         {props.error && <Callout kind="error">{props.error}</Callout>}
         {noProvider ? (
           <Callout kind="info" title="Connect a model to start chatting"
-            action={<Button size="sm" icon="plus" onClick={() => setSettings(true)}>Add local model</Button>}>
-            <Stack gap={2}>
-              <Text role="small">Set one of these in the server's environment (.env), then restart the playground:</Text>
-              <Inline gap={2}>
-                {models!.providers.map((p) => <Chip key={p.provider} tone="code">{p.env}</Chip>)}
-              </Inline>
-            </Stack>
+            action={<Button size="sm" icon="plus" onClick={() => setSettings(true)}>Add model</Button>}>
+            <Text role="small">Add a model with your provider's API key (Groq, OpenAI, Anthropic, NVIDIA or OpenRouter) or a local Ollama. The playground keeps the key encrypted on this machine.</Text>
           </Callout>
         ) : (
           <Composer value={props.draft} onChange={props.setDraft} working={props.working} sending={props.sending}

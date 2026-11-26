@@ -266,6 +266,7 @@ export function StatusDemo() {
       <Row label="StatusDot · mono">
         <Inline gap={4}>
           {STATUSES.map((s) => <Inline key={s} gap={1}><StatusDot status={s} /><Text role="small" as="span">{s}</Text></Inline>)}
+          <Inline gap={1}><StatusDot status="warn" /><Text role="small" as="span">warn</Text></Inline>
           <Inline gap={1}><StatusDot status="ok" mono /><Text role="small" as="span">mono</Text></Inline>
           <StatusDot status="fail" label="Failed (labelled dot)" />
         </Inline>

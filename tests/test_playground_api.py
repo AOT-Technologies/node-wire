@@ -381,11 +381,14 @@ def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("mcp")
-    from agents.llm_factory import LLMProviderFactory
+    from playground.api import models
 
     provider = _Provider()
-    monkeypatch.delenv("TOOLHIVE_MCP_URL", raising=False)  # in-process MCP, whatever other tests set
-    monkeypatch.setattr(LLMProviderFactory, "create_from_option", classmethod(lambda cls, *a, **k: provider))
+    monkeypatch.delenv(
+        "TOOLHIVE_MCP_URL", raising=False
+    )  # in-process MCP, whatever other tests set
+    monkeypatch.setattr(models, "build_provider", lambda row, model: provider)
+    model_id = _connection_model(client, monkeypatch)
     # Give tenant "acme" a Slack config so its tools are offered.
     client.post(
         "/v1/connectors/slack/configs",
@@ -399,7 +402,7 @@ def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
         },
         headers=H,
     )
-    chat = client.post("/playground/api/chats", json={"model": "groq/test"}).json()
+    chat = client.post("/playground/api/chats", json={"model": model_id}).json()
     sent = client.post(
         f"/playground/api/chats/{chat['id']}/messages", json={"text": "post hi"}, headers=H
     )
@@ -440,8 +443,12 @@ def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
     assert not any("slack" in t for t in provider.seen_tools)
 
 
-def test_chat_attachments_are_text_only(client: TestClient) -> None:
-    chat = client.post("/playground/api/chats", json={"model": "groq/test"}).json()
+def test_chat_attachments_are_text_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat = client.post(
+        "/playground/api/chats", json={"model": _connection_model(client, monkeypatch)}
+    ).json()
     r = client.post(
         f"/playground/api/chats/{chat['id']}/messages",
         json={"text": "x", "attachments": [{"name": "scan.png", "content": "…"}]},
@@ -470,3 +477,150 @@ def test_register_connector_hot_loads_a_connector(
     assert factory.store.get("__default__", "petstore3", "default") is not None
     with pytest.raises(ValueError):
         factory.register_connector("Bad-Id")
+
+
+# ---- chat model connections (managed in the playground, not .env) ----------------------
+
+
+def _connection_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, name: str = "Groq test"
+) -> str:
+    """Add a Groq connection (model discovery faked) and return one of its chat model ids."""
+    from playground.api import models
+
+    async def fake_discover(kind: str, endpoint: str, api_key: str) -> dict[str, Any]:
+        return {
+            "models": ["llama-a", "llama-b"],
+            "base_url": endpoint or "https://x",
+            "error": None,
+        }
+
+    monkeypatch.setattr(models, "discover", fake_discover)
+    existing = client.get("/playground/api/models").json()["local_models"]
+    conn = next((c for c in existing if c["name"] == name), None)
+    if conn is None:
+        conn = client.post(
+            "/playground/api/local-models",
+            json={"kind": "groq", "name": name, "api_key": "gsk_test_secret_value"},
+        ).json()
+    return f"local/{conn['id']}/llama-a"
+
+
+def test_connection_key_is_encrypted_and_never_returned(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from playground.api import vault
+    from playground.api import current
+
+    monkeypatch.setenv("NW_PLAYGROUND_SECRETS_DIR", str(tmp_path / "secrets"))
+    model_id = _connection_model(client, monkeypatch, name="Groq secret")
+    listing = client.get("/playground/api/models")
+    assert "gsk_test_secret_value" not in listing.text
+    conn = next(c for c in listing.json()["local_models"] if c["name"] == "Groq secret")
+    assert conn["has_key"] is True and conn["kind"] == "groq"
+    assert model_id in {o["id"] for o in listing.json()["options"]}
+    enc = current().db.read_sync(
+        lambda c: c.execute(
+            "SELECT api_key_enc FROM local_models WHERE id=?", (conn["id"],)
+        ).fetchone()[0]
+    )
+    assert enc and "gsk_test" not in enc
+    assert vault.decrypt(enc) == "gsk_test_secret_value"
+    assert (tmp_path / "secrets" / vault.KEY_FILE).stat().st_mode & 0o777 == 0o600
+
+
+def test_chat_model_must_come_from_a_connection(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "env-keys-are-ignored")
+    assert client.post("/playground/api/chats", json={"model": "groq/llama"}).status_code == 400
+    model_id = _connection_model(client, monkeypatch)
+    chat = client.post("/playground/api/chats", json={"model": model_id})
+    assert chat.status_code == 201
+    cid = chat.json()["id"]
+    other = model_id.rsplit("/", 1)[0] + "/any-typed-model"
+    ok = client.patch(f"/playground/api/chats/{cid}", json={"model": other})
+    assert ok.status_code == 200 and ok.json()["model"] == other
+    bad = client.patch(f"/playground/api/chats/{cid}", json={"model": "local/lm_missing/x"})
+    assert bad.status_code == 400
+
+
+def test_discover_lists_a_hosted_providers_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from playground.api import models
+
+    seen: dict[str, Any] = {}
+
+    async def fake_get(self: Any, url: str, headers: dict[str, str]) -> httpx.Response:
+        seen["url"], seen["headers"] = url, headers
+        code = 401 if headers.get("x-api-key") == "bad" else 200
+        return httpx.Response(code, json={"data": [{"id": "m-b"}, {"id": "m-a"}]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    out = asyncio.run(models.discover("groq", "", "gsk_1"))
+    assert out["models"] == ["m-a", "m-b"] and out["error"] is None
+    assert seen["url"] == "https://api.groq.com/openai/v1/models"
+    assert seen["headers"] == {"Authorization": "Bearer gsk_1"}
+    asyncio.run(models.discover("anthropic", "https://ignored.example", "sk-ant"))
+    assert seen["url"].startswith("https://api.anthropic.com/v1/models")  # endpoint not editable
+    assert asyncio.run(models.discover("anthropic", "", "bad"))["error"] == (
+        "The provider rejected the API key."
+    )
+    assert asyncio.run(models.discover("openai", "", ""))["error"] == "Enter the API key."
+    blocked = asyncio.run(models.discover("openai", "http://127.0.0.1:9/v1", "k"))
+    assert blocked["error"].startswith("Blocked destination")
+
+
+# ---- build specs: blob links, non-spec content, split specs ------------------------------
+
+
+def test_raw_spec_url_rewrites_blob_links() -> None:
+    from playground.api.builds import raw_spec_url
+
+    assert raw_spec_url("https://github.com/o/r/blob/main/2026/openapi.yaml") == (
+        "https://raw.githubusercontent.com/o/r/main/2026/openapi.yaml"
+    )
+    assert raw_spec_url("https://gitlab.com/g/p/-/blob/main/api.yaml") == (
+        "https://gitlab.com/g/p/-/raw/main/api.yaml"
+    )
+    plain = "https://example.com/openapi.yaml"
+    assert raw_spec_url(plain) == plain
+
+
+def test_spec_problem_refuses_html_and_non_specs() -> None:
+    from playground.api.builds import spec_problem
+
+    assert "web page" in (spec_problem("\n\n<!DOCTYPE html><html><body>x</body></html>") or "")
+    assert "valid YAML" in (spec_problem("openapi: 3.0.0\ninfo: {title: x\n") or "")
+    assert "no top-level openapi" in (spec_problem("name: x\n") or "")
+    assert spec_problem("openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths: {}\n") is None
+
+
+def test_split_spec_files_are_mirrored_under_the_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from playground.api import builds
+    from playground.api.errors import PlaygroundError
+
+    files = {
+        "https://h.example/api/paths/a.yaml": "get:\n  $ref: '../components/op.yaml#/op'\n",
+        "https://h.example/api/components/op.yaml": "op:\n  responses: {}\n",
+    }
+    calls: list[str] = []
+
+    async def fake_fetch(url: str, limit: int, **_: Any) -> tuple[str, str]:
+        calls.append(url)
+        return files[url], url.rsplit("/", 1)[1]
+
+    monkeypatch.setattr(builds, "fetch_text", fake_fetch)
+    root = (
+        "openapi: 3.0.0\npaths:\n  /a:\n    $ref: paths/a.yaml\n  /b:\n    $ref: 'paths/a.yaml'\n"
+    )
+    n = asyncio.run(builds.mirror_refs("https://h.example/api/openapi.yaml", root, tmp_path))
+    assert n == 2 and sorted(calls) == sorted(files)  # each file fetched once
+    assert (tmp_path / "paths" / "a.yaml").is_file()
+    assert (tmp_path / "components" / "op.yaml").is_file()
+    escape = "openapi: 3.0.0\npaths:\n  /x:\n    $ref: ../../etc/passwd.yaml\n"
+    with pytest.raises(PlaygroundError):
+        asyncio.run(builds.mirror_refs("https://h.example/api/openapi.yaml", escape, tmp_path))

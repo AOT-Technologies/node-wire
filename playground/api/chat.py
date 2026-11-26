@@ -377,15 +377,18 @@ class ChatService:
         return out
 
     async def _provider(self, model_id: str) -> Any:
-        from agents.llm_factory import LLMProviderFactory
+        from playground.api import models
 
-        if model_id.startswith("local/"):
-            _, lm_id, model = model_id.split("/", 2)
-            lm = await self.pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
-            if lm is None:
-                raise validation("That local model was removed; pick another model.")
-            return LLMProviderFactory.create_from_option(f"ollama/{model}", base_url=lm["endpoint"])
-        return LLMProviderFactory.create_from_option(model_id)
+        parts = model_id.split("/", 2)
+        if len(parts) != 3 or parts[0] != "local":
+            raise validation("Pick a model from a connection you've added in Chat settings.")
+        row = await self.pg.db.one("SELECT * FROM local_models WHERE id=?", (parts[1],))
+        if row is None:
+            raise validation("That model connection was removed; pick another model.")
+        try:
+            return models.build_provider(row, parts[2])
+        except ValueError as exc:
+            raise validation(str(exc)) from None
 
     async def _turn(
         self, chat_id: str, reply_id: str, tenant: str, seed: list[dict[str, Any]] | None

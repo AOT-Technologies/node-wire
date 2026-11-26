@@ -46,7 +46,6 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.get("/status")
     async def status() -> dict[str, Any]:
-        from playground.api.models import configured_providers
         from playground.engine import llm
 
         proxy = os.environ.get("TOOLHIVE_MCP_URL", "").strip()
@@ -57,12 +56,12 @@ def build_router(pg: Playground) -> APIRouter:
             "mcp_transport": "proxy" if proxy else "in-process",
             "claude_available": llm.available(),
             "llm_models": llm.MODELS,
-            "providers": configured_providers(),
             "repo": "https://github.com/AOT-Technologies/node-wire",
         }
 
     async def _tenant_state(tenant: str) -> dict[str, dict[str, Any]]:
-        """Per connector: config names + whether any config's last test passed (and is current)."""
+        """Per connector: config names, whether any config's last test passed (and is current), and
+        how many did and how many failed theirs (tests on a since-edited config count as untested)."""
         factory = pg.factory()
         configs = await asyncio.to_thread(factory.store.list, tenant)
         tests = await pg.db.all("SELECT * FROM config_tests WHERE tenant=?", (tenant,))
@@ -70,15 +69,26 @@ def build_router(pg: Playground) -> APIRouter:
         out: dict[str, dict[str, Any]] = {}
         for c in configs:
             cid, name = c["connector_id"], c["name"]
-            entry = out.setdefault(cid, {"configs": [], "ready": False, "default": None})
-            t = by_cfg.get((cid, name))
-            ready = bool(
-                t and t["passed"] and t["fingerprint"] == _fingerprint(pg, tenant, cid, name)
+            entry = out.setdefault(
+                cid,
+                {
+                    "configs": [],
+                    "ready": False,
+                    "ready_count": 0,
+                    "failed_count": 0,
+                    "default": None,
+                },
             )
+            t = by_cfg.get((cid, name))
+            current = bool(t and t["fingerprint"] == _fingerprint(pg, tenant, cid, name))
+            ready = bool(current and t and t["passed"])
+            failed = bool(current and t and not t["passed"])
             entry["configs"].append(name)
             if c.get("default"):
                 entry["default"] = name
             entry["ready"] = entry["ready"] or ready
+            entry["ready_count"] += int(ready)
+            entry["failed_count"] += int(failed)
         return out
 
     @r.get("/tenants")
@@ -107,6 +117,8 @@ def build_router(pg: Playground) -> APIRouter:
             st = state.get(cid)
             s["status"] = "not_set_up" if not st else ("ready" if st["ready"] else "not_configured")
             s["configs"] = (st or {}).get("configs", [])
+            s["ready_configs"] = (st or {}).get("ready_count", 0)
+            s["failed_configs"] = (st or {}).get("failed_count", 0)
             items.append(s)
         return etag_json(request, {"tenant": tenant, "items": items})
 

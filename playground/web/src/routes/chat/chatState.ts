@@ -104,17 +104,31 @@ export const tokensNote = (n: number | null | undefined) => (n ? `≈ ${n.toLoca
 
 export function modelLabel(models: Models | undefined, id: string | null | undefined): string {
   if (!id) return 'No model';
-  return models?.options.find((o) => o.id === id)?.label ?? id;
+  const found = models?.options.find((o) => o.id === id)?.label;
+  if (found) return found;
+  // A typed model id that the connection didn't list: "<connection> · <model>".
+  const conn = models?.local_models.find((c) => id.startsWith(`local/${c.id}/`));
+  return conn ? `${conn.name} · ${id.slice(`local/${conn.id}/`.length)}` : id;
 }
 
 /** Model picker items; a chat's model that is no longer offered stays visible but disabled. */
 export function modelItems(models: Models | undefined, current: string | null | undefined) {
-  const label = (p: string) => models?.providers.find((x) => x.provider === p)?.label ?? (p === 'local' ? 'Local models' : p);
-  const items = (models?.options ?? []).map((o) => ({ value: o.id, label: o.label, group: label(o.provider) }));
+  const group = (id: string) => models?.local_models.find((c) => id.startsWith(`local/${c.id}/`))?.name ?? 'Models';
+  const items = (models?.options ?? []).map((o) => ({ value: o.id, label: o.label, group: group(o.id) }));
   if (current && !items.some((i) => i.value === current)) {
     items.unshift({ value: current, label: `${current} (not available)`, group: 'Unavailable', disabled: true } as never);
   }
   return items as { value: string; label: string; group: string; disabled?: boolean }[];
+}
+
+/** The header status: "Agent online" only when the chat has a model from a saved connection. */
+export function agentStatus(models: Models | undefined, model: string | null | undefined, working: boolean): { status: 'ok' | 'run' | 'idle'; text: string } {
+  if (working) return { status: 'run', text: 'Working' };
+  if (!models) return { status: 'idle', text: 'Checking the model' };
+  if (models.options.length === 0 && models.local_models.length === 0) return { status: 'idle', text: 'No model connected' };
+  if (!model) return { status: 'idle', text: 'No model picked' };
+  const connected = models.local_models.some((c) => model.startsWith(`local/${c.id}/`));
+  return connected ? { status: 'ok', text: 'Agent online' } : { status: 'idle', text: 'Model unavailable' };
 }
 
 export const connectorsOnLabel = (n: number) => `${n} connector${n === 1 ? '' : 's'} on`;

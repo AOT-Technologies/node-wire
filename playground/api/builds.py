@@ -266,6 +266,11 @@ class BuildService:
 
         return on_line
 
+    def _clear_log(self, job_id: str) -> None:
+        """A new run starts with an empty Output: drop the previous run's log."""
+        (self.folder(job_id) / "log.txt").unlink(missing_ok=True)
+        self.pg.hub.publish(f"build:{job_id}", "log_cleared", {})
+
     def _note(self, job_id: str, line: str) -> None:
         log_file = self.folder(job_id) / "log.txt"
         log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -280,8 +285,11 @@ class BuildService:
         folder = self.folder(job_id)
         if body.get("url"):
             url = str(body["url"]).strip()
-            content, filename = await fetch_text(url, SPEC_MAX)
+            fetched = raw_spec_url(url)
+            content, filename = await fetch_text(fetched, SPEC_MAX)
             source = {"source": "url", "url": url}
+            if fetched != url:
+                source["fetched_url"] = fetched
         else:
             filename = Path(str(body.get("filename") or "spec.yaml")).name
             if not filename.lower().endswith((".json", ".yaml", ".yml")):
@@ -292,11 +300,31 @@ class BuildService:
             raise validation("The spec is empty.")
         if len(content.encode()) > SPEC_MAX:
             raise validation("Specs are limited to 10 MB.")
+        problem = await asyncio.to_thread(spec_problem, content)
+        if problem:
+            raise validation(problem)
         ext = ".json" if content.lstrip().startswith("{") else ".yaml"
         for old in folder.glob("spec.*"):
             old.unlink()
-        path = folder / f"spec{ext}"
-        path.write_text(content, encoding="utf-8")
+        shutil.rmtree(folder / SPEC_SRC, ignore_errors=True)
+        refs = file_refs(await asyncio.to_thread(parse_spec, content))
+        if refs and source["source"] != "url":
+            raise validation(
+                f"This spec refers to other files ({', '.join(sorted(refs)[:3])}…). Give its URL "
+                "instead so the playground can fetch them, or upload a single-file (bundled) spec."
+            )
+        if refs:
+            # A split spec: fetch every referenced file next to the root, then the generator
+            # resolves the relative $refs from disk (it refuses them for URL specs).
+            src = folder / SPEC_SRC
+            path = src / f"spec{ext}"
+            src.mkdir(parents=True)
+            path.write_text(content, encoding="utf-8")
+            count = await mirror_refs(source.get("fetched_url") or source["url"], content, src)
+            source["ref_files"] = count
+        else:
+            path = folder / f"spec{ext}"
+            path.write_text(content, encoding="utf-8")
         # Replacing the spec clears the last run.
         (folder / "log.txt").unlink(missing_ok=True)
         st = job["state"]
@@ -367,6 +395,8 @@ class BuildService:
         st.update({"options": opts, "command": display_command(argv), "error": None})
         job["argv"] = dumps(argv)
         job["stage"], job["status"] = "generate", "running"
+        self._clear_log(job_id)
+        job["state"]["run_started_at"] = now()
         view = await self.save(job)
         self._start(job_id, self._run_generate(job_id, argv, opts))
         return view
@@ -518,6 +548,7 @@ class BuildService:
         preview = await self.expose_preview(job_id, body)
         if not preview["ok"]:
             raise validation(preview["error"])
+        self._clear_log(job_id)
         cid = job["connector_id"]
         argv = uv_argv("nw", "expose", "new", cid, profile, "--force")
         for s in preview["select"]:
@@ -578,6 +609,8 @@ class BuildService:
         job["status"] = "running"
         job["stage"] = "test"
         job["state"]["checks"] = []
+        self._clear_log(job_id)
+        job["state"]["run_started_at"] = now()
         view = await self.save(job)
         self._start(job_id, self._run_checks(job_id))
         return view
@@ -650,6 +683,8 @@ class BuildService:
         tenants = [str(t) for t in (body.get("tenants") or []) if str(t).strip()]
         job["status"] = "running"
         job["stage"] = "publish"
+        self._clear_log(job_id)
+        job["state"]["run_started_at"] = now()
         view = await self.save(job)
         self._start(job_id, self._run_publish(job_id, tenants))
         return view
@@ -946,6 +981,127 @@ def resource_kind(name: str, data: bytes) -> str:
 
 def pdf_pages(data: bytes) -> int:
     return len(re.findall(rb"/Type\s*/Page(?![s\w])", data))
+
+
+_GITHUB_BLOB = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$")
+_GITLAB_BLOB = re.compile(r"^(https://[^/]*gitlab[^/]*/.+?)/-/blob/(.+)$")
+
+
+def raw_spec_url(url: str) -> str:
+    """The raw-file URL for a GitHub or GitLab "blob" page link, else ``url`` unchanged.
+
+    A blob link (``github.com/<owner>/<repo>/blob/<ref>/<path>``) serves the HTML file viewer,
+    not the file; the generator then fails parsing HTML as YAML.
+    """
+    url = url.strip()
+    m = _GITHUB_BLOB.match(url.split("#", 1)[0])
+    if m:
+        owner, repo, rest = m.groups()
+        return f"https://raw.githubusercontent.com/{owner}/{repo}/{rest.split('?', 1)[0]}"
+    m = _GITLAB_BLOB.match(url.split("#", 1)[0])
+    if m:
+        return f"{m.group(1)}/-/raw/{m.group(2)}"
+    return url
+
+
+SPEC_SRC = "spec-src"
+REF_FILES_MAX = 3000
+REF_BYTES_MAX = 50 * 1024 * 1024
+
+
+def parse_spec(content: str) -> Any:
+    import yaml
+
+    return yaml.load(content, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # noqa: S506
+
+
+def file_refs(doc: Any) -> set[str]:
+    """Relative file ``$ref`` targets in ``doc`` (``paths/a.yaml#/x`` → ``paths/a.yaml``)."""
+    from urllib.parse import urlparse
+
+    out: set[str] = set()
+    stack = [doc]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref and not ref.startswith("#"):
+                target = ref.split("#", 1)[0]
+                if target and not urlparse(target).scheme:
+                    out.add(target)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return out
+
+
+async def mirror_refs(root_url: str, root_content: str, dest: Path) -> int:
+    """Download every file a split spec refers to (transitively) into ``dest``, keeping the
+    relative layout. Each file goes through :func:`fetch_text` (HTTPS + SSRF guard). Files must
+    sit under the root spec's folder; at most 3000 files and 50 MB."""
+    from urllib.parse import unquote, urljoin
+
+    base = root_url.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[0] + "/"
+    root_dir = dest.resolve()
+    seen: set[str] = set()
+    total = 0
+    sem = asyncio.Semaphore(16)
+    layer: list[tuple[str, str]] = [(root_url, root_content)]
+
+    async def fetch_one(url: str) -> tuple[str, str]:
+        async with sem:
+            text, _ = await fetch_text(url, SPEC_MAX)
+            return url, text
+
+    while layer:
+        wanted: list[str] = []
+        for url, text in layer:
+            for ref in file_refs(await asyncio.to_thread(parse_spec, text)):
+                target = urljoin(url, ref)
+                if target in seen:
+                    continue
+                if not target.startswith(base):
+                    raise validation(f"The spec refers to a file outside its folder: {ref}")
+                local = (dest / unquote(target[len(base) :])).resolve()
+                if root_dir not in local.parents:
+                    raise validation(f"The spec refers to a file outside its folder: {ref}")
+                seen.add(target)
+                wanted.append(target)
+        if len(seen) > REF_FILES_MAX:
+            raise validation(f"The spec refers to more than {REF_FILES_MAX} files.")
+        fetched = await asyncio.gather(*(fetch_one(u) for u in wanted))
+        for url, text in fetched:
+            total += len(text.encode())
+            if total > REF_BYTES_MAX:
+                raise validation("The spec and the files it refers to are larger than 50 MB.")
+            local = dest / unquote(url[len(base) :])
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_text(text, encoding="utf-8")
+        layer = fetched
+    return len(seen)
+
+
+def spec_problem(content: str) -> str | None:
+    """Why ``content`` can't be an OpenAPI spec, or None. Checked before the generator runs."""
+    import yaml
+
+    head = content.lstrip()[:500].lower()
+    if head.startswith("<!doctype html") or head.startswith("<html") or "<html" in head:
+        return (
+            "That is a web page, not a spec. For a file on GitHub or GitLab, use its Raw link "
+            "(blob links are converted automatically)."
+        )
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    try:
+        doc = yaml.load(content, Loader=loader)  # noqa: S506 - a SafeLoader
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+        problem = getattr(exc, "problem", None) or "it can't be parsed"
+        return f"The spec isn't valid YAML or JSON: {problem}{where}."
+    if not isinstance(doc, dict) or not ({"openapi", "swagger"} & set(doc)):
+        return "This isn't an OpenAPI document: it has no top-level openapi or swagger field."
+    return None
 
 
 async def fetch_text(url: str, limit: int, *, html_to_text: bool = False) -> tuple[str, str]:
