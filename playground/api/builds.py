@@ -283,48 +283,40 @@ class BuildService:
         job = await self.load(job_id)
         self._guard_idle(job)
         folder = self.folder(job_id)
+        for old in folder.glob("spec.*"):
+            old.unlink()
         if body.get("url"):
+            # The CLI downloads it (and any files a split spec refers to) through its own
+            # destination checks; the playground only keeps the URL.
             url = str(body["url"]).strip()
-            fetched = raw_spec_url(url)
-            content, filename = await fetch_text(fetched, SPEC_MAX)
+            if not url.lower().startswith("https://"):
+                raise validation("Links must be https:// URLs.")
+            path_or_url, size = url, None
+            filename = Path(raw_spec_url(url).split("?", 1)[0]).name or "openapi"
             source = {"source": "url", "url": url}
-            if fetched != url:
-                source["fetched_url"] = fetched
         else:
             filename = Path(str(body.get("filename") or "spec.yaml")).name
             if not filename.lower().endswith((".json", ".yaml", ".yml")):
                 raise validation("Spec files are .json or .yaml")
             content = str(body.get("content") or "")
+            if not content.strip():
+                raise validation("The spec is empty.")
+            if len(content.encode()) > SPEC_MAX:
+                raise validation("Specs are limited to 10 MB.")
+            problem = await asyncio.to_thread(spec_problem, content)
+            if problem:
+                raise validation(problem)
+            refs = file_refs(await asyncio.to_thread(parse_spec, content))
+            if refs:
+                raise validation(
+                    f"This spec refers to other files ({', '.join(sorted(refs)[:3])}…). Give "
+                    "its URL instead (the CLI fetches them), or upload a single-file spec."
+                )
+            ext = ".json" if content.lstrip().startswith("{") else ".yaml"
+            local = folder / f"spec{ext}"
+            local.write_text(content, encoding="utf-8")
+            path_or_url, size = str(local), len(content.encode())
             source = {"source": "upload"}
-        if not content.strip():
-            raise validation("The spec is empty.")
-        if len(content.encode()) > SPEC_MAX:
-            raise validation("Specs are limited to 10 MB.")
-        problem = await asyncio.to_thread(spec_problem, content)
-        if problem:
-            raise validation(problem)
-        ext = ".json" if content.lstrip().startswith("{") else ".yaml"
-        for old in folder.glob("spec.*"):
-            old.unlink()
-        shutil.rmtree(folder / SPEC_SRC, ignore_errors=True)
-        refs = file_refs(await asyncio.to_thread(parse_spec, content))
-        if refs and source["source"] != "url":
-            raise validation(
-                f"This spec refers to other files ({', '.join(sorted(refs)[:3])}…). Give its URL "
-                "instead so the playground can fetch them, or upload a single-file (bundled) spec."
-            )
-        if refs:
-            # A split spec: fetch every referenced file next to the root, then the generator
-            # resolves the relative $refs from disk (it refuses them for URL specs).
-            src = folder / SPEC_SRC
-            path = src / f"spec{ext}"
-            src.mkdir(parents=True)
-            path.write_text(content, encoding="utf-8")
-            count = await mirror_refs(source.get("fetched_url") or source["url"], content, src)
-            source["ref_files"] = count
-        else:
-            path = folder / f"spec{ext}"
-            path.write_text(content, encoding="utf-8")
         # Replacing the spec clears the last run.
         (folder / "log.txt").unlink(missing_ok=True)
         st = job["state"]
@@ -332,8 +324,8 @@ class BuildService:
             {
                 "spec": {
                     "filename": filename,
-                    "size": len(content.encode()),
-                    "path": str(path),
+                    "size": size,
+                    "path": path_or_url,
                     **source,
                 },
                 "actions": [],
@@ -377,9 +369,10 @@ class BuildService:
             **{
                 k: bool(v)
                 for k, v in (body.get("options") or {}).items()
-                if k in ("wiring", "mcp", "wheels", "replace")
+                if k in ("mcp", "wheels", "replace")
             },
         }
+        opts["wiring"] = True  # config wiring is always on (no longer an option)
         if opts["mcp"]:
             # The MCP host bundles the connector's wheels: gen-all refuses --no-wheel without them.
             opts["wheels"] = True
@@ -990,8 +983,8 @@ _GITLAB_BLOB = re.compile(r"^(https://[^/]*gitlab[^/]*/.+?)/-/blob/(.+)$")
 def raw_spec_url(url: str) -> str:
     """The raw-file URL for a GitHub or GitLab "blob" page link, else ``url`` unchanged.
 
-    A blob link (``github.com/<owner>/<repo>/blob/<ref>/<path>``) serves the HTML file viewer,
-    not the file; the generator then fails parsing HTML as YAML.
+    Only used for the file name shown in the UI: ``nw-connector-builder`` does the same rewrite
+    when it downloads the spec (a blob link serves the HTML file viewer, not the file).
     """
     url = url.strip()
     m = _GITHUB_BLOB.match(url.split("#", 1)[0])
@@ -1002,11 +995,6 @@ def raw_spec_url(url: str) -> str:
     if m:
         return f"{m.group(1)}/-/raw/{m.group(2)}"
     return url
-
-
-SPEC_SRC = "spec-src"
-REF_FILES_MAX = 3000
-REF_BYTES_MAX = 50 * 1024 * 1024
 
 
 def parse_spec(content: str) -> Any:
@@ -1033,52 +1021,6 @@ def file_refs(doc: Any) -> set[str]:
         elif isinstance(node, list):
             stack.extend(node)
     return out
-
-
-async def mirror_refs(root_url: str, root_content: str, dest: Path) -> int:
-    """Download every file a split spec refers to (transitively) into ``dest``, keeping the
-    relative layout. Each file goes through :func:`fetch_text` (HTTPS + SSRF guard). Files must
-    sit under the root spec's folder; at most 3000 files and 50 MB."""
-    from urllib.parse import unquote, urljoin
-
-    base = root_url.split("?", 1)[0].split("#", 1)[0].rsplit("/", 1)[0] + "/"
-    root_dir = dest.resolve()
-    seen: set[str] = set()
-    total = 0
-    sem = asyncio.Semaphore(16)
-    layer: list[tuple[str, str]] = [(root_url, root_content)]
-
-    async def fetch_one(url: str) -> tuple[str, str]:
-        async with sem:
-            text, _ = await fetch_text(url, SPEC_MAX)
-            return url, text
-
-    while layer:
-        wanted: list[str] = []
-        for url, text in layer:
-            for ref in file_refs(await asyncio.to_thread(parse_spec, text)):
-                target = urljoin(url, ref)
-                if target in seen:
-                    continue
-                if not target.startswith(base):
-                    raise validation(f"The spec refers to a file outside its folder: {ref}")
-                local = (dest / unquote(target[len(base) :])).resolve()
-                if root_dir not in local.parents:
-                    raise validation(f"The spec refers to a file outside its folder: {ref}")
-                seen.add(target)
-                wanted.append(target)
-        if len(seen) > REF_FILES_MAX:
-            raise validation(f"The spec refers to more than {REF_FILES_MAX} files.")
-        fetched = await asyncio.gather(*(fetch_one(u) for u in wanted))
-        for url, text in fetched:
-            total += len(text.encode())
-            if total > REF_BYTES_MAX:
-                raise validation("The spec and the files it refers to are larger than 50 MB.")
-            local = dest / unquote(url[len(base) :])
-            local.parent.mkdir(parents=True, exist_ok=True)
-            local.write_text(text, encoding="utf-8")
-        layer = fetched
-    return len(seen)
 
 
 def spec_problem(content: str) -> str | None:

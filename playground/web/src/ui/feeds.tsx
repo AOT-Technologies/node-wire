@@ -55,7 +55,7 @@ export interface DropZoneProps {
   multiple?: boolean;
   onFiles: (files: File[]) => void;
   /** `meta` is shown after the size ("uploaded", "from a URL"). */
-  files?: { name: string; size: number; meta?: string }[];
+  files?: { name: string; size?: number | null; meta?: string }[];
   onRemove?: (name: string) => void;
   /** Replace opens this instead of the file picker (e.g. a picker that also takes a URL). */
   onReplace?: () => void;
@@ -97,7 +97,7 @@ export function DropZone({ label, hint, accept, multiple, onFiles, files = [], o
                 <Icon name="file" size={20} />
                 <span className={css.dzFileText}>
                   <span className={css.dzFileName}>{f.name}</span>
-                  <span className={css.dzFileSize}>{formatBytes(f.size)}{f.meta ? ` · ${f.meta}` : ''}</span>
+                  <span className={css.dzFileSize}>{[f.size != null ? formatBytes(f.size) : null, f.meta].filter(Boolean).join(' · ')}</span>
                 </span>
                 {onRemove && (
                   <button type="button" className={css.dzAction} data-control="" aria-label={`Remove ${f.name}`} onClick={() => onRemove(f.name)}>

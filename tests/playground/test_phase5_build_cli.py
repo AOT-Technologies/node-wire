@@ -25,7 +25,9 @@ def test_generate_expose_test_publish_discard(page_at: Any, seeded: dict[str, An
         page.get_by_label("Connector ID").fill(CID)
         page.locator("input[type=file]").first.set_input_files(str(SPEC))
         page.get_by_text("widgets-openapi.yaml").first.wait_for()
+        page.get_by_text("Advanced").first.click()  # Also build + the command live here
         page.get_by_text(f"uv run nw gen-all --connector-id {CID}").first.wait_for()
+        assert page.get_by_text("Config wiring").count() == 0  # always on, not an option
         page.get_by_role("button", name="Run nw gen-all").click()
         page.wait_for_url("**job=*")
         job_id = page.url.split("job=")[1].split("&")[0]

@@ -29,11 +29,17 @@ def _replace_atomically(path: Path, text: str) -> None:
     ``nw gen-mcp`` copies these files while another ``nw`` run may be wiring a connector in.
     """
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    # Keep the file's own line endings (sample.env and connectors.yaml are CRLF in git):
+    # rewriting them as LF turns a one-line wiring change into a whole-file diff.
+    crlf = path.is_file() and b"\r\n" in path.read_bytes()
+    body = text.replace("\r\n", "\n")
+    if crlf:
+        body = body.replace("\n", "\r\n")
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(body)
         tmp.chmod(mode)  # mkstemp creates 0600; keep the file readable as before
         tmp.replace(path)
     except BaseException:

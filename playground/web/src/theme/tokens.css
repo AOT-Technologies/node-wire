@@ -105,6 +105,11 @@
     --nw-dur-fast: 120ms;
     --nw-dur-base: 200ms;
     --nw-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    /* Keyframe names (defined in base.css). CSS Modules rename a keyframe name written directly
+       in a module's animation, so modules use these variables instead. */
+    --nw-anim-spin: nw-spin;
+    --nw-anim-dash: nw-dash;
+    --nw-anim-fade-in: nw-fade-in;
 
     --nw-icon-stroke: 1.8;
   }

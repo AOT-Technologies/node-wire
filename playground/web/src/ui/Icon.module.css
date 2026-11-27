@@ -2,5 +2,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 @layer components {
   .icon { flex-shrink: 0; stroke-width: var(--nw-icon-stroke); }
-  .icon[data-spin="true"] { animation: nw-spin 0.9s linear infinite; }
+  .icon[data-spin="true"] { animation: var(--nw-anim-spin) 0.9s linear infinite; }
 }

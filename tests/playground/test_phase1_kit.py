@@ -34,3 +34,15 @@ def test_theme_toggle_persists_without_flash(page_at: Any) -> None:
     page.route("**/assets/*.js", lambda route: route.abort())
     page.reload()
     assert page.evaluate("document.documentElement.dataset.theme") == after
+
+
+def test_spinners_and_running_edges_animate(page_at: Any) -> None:
+    """Keyframes are global (base.css); a CSS Module that names one directly gets it renamed
+    and nothing moves. Every spinner must have a running animation."""
+    page = page_at("/kit")
+    page.get_by_role("heading", name="Step cards").wait_for()
+    spins = page.evaluate(
+        "[...document.querySelectorAll('[data-spin=\"true\"]')]"
+        ".map(el => [getComputedStyle(el).animationName, el.getAnimations().length])"
+    )
+    assert spins and all(name == "nw-spin" and n > 0 for name, n in spins), spins

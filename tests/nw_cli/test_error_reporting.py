@@ -61,9 +61,20 @@ def test_a_stage_failure_is_reported_once(fake_root: Path) -> None:
     )
     assert result.exit_code == 1
     assert result.output.count("spec is not OpenAPI") == 1  # the panel only, no second error:
-    assert "Failed at stage Connector codegen" in result.output
+    assert "Failed at stage Load spec" in result.output  # it failed before the spec loaded
     assert "Log:" in result.output
     mcp.assert_not_called()
+
+
+def test_a_failure_after_the_spec_loaded_is_reported_on_codegen(fake_root: Path) -> None:
+    def loads_then_fails(**kwargs: object) -> int:
+        kwargs["on_loaded"]()  # type: ignore[operator]
+        raise StageError("codegen broke")
+
+    result, _, _, _ = _gen_all(fake_root, run_build={"side_effect": loads_then_fails})
+    assert result.exit_code == 1
+    assert "Failed at stage Connector codegen" in result.output
+    assert "Load spec" in result.output
 
 
 def test_an_unexpected_exception_is_a_message_not_a_traceback(fake_root: Path) -> None:

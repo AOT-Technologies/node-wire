@@ -127,9 +127,11 @@ in `playground/templates/`.
 
 ### Build a connector
 
-1. **Generate** runs `nw gen-all` on an uploaded spec or a URL the server downloads (through the
-   SSRF guard). Config wiring is on, the MCP host and wheels are off by default. Ticking the MCP host
-   also builds the wheels it needs.
+1. **Generate** runs `nw gen-all` on an uploaded spec, or passes a spec URL straight to it.
+   `nw gen-all` downloads the URL and any files a split spec refers to (see
+   [nw CLI](../docs/cli/nw-cli.md#nw-gen-all)). Config wiring is always on. **Advanced** holds the
+   other build options (the MCP host and wheels, both off by default; ticking the MCP host also
+   builds the wheels it needs) and the exact command.
 2. **Expose actions** serves either all actions or only those in a profile. A profile is built from
    include and exclude rules (with a match count per rule and a live preview) and saved with
    `nw expose new` (see [Action exposure](../docs/exposure.md)). When the spec has `DELETE`

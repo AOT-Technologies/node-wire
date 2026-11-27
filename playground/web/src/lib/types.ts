@@ -138,7 +138,8 @@ export interface Build {
   /** When the current or last Generate / Test / Publish run started (ISO). */
   run_started_at?: string | null;
   options: { wiring: boolean; mcp: boolean; wheels: boolean; replace: boolean };
-  spec: { filename: string; size: number; source: string; url?: string } | null;
+  /** `url` specs are downloaded by nw gen-all itself (with any files they refer to); no size. */
+  spec: { filename: string; size: number | null; source: string; url?: string } | null;
   command: string | null;
   actions: { name: string; method: string | null; path: string | null; tags: string[]; summary: string }[];
   expose: { profile: string; select: string[]; exclude: string[]; count: number; total: number; hint: string } | null;

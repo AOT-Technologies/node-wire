@@ -65,7 +65,7 @@ The following recording shows a trial run on a copy of the Swagger Petstore spec
 | Flag | Effect |
 |------|--------|
 | `--connector-id` | Connector id (required) |
-| `--path` | OpenAPI/Swagger file or URL (required) |
+| `--path` | OpenAPI/Swagger file or URL (required). A GitHub or GitLab `blob` link is fetched as the raw file. For a URL whose spec is split across files (relative `$ref`s such as `paths/accounts.yaml`), the referenced files are downloaded too, through the same destination checks; they must sit under the spec's folder (at most 3000 files, 50 MB) |
 | `--no-wheel` | Skip wheel build; the MCP host bundles the wheels already in `dist/` (checked before codegen starts) |
 | `--no-mcp` | Skip MCP host build |
 | `--no-wire` | Skip `connectors.yaml` / `sample.env` / `ALL_PACKAGES` registration. The MCP stage needs the `connectors.yaml` entry, so combine with `--no-mcp` unless the connector is already wired |
@@ -84,7 +84,8 @@ Checks that need no work run first: the connector id must be a lowercase Python 
 flowchart TD
     Start(["nw gen-all"]) --> Preflight{"Pre-flight<br/>valid --connector-id?<br/>--no-wheel: wheels present?"}
     Preflight -- "no" --> Fail(["exit 2 / 1<br/>before any work"])
-    Preflight -- "yes" --> Connector["Connector codegen<br/>run_build(no_mcp=True)<br/>+ connectors.yaml / sample.env"]
+    Preflight -- "yes" --> Load["Load spec<br/>download (URL), resolve $refs,<br/>repair and validate"]
+    Load --> Connector["Connector codegen<br/>run_build(no_mcp=True)<br/>+ connectors.yaml / sample.env"]
     Connector --> McpWanted{"Build an<br/>MCP host?"}
 
     McpWanted -- "yes" --> ToolMode["Decide tool mode<br/>measure listing against --max-tool-listing-kb<br/>TTY: ask · non-TTY: full list + warning"]
@@ -107,13 +108,13 @@ flowchart TD
     classDef gate fill:#fdf2d6,stroke:#b8860b,stroke-width:1px,color:#3a2c05
     classDef term fill:#eceff3,stroke:#5b7387,stroke-width:1px,color:#1c2733
     classDef bad fill:#fde2ea,stroke:#b81548,stroke-width:1px,color:#3d0a1d
-    class Connector,ToolMode,Wheel,McpBuild,Wire stage
+    class Load,Connector,ToolMode,Wheel,McpBuild,Wire stage
     class Preflight,McpWanted,WheelGate,McpGate,WireGate gate
     class Start,Done term
     class Fail bad
 ```
 
-Stages are **in-process** function calls (never re-invokes `nw`). Connector codegen always passes `no_mcp=True` to `run_build` so the builder’s host-only MCP hand-off is skipped; MCP uses `skip_build_wheels=True` against wheels from `build-packages.sh`.
+Stages are **in-process** function calls (never re-invokes `nw`). **Load spec** and **Connector codegen** are one `run_build` call: the display moves to codegen when the builder reports the spec loaded (its `on_loaded` callback), so a large spec's minutes of downloading and resolving show as their own stage, and a failure names the step that failed. Connector codegen always passes `no_mcp=True` to `run_build` so the builder’s host-only MCP hand-off is skipped; MCP uses `skip_build_wheels=True` against wheels from `build-packages.sh`.
 
 #### When wire is enabled
 

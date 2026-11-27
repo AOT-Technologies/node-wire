@@ -1,0 +1,1400 @@
+{
+  "summary": {
+    "id": "persona",
+    "spec_source": "https://raw.githubusercontent.com/persona-id/persona-openapi/refs/heads/main/2026-09-29/openapi.yaml",
+    "spec_version": "3.1.0",
+    "generator_version": "1.1.2",
+    "spec_content_hash": "b3445fd0e28daca899762a608c2fc8c09362a4e680bd3748427d58bcdfbbdff1",
+    "error": null,
+    "total_operations": 222,
+    "generated": 172,
+    "soft_dropped": 50,
+    "deprecated": 0,
+    "coverage_warning": false,
+    "default_base_url": "https://api.withpersona.com/api/v1"
+  },
+  "generated_actions": [
+    {
+      "name": "list_all_accounts",
+      "method": "GET",
+      "path": "/accounts",
+      "auth": true
+    },
+    {
+      "name": "accounts_list_all_relations",
+      "method": "GET",
+      "path": "/accounts/{account-id}/relations",
+      "auth": true
+    },
+    {
+      "name": "run_account_action",
+      "method": "POST",
+      "path": "/accounts/{account-id}/run-action",
+      "auth": true
+    },
+    {
+      "name": "search_accounts",
+      "method": "POST",
+      "path": "/accounts/search",
+      "auth": true
+    },
+    {
+      "name": "list_all_api_keys",
+      "method": "GET",
+      "path": "/api-keys",
+      "auth": true
+    },
+    {
+      "name": "create_an_api_key",
+      "method": "POST",
+      "path": "/api-keys",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_api_key",
+      "method": "GET",
+      "path": "/api-keys/{api-key-id}",
+      "auth": true
+    },
+    {
+      "name": "update_an_api_key",
+      "method": "PATCH",
+      "path": "/api-keys/{api-key-id}",
+      "auth": true
+    },
+    {
+      "name": "expire_an_api_key",
+      "method": "POST",
+      "path": "/api-keys/{api-key-id}/expire",
+      "auth": true
+    },
+    {
+      "name": "clone_api_key",
+      "method": "POST",
+      "path": "/api-keys/{api-key-id}/clone",
+      "auth": true
+    },
+    {
+      "name": "list_all_connect_connections",
+      "method": "GET",
+      "path": "/connect/connections",
+      "auth": true
+    },
+    {
+      "name": "create_a_connect_connection",
+      "method": "POST",
+      "path": "/connect/connections",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_connect_connection",
+      "method": "GET",
+      "path": "/connect/connections/{connection-id}",
+      "auth": true
+    },
+    {
+      "name": "deactivate_a_connect_connection",
+      "method": "POST",
+      "path": "/connect/connections/{connection-id}/deactivate",
+      "auth": true
+    },
+    {
+      "name": "reactivate_a_connect_connection",
+      "method": "POST",
+      "path": "/connect/connections/{connection-id}/reactivate",
+      "auth": true
+    },
+    {
+      "name": "list_all_share_tokens",
+      "method": "GET",
+      "path": "/connect/share-tokens",
+      "auth": true
+    },
+    {
+      "name": "create_a_share_token",
+      "method": "POST",
+      "path": "/connect/share-tokens",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_share_token",
+      "method": "GET",
+      "path": "/connect/share-tokens/{share-token-id}",
+      "auth": true
+    },
+    {
+      "name": "expire_share_token",
+      "method": "POST",
+      "path": "/connect/share-tokens/{share-token-id}/expire",
+      "auth": true
+    },
+    {
+      "name": "redeem_share_token",
+      "method": "POST",
+      "path": "/connect/share-tokens/{share-token-id}/redeem",
+      "auth": true
+    },
+    {
+      "name": "list_all_api_logs",
+      "method": "GET",
+      "path": "/api-logs",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_api_log",
+      "method": "GET",
+      "path": "/api-logs/{api-log-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_batch_job",
+      "method": "POST",
+      "path": "/batch-jobs",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_batch_job",
+      "method": "GET",
+      "path": "/batch-jobs/{batch-job-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_batch_job_errors",
+      "method": "GET",
+      "path": "/batch-jobs/{batch-job-id}/errors",
+      "auth": true
+    },
+    {
+      "name": "list_all_cases",
+      "method": "GET",
+      "path": "/cases",
+      "auth": true
+    },
+    {
+      "name": "search_cases",
+      "method": "POST",
+      "path": "/cases/search",
+      "auth": true
+    },
+    {
+      "name": "list_all_devices",
+      "method": "GET",
+      "path": "/devices",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_device",
+      "method": "GET",
+      "path": "/devices/{device-id}",
+      "auth": true
+    },
+    {
+      "name": "list_all_deployments",
+      "method": "GET",
+      "path": "/deployments",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_deployment",
+      "method": "GET",
+      "path": "/deployments/{deployment-id}",
+      "auth": true
+    },
+    {
+      "name": "list_all_events",
+      "method": "GET",
+      "path": "/events",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_event",
+      "method": "GET",
+      "path": "/events/{event-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_graph_query",
+      "method": "POST",
+      "path": "/graph-queries",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_graph_query",
+      "method": "GET",
+      "path": "/graph-queries/{graph-query-id}",
+      "auth": true
+    },
+    {
+      "name": "list_all_importers",
+      "method": "GET",
+      "path": "/importers",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_importer",
+      "method": "GET",
+      "path": "/importers/{importer-id}",
+      "auth": true
+    },
+    {
+      "name": "import_an_account",
+      "method": "POST",
+      "path": "/importer/accounts",
+      "auth": true
+    },
+    {
+      "name": "import_email_address_lists",
+      "method": "POST",
+      "path": "/importer/list-item/email-addresses",
+      "auth": true
+    },
+    {
+      "name": "import_geolocation_lists",
+      "method": "POST",
+      "path": "/importer/list-item/geolocations",
+      "auth": true
+    },
+    {
+      "name": "import_government_id_number_lists",
+      "method": "POST",
+      "path": "/importer/list-item/government-id-numbers",
+      "auth": true
+    },
+    {
+      "name": "import_ip_address_lists",
+      "method": "POST",
+      "path": "/importer/list-item/ip-addresses",
+      "auth": true
+    },
+    {
+      "name": "import_name_lists",
+      "method": "POST",
+      "path": "/importer/list-item/names",
+      "auth": true
+    },
+    {
+      "name": "import_phone_number_lists",
+      "method": "POST",
+      "path": "/importer/list-item/phone-numbers",
+      "auth": true
+    },
+    {
+      "name": "list_all_inquiries",
+      "method": "GET",
+      "path": "/inquiries",
+      "auth": true
+    },
+    {
+      "name": "print_an_inquiry_pdf",
+      "method": "GET",
+      "path": "/inquiries/{inquiry-id}/print",
+      "auth": true
+    },
+    {
+      "name": "search_inquiries",
+      "method": "POST",
+      "path": "/inquiries/search",
+      "auth": true
+    },
+    {
+      "name": "list_all_inquiry_sessions",
+      "method": "GET",
+      "path": "/inquiry-sessions",
+      "auth": true
+    },
+    {
+      "name": "create_an_inquiry_session",
+      "method": "POST",
+      "path": "/inquiry-sessions",
+      "auth": true
+    },
+    {
+      "name": "expire_inquiry_sessions",
+      "method": "POST",
+      "path": "/inquiry-sessions/expire-all",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_inquiry_session",
+      "method": "GET",
+      "path": "/inquiry-sessions/{inquiry-session-id}",
+      "auth": true
+    },
+    {
+      "name": "expire_an_inquiry_session",
+      "method": "POST",
+      "path": "/inquiry-sessions/{inquiry-session-id}/expire",
+      "auth": true
+    },
+    {
+      "name": "generate_a_one_time_link_for_an_inquiry_session",
+      "method": "POST",
+      "path": "/inquiry-sessions/{inquiry-session-id}/generate-one-time-link",
+      "auth": true
+    },
+    {
+      "name": "list_all_inquiry_template_versions",
+      "method": "GET",
+      "path": "/inquiry-template-versions",
+      "auth": true
+    },
+    {
+      "name": "retrieve_inquiry_template_translations",
+      "method": "GET",
+      "path": "/inquiry-templates/{inquiry-template-id}/translations",
+      "auth": true
+    },
+    {
+      "name": "import_inquiry_template_translations",
+      "method": "POST",
+      "path": "/inquiry-templates/{inquiry-template-id}/translations",
+      "auth": true
+    },
+    {
+      "name": "create_a_browser_fingerprint_list_item",
+      "method": "POST",
+      "path": "/list-item/browser-fingerprints",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_browser_fingerprint_list_item",
+      "method": "GET",
+      "path": "/list-item/browser-fingerprints/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_browser_fingerprint_list_item",
+      "method": "DELETE",
+      "path": "/list-item/browser-fingerprints/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_country_list_item",
+      "method": "POST",
+      "path": "/list-item/countries",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_country_list_item",
+      "method": "GET",
+      "path": "/list-item/countries/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_country_list_item",
+      "method": "DELETE",
+      "path": "/list-item/countries/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_device_fingerprint_list_item",
+      "method": "POST",
+      "path": "/list-item/device-fingerprints",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_device_fingerprint_list_item",
+      "method": "GET",
+      "path": "/list-item/device-fingerprints/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_device_fingerprint_list_item",
+      "method": "DELETE",
+      "path": "/list-item/device-fingerprints/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_an_email_address_list_item",
+      "method": "POST",
+      "path": "/list-item/email-addresses",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_email_address_list_item",
+      "method": "GET",
+      "path": "/list-item/email-addresses/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_an_email_address_list_item",
+      "method": "DELETE",
+      "path": "/list-item/email-addresses/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_field_list_item",
+      "method": "POST",
+      "path": "/list-item/fields",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_field_list_item",
+      "method": "GET",
+      "path": "/list-item/fields/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_field_list_item",
+      "method": "DELETE",
+      "path": "/list-item/fields/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_geolocation_list_item",
+      "method": "POST",
+      "path": "/list-item/geolocations",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_geolocation_list_item",
+      "method": "GET",
+      "path": "/list-item/geolocations/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_geolocation_list_item",
+      "method": "DELETE",
+      "path": "/list-item/geolocations/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_government_id_number_list_item",
+      "method": "POST",
+      "path": "/list-item/government-id-numbers",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_government_id_number_list_item",
+      "method": "GET",
+      "path": "/list-item/government-id-numbers/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_government_id_number_list_item",
+      "method": "DELETE",
+      "path": "/list-item/government-id-numbers/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_an_ip_address_list_item",
+      "method": "POST",
+      "path": "/list-item/ip-addresses",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_ip_address_list_item",
+      "method": "GET",
+      "path": "/list-item/ip-addresses/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_an_ip_address_list_item",
+      "method": "DELETE",
+      "path": "/list-item/ip-addresses/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_name_list_item",
+      "method": "POST",
+      "path": "/list-item/names",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_name_list_item",
+      "method": "GET",
+      "path": "/list-item/names/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_name_list_item",
+      "method": "DELETE",
+      "path": "/list-item/names/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_phone_number_list_item",
+      "method": "POST",
+      "path": "/list-item/phone-numbers",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_phone_number_list_item",
+      "method": "GET",
+      "path": "/list-item/phone-numbers/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_phone_number_list_item",
+      "method": "DELETE",
+      "path": "/list-item/phone-numbers/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_string_list_item",
+      "method": "POST",
+      "path": "/list-item/strings",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_string_list_item",
+      "method": "GET",
+      "path": "/list-item/strings/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_string_list_item",
+      "method": "DELETE",
+      "path": "/list-item/strings/{list-item-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_browser_fingerprint_list",
+      "method": "POST",
+      "path": "/list/browser-fingerprints",
+      "auth": true
+    },
+    {
+      "name": "create_a_country_list",
+      "method": "POST",
+      "path": "/list/countries",
+      "auth": true
+    },
+    {
+      "name": "create_an_email_address_list",
+      "method": "POST",
+      "path": "/list/email-addresses",
+      "auth": true
+    },
+    {
+      "name": "create_a_geolocation_list",
+      "method": "POST",
+      "path": "/list/geolocations",
+      "auth": true
+    },
+    {
+      "name": "create_a_government_id_number_list",
+      "method": "POST",
+      "path": "/list/government-id-numbers",
+      "auth": true
+    },
+    {
+      "name": "create_an_ip_address_list",
+      "method": "POST",
+      "path": "/list/ip-addresses",
+      "auth": true
+    },
+    {
+      "name": "create_a_name_list",
+      "method": "POST",
+      "path": "/list/names",
+      "auth": true
+    },
+    {
+      "name": "create_a_phone_number_list",
+      "method": "POST",
+      "path": "/list/phone-numbers",
+      "auth": true
+    },
+    {
+      "name": "create_a_strings_list",
+      "method": "POST",
+      "path": "/list/strings",
+      "auth": true
+    },
+    {
+      "name": "list_all_lists",
+      "method": "GET",
+      "path": "/lists",
+      "auth": true
+    },
+    {
+      "name": "archive_a_list",
+      "method": "DELETE",
+      "path": "/lists/{list-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_list",
+      "method": "GET",
+      "path": "/lists/{list-id}",
+      "auth": true
+    },
+    {
+      "name": "create_authorization",
+      "method": "POST",
+      "path": "/oauth/authorize",
+      "auth": true
+    },
+    {
+      "name": "create_access_token",
+      "method": "POST",
+      "path": "/oauth/token",
+      "auth": true
+    },
+    {
+      "name": "create_a_privacy_pass",
+      "method": "POST",
+      "path": "/privacy-passes",
+      "auth": true
+    },
+    {
+      "name": "list_all_rate_limits",
+      "method": "GET",
+      "path": "/rate-limits",
+      "auth": true
+    },
+    {
+      "name": "create_a_relay",
+      "method": "POST",
+      "path": "/relays",
+      "auth": false
+    },
+    {
+      "name": "request_a_relay_challenge",
+      "method": "POST",
+      "path": "/relays/challenge",
+      "auth": false
+    },
+    {
+      "name": "generate_a_relay_claim",
+      "method": "POST",
+      "path": "/relays/{relay-token}/generate-claim",
+      "auth": true,
+      "auth_scheme": "privacyPassAuth"
+    },
+    {
+      "name": "list_all_reports",
+      "method": "GET",
+      "path": "/reports",
+      "auth": true
+    },
+    {
+      "name": "create_a_report",
+      "method": "POST",
+      "path": "/reports",
+      "auth": true
+    },
+    {
+      "name": "redact_a_report",
+      "method": "DELETE",
+      "path": "/reports/{report-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_report",
+      "method": "GET",
+      "path": "/reports/{report-id}",
+      "auth": true
+    },
+    {
+      "name": "reports_add_tag",
+      "method": "POST",
+      "path": "/reports/{report-id}/add-tag",
+      "auth": true
+    },
+    {
+      "name": "dismiss_matches",
+      "method": "POST",
+      "path": "/reports/{report-id}/dismiss",
+      "auth": true
+    },
+    {
+      "name": "list_report_history",
+      "method": "GET",
+      "path": "/reports/{report-id}/history",
+      "auth": true
+    },
+    {
+      "name": "report_action_pause_continuous_monitoring",
+      "method": "POST",
+      "path": "/reports/{report-id}/pause",
+      "auth": true
+    },
+    {
+      "name": "print_report_pdf",
+      "method": "GET",
+      "path": "/reports/{report-id}/print",
+      "auth": true
+    },
+    {
+      "name": "reports_remove_tag",
+      "method": "POST",
+      "path": "/reports/{report-id}/remove-tag",
+      "auth": true
+    },
+    {
+      "name": "report_action_resume_continuous_monitoring",
+      "method": "POST",
+      "path": "/reports/{report-id}/resume",
+      "auth": true
+    },
+    {
+      "name": "review_matches",
+      "method": "POST",
+      "path": "/reports/{report-id}/review",
+      "auth": true
+    },
+    {
+      "name": "report_action_re_run_report",
+      "method": "POST",
+      "path": "/reports/{report-id}/run",
+      "auth": true
+    },
+    {
+      "name": "reports_set_all_tags",
+      "method": "POST",
+      "path": "/reports/{report-id}/set-tags",
+      "auth": true
+    },
+    {
+      "name": "list_all_theme_sets",
+      "method": "GET",
+      "path": "/theme-sets",
+      "auth": true
+    },
+    {
+      "name": "create_a_theme_set",
+      "method": "POST",
+      "path": "/theme-sets",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_theme_set",
+      "method": "GET",
+      "path": "/theme-sets/{theme-set-id}",
+      "auth": true
+    },
+    {
+      "name": "update_a_theme_set",
+      "method": "PATCH",
+      "path": "/theme-sets/{theme-set-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_theme_set",
+      "method": "DELETE",
+      "path": "/theme-sets/{theme-set-id}",
+      "auth": true
+    },
+    {
+      "name": "create_a_transaction",
+      "method": "POST",
+      "path": "/transactions",
+      "auth": true
+    },
+    {
+      "name": "list_all_transactions",
+      "method": "GET",
+      "path": "/transactions",
+      "auth": true
+    },
+    {
+      "name": "redact_a_transaction",
+      "method": "DELETE",
+      "path": "/transactions/{transaction-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_transaction",
+      "method": "GET",
+      "path": "/transactions/{transaction-id}",
+      "auth": true
+    },
+    {
+      "name": "update_a_transaction",
+      "method": "PATCH",
+      "path": "/transactions/{transaction-id}",
+      "auth": true
+    },
+    {
+      "name": "transactions_add_objects",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/add-objects",
+      "auth": true
+    },
+    {
+      "name": "transactions_add_relation",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/add-relation",
+      "auth": true
+    },
+    {
+      "name": "transactions_add_tag",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/add-tag",
+      "auth": true
+    },
+    {
+      "name": "create_a_transaction_label",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/label",
+      "auth": true
+    },
+    {
+      "name": "transactions_remove_objects",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/remove-objects",
+      "auth": true
+    },
+    {
+      "name": "transactions_remove_relation",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/remove-relation",
+      "auth": true
+    },
+    {
+      "name": "transactions_remove_tag",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/remove-tag",
+      "auth": true
+    },
+    {
+      "name": "transactions_set_tags",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/set-tags",
+      "auth": true
+    },
+    {
+      "name": "redact_transaction_biometrics",
+      "method": "POST",
+      "path": "/transactions/{transaction-id}/redact-biometrics",
+      "auth": true
+    },
+    {
+      "name": "list_all_user_audit_logs",
+      "method": "GET",
+      "path": "/user-audit-logs",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_user_audit_log",
+      "method": "GET",
+      "path": "/user-audit-logs/{user-audit-log-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_aamva_verification",
+      "method": "GET",
+      "path": "/verification/aamvas/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_an_ecbsv_database_verification",
+      "method": "GET",
+      "path": "/verification/database-ecbsvs/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_phone_carrier_database_verification",
+      "method": "GET",
+      "path": "/verification/database-phone-carriers/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_serpro_database_verification",
+      "method": "GET",
+      "path": "/verification/database-serpros/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_database_standard_verification",
+      "method": "GET",
+      "path": "/verification/database-standards/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_tin_database_verification",
+      "method": "GET",
+      "path": "/verification/database-tins/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_database_verification",
+      "method": "GET",
+      "path": "/verification/databases/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_document_verification",
+      "method": "GET",
+      "path": "/verification/documents/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_email_address_verification",
+      "method": "GET",
+      "path": "/verification/email-addresses/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_government_id_verification",
+      "method": "GET",
+      "path": "/verification/government-ids/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_government_id_nfc_verification",
+      "method": "GET",
+      "path": "/verification/government-id-nfcs/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_phone_number_verification",
+      "method": "GET",
+      "path": "/verification/phone-numbers/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_selfie_verification",
+      "method": "GET",
+      "path": "/verification/selfies/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "redact_a_verification",
+      "method": "DELETE",
+      "path": "/verifications/{verification-id}",
+      "auth": true
+    },
+    {
+      "name": "print_a_verification_as_pdf",
+      "method": "GET",
+      "path": "/verifications/{verification-id}/print",
+      "auth": true
+    },
+    {
+      "name": "search_webhook_events",
+      "method": "POST",
+      "path": "/webhook-events/search",
+      "auth": true
+    },
+    {
+      "name": "list_all_webhooks",
+      "method": "GET",
+      "path": "/webhooks",
+      "auth": true
+    },
+    {
+      "name": "create_a_webhook",
+      "method": "POST",
+      "path": "/webhooks",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_webhook",
+      "method": "GET",
+      "path": "/webhooks/{webhook-id}",
+      "auth": true
+    },
+    {
+      "name": "update_a_webhook",
+      "method": "PATCH",
+      "path": "/webhooks/{webhook-id}",
+      "auth": true
+    },
+    {
+      "name": "archive_a_webhook",
+      "method": "POST",
+      "path": "/webhooks/{webhook-id}/archive",
+      "auth": true
+    },
+    {
+      "name": "enable_a_webhook",
+      "method": "POST",
+      "path": "/webhooks/{webhook-id}/enable",
+      "auth": true
+    },
+    {
+      "name": "disable_a_webhook",
+      "method": "POST",
+      "path": "/webhooks/{webhook-id}/disable",
+      "auth": true
+    },
+    {
+      "name": "rotate_a_webhook_secret",
+      "method": "POST",
+      "path": "/webhooks/{webhook-id}/rotate-secret",
+      "auth": true
+    },
+    {
+      "name": "clone_a_webhook",
+      "method": "POST",
+      "path": "/webhooks/{webhook-id}/clone",
+      "auth": true
+    },
+    {
+      "name": "create_a_workflow_run",
+      "method": "POST",
+      "path": "/workflows/{workflow-id}/trigger",
+      "auth": true
+    },
+    {
+      "name": "retrieve_a_workflow_run",
+      "method": "GET",
+      "path": "/workflow-runs/{workflow-run-id}",
+      "auth": true
+    },
+    {
+      "name": "list_all_workflow_runs",
+      "method": "GET",
+      "path": "/workflow-runs",
+      "auth": true
+    },
+    {
+      "name": "list_all_workflow_versions",
+      "method": "GET",
+      "path": "/workflow-versions",
+      "auth": true
+    }
+  ],
+  "skipped": [
+    {
+      "method": "get",
+      "path": "/account-types/{account-type-id}",
+      "operation_id": "retrieve-an-account-type",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts",
+      "operation_id": "create-an-account",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/accounts/{account-id}",
+      "operation_id": "retrieve-an-account",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "delete",
+      "path": "/accounts/{account-id}",
+      "operation_id": "redact-an-account",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "patch",
+      "path": "/accounts/{account-id}",
+      "operation_id": "update-an-account",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/add-objects",
+      "operation_id": "accounts-add-objects",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/add-relation",
+      "operation_id": "accounts-add-relation",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/add-tag",
+      "operation_id": "accounts-add-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/consolidate",
+      "operation_id": "consolidate-into-an-account",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/remove-objects",
+      "operation_id": "accounts-remove-objects",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/remove-relation",
+      "operation_id": "accounts-remove-relation",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/remove-tag",
+      "operation_id": "accounts-remove-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/accounts/{account-id}/set-tags",
+      "operation_id": "accounts-set-all-tags",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/case-templates/{case-template-id}",
+      "operation_id": "retrieve-a-case-template",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases",
+      "operation_id": "create-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/cases/{case-id}",
+      "operation_id": "retrieve-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "delete",
+      "path": "/cases/{case-id}",
+      "operation_id": "redact-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "patch",
+      "path": "/cases/{case-id}",
+      "operation_id": "update-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/add-objects",
+      "operation_id": "add-persona-objects",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/remove-objects",
+      "operation_id": "remove-persona-objects",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/assign",
+      "operation_id": "assign-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/request-agent-review",
+      "operation_id": "request-agent-review-for-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/set-status",
+      "operation_id": "set-status-for-a-case",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/add-tag",
+      "operation_id": "add-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/remove-tag",
+      "operation_id": "remove-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/set-tags",
+      "operation_id": "set-tags",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/cases/{case-id}/add-comment",
+      "operation_id": "add-comment",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/document/generics/{document-id}",
+      "operation_id": "retrieve-a-generic-document",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/document/government-ids/{document-id}",
+      "operation_id": "retrieve-a-government-id-document",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/documents/{document-id}",
+      "operation_id": "retrieve-a-document",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries",
+      "operation_id": "create-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/inquiries/{inquiry-id}",
+      "operation_id": "retrieve-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "delete",
+      "path": "/inquiries/{inquiry-id}",
+      "operation_id": "redact-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "patch",
+      "path": "/inquiries/{inquiry-id}",
+      "operation_id": "update-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/add-tag",
+      "operation_id": "inquiries-add-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/approve",
+      "operation_id": "approve-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/decline",
+      "operation_id": "decline-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/mark-for-review",
+      "operation_id": "mark-an-inquiry-for-review",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/expire",
+      "operation_id": "expire-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/generate-one-time-link",
+      "operation_id": "generate-a-one-time-link",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/remove-tag",
+      "operation_id": "inquiries-remove-tag",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/resume",
+      "operation_id": "resume-an-inquiry",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/set-tags",
+      "operation_id": "inquiries-set-all-tags",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/inquiries/{inquiry-id}/perform-simulate-actions",
+      "operation_id": "inquiries-perform-simulate-actions",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/inquiry-templates",
+      "operation_id": "list-all-inquiry-templates",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/inquiry-templates/{inquiry-template-id}",
+      "operation_id": "retrieve-an-inquiry-template",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/transaction-types/{transaction-type-id}",
+      "operation_id": "retrieve-a-transaction-type",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "get",
+      "path": "/verifications/{verification-id}",
+      "operation_id": "retrieve-a-verification",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/verifications/{verification-id}/investigation-lock",
+      "operation_id": "investigation-lock-a-verification",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    },
+    {
+      "method": "post",
+      "path": "/verifications/{verification-id}/investigation-unlock",
+      "operation_id": "investigation-unlock-a-verification",
+      "reason": "invalid OpenAPI: [] is not of type 'string'"
+    }
+  ],
+  "auth": {
+    "scheme_name": "bearerAuth",
+    "provider": "static_token",
+    "tier": "self_managed",
+    "secret_key": "PERSONA_TOKEN",
+    "secret_keys": [
+      "PERSONA_TOKEN"
+    ],
+    "yaml": {
+      "provider": "static_token",
+      "secret_key": "PERSONA_TOKEN"
+    },
+    "notes": [],
+    "extra_schemes": {
+      "privacyPassAuth": {
+        "provider": "static_token",
+        "tier": "self_managed",
+        "secret_key": "PERSONA_API_KEY",
+        "secret_keys": [
+          "PERSONA_API_KEY"
+        ],
+        "yaml": {
+          "provider": "static_token",
+          "secret_key": "PERSONA_API_KEY",
+          "header_name": "Authorization",
+          "prefix": ""
+        },
+        "notes": []
+      }
+    }
+  },
+  "notes": [
+    "Not generated, because they are requests the API sends to you, not calls you make: 142 webhook(s)",
+    "Operation(s) with their own server, called there instead of the base URL: POST /relays \u2192 https://api.withpersona.com/api/privacy/v1, POST /relays/challenge \u2192 https://api.withpersona.com/api/privacy/v1, POST /relays/{relay-token}/generate-claim \u2192 https://api.withpersona.com/api/privacy/v1",
+    "Request example(s) that do not match their own schema were not used as tests: create_a_relay, review_matches"
+  ],
+  "gate": {
+    "ok": true,
+    "import_ok": true,
+    "pytest_ok": true,
+    "message": "clean build",
+    "pytest_output": "........................................................................ [ 34%]\n........................................................................ [ 69%]\n................................................................         [100%]\n208 passed in 0.58s\n"
+  },
+  "wire": {
+    "ok": true,
+    "wired": true
+  }
+}

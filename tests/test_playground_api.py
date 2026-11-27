@@ -597,30 +597,33 @@ def test_spec_problem_refuses_html_and_non_specs() -> None:
     assert spec_problem("openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths: {}\n") is None
 
 
-def test_split_spec_files_are_mirrored_under_the_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from playground.api import builds
-    from playground.api.errors import PlaygroundError
 
-    files = {
-        "https://h.example/api/paths/a.yaml": "get:\n  $ref: '../components/op.yaml#/op'\n",
-        "https://h.example/api/components/op.yaml": "op:\n  responses: {}\n",
-    }
-    calls: list[str] = []
+    async def no_download(*_: Any, **__: Any) -> Any:
+        raise AssertionError("Use URL must not download the spec (nw gen-all does)")
 
-    async def fake_fetch(url: str, limit: int, **_: Any) -> tuple[str, str]:
-        calls.append(url)
-        return files[url], url.rsplit("/", 1)[1]
-
-    monkeypatch.setattr(builds, "fetch_text", fake_fetch)
-    root = (
-        "openapi: 3.0.0\npaths:\n  /a:\n    $ref: paths/a.yaml\n  /b:\n    $ref: 'paths/a.yaml'\n"
+    monkeypatch.setattr(builds, "fetch_text", no_download)
+    job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    url = "https://github.com/o/r/blob/main/2026/openapi.yaml"
+    view = client.put(f"/playground/api/builds/{job['id']}/spec", json={"url": url}).json()
+    assert view["spec"]["path"] == url and view["spec"]["url"] == url
+    assert view["spec"]["filename"] == "openapi.yaml" and view["spec"]["size"] is None
+    # Never run gen-all here: only check the command it would run.
+    monkeypatch.setattr(builds.BuildService, "_start", lambda self, job_id, coro: coro.close())
+    gen = client.post(
+        f"/playground/api/builds/{job['id']}/generate",
+        json={"connector_id": "zz_never_built", "options": {"wiring": False}},
     )
-    n = asyncio.run(builds.mirror_refs("https://h.example/api/openapi.yaml", root, tmp_path))
-    assert n == 2 and sorted(calls) == sorted(files)  # each file fetched once
-    assert (tmp_path / "paths" / "a.yaml").is_file()
-    assert (tmp_path / "components" / "op.yaml").is_file()
-    escape = "openapi: 3.0.0\npaths:\n  /x:\n    $ref: ../../etc/passwd.yaml\n"
-    with pytest.raises(PlaygroundError):
-        asyncio.run(builds.mirror_refs("https://h.example/api/openapi.yaml", escape, tmp_path))
+    assert gen.status_code == 200, gen.text
+    assert url in gen.json()["command"] and "--no-wire" not in gen.json()["command"]
+    assert gen.json()["options"]["wiring"] is True
+    split = (
+        "openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths:\n  /a:\n    $ref: paths/a.yaml\n"
+    )
+    r = client.put(
+        f"/playground/api/builds/{job['id']}/spec", json={"filename": "s.yaml", "content": split}
+    )
+    assert r.status_code == 400 and "Give its URL" in r.json()["message"]

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from nw_connector_builder.codegen import CodegenFormatError, ruff_config_for, write_staging
@@ -47,12 +48,15 @@ def run_build(
     headers: list[str] | dict[str, str] | None = None,
     check_only: bool = False,
     scratch_dir: Path | None = None,
+    on_loaded: Callable[[], None] | None = None,
 ) -> int:
     """Return process exit code (0 success, 1 hard/post-promote failure).
 
     ``auth``: ``--auth`` (``bearer`` / ``header:<name>`` / ``query:<name>``) for a spec that
     declares no auth. ``check_only``: stop after the gate, promote nothing (the report is written
-    to ``report_path``; the staged package is copied to ``scratch_dir`` when given). ``headers``: ``--header NAME=VALUE`` strings (or a parsed mapping) sent
+    to ``report_path``; the staged package is copied to ``scratch_dir`` when given).
+    ``on_loaded``: called once the spec is downloaded, resolved and validated, before codegen
+    (``nw gen-all`` shows loading as its own stage). ``headers``: ``--header NAME=VALUE`` strings (or a parsed mapping) sent
     on every request.
     """
     abort_report_path = report_path or (Path.cwd() / "report.json")
@@ -73,6 +77,8 @@ def run_build(
 
     try:
         doc, meta = load_openapi_document(spec, base_url_override=base_url)
+        if on_loaded is not None:
+            on_loaded()
         auth_note = None
         if auth:
             try:

@@ -60,7 +60,7 @@
   .content[data-width="lg"] { width: var(--nw-size-pop-lg); }
   .content[data-pinned="true"] { position: relative; width: 100%; max-height: none; }
   /* Overlays animate on open only (exit animations left Radix content blocking clicks). */
-  .content[data-state="open"] { animation: nw-fade-in var(--nw-dur-base) var(--nw-ease); }
+  .content[data-state="open"] { animation: var(--nw-anim-fade-in) var(--nw-dur-base) var(--nw-ease); }
   .viewport { display: flex; flex-direction: column; }
 
   .item {

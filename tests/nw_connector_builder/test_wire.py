@@ -241,3 +241,17 @@ def test_wiring_replaces_files_whole_and_keeps_their_mode(tmp_path: Path) -> Non
     assert (env.stat().st_mode, cfg.stat().st_mode) == modes
     assert sorted(p.name for p in tmp_path.iterdir()) == ["connectors.yaml", "sample.env"]
     assert "pet_store" in env.read_text(encoding="utf-8")
+
+
+def test_wiring_keeps_crlf_line_endings(tmp_path: Path) -> None:
+    """sample.env and connectors.yaml are CRLF in git; wiring must not rewrite every line."""
+    env = tmp_path / "sample.env"
+    env.write_bytes(b"# header\r\nNW_ALLOWED_CONNECTORS=a,b\r\n")
+    wire_sample_env(env, "zz_new", secret_keys=["ZZ_NEW_TOKEN"])
+    data = env.read_bytes()
+    assert b"zz_new" in data and b"ZZ_NEW_TOKEN" in data
+    assert data.count(b"\n") == data.count(b"\r\n")  # every line still CRLF
+    lf = tmp_path / "lf.env"
+    lf.write_bytes(b"NW_ALLOWED_CONNECTORS=a\n")
+    wire_sample_env(lf, "zz_new", secret_keys=[])
+    assert b"\r" not in lf.read_bytes()  # LF files stay LF

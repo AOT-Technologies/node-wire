@@ -13,7 +13,7 @@
     overflow: auto;
   }
   .dialog[data-size="lg"] { width: min(var(--nw-size-dialog-lg), calc(100vw - var(--nw-space-8))); }
-  .dialog[open]:modal { animation: nw-fade-in var(--nw-dur-base) var(--nw-ease); }
+  .dialog[open]:modal { animation: var(--nw-anim-fade-in) var(--nw-dur-base) var(--nw-ease); }
   .dialog::backdrop { background: var(--nw-fg); opacity: 0.4; }
   .dialog[data-pinned="true"] { position: static; inset: auto; margin: 0; max-height: none; max-width: 100%; z-index: auto; }
 
