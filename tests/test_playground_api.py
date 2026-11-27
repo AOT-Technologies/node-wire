@@ -611,8 +611,12 @@ def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
     view = client.put(f"/playground/api/builds/{job['id']}/spec", json={"url": url}).json()
     assert view["spec"]["path"] == url and view["spec"]["url"] == url
     assert view["spec"]["filename"] == "openapi.yaml" and view["spec"]["size"] is None
+
     # Never run gen-all here: only check the command it would run.
-    monkeypatch.setattr(builds.BuildService, "_start", lambda self, job_id, coro: coro.close())
+    def no_run(self: Any, job_id: str, work: Any) -> None:
+        self._owner = None  # nothing runs: free the build slot
+
+    monkeypatch.setattr(builds.BuildService, "_start", no_run)
     gen = client.post(
         f"/playground/api/builds/{job['id']}/generate",
         json={"connector_id": "zz_never_built", "options": {"wiring": False}},
@@ -623,8 +627,10 @@ def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
     split = (
         "openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths:\n  /a:\n    $ref: paths/a.yaml\n"
     )
+    # A fresh job: the one above is still "running" its (never-run) generate step.
+    fresh = client.post("/playground/api/builds", json={"kind": "cli"}).json()
     r = client.put(
-        f"/playground/api/builds/{job['id']}/spec", json={"filename": "s.yaml", "content": split}
+        f"/playground/api/builds/{fresh['id']}/spec", json={"filename": "s.yaml", "content": split}
     )
     assert r.status_code == 400 and "Give its URL" in r.json()["message"]
 

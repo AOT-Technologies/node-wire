@@ -10,6 +10,7 @@ calls connectors only through ``ConnectorFactory`` + ``run()``.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 import uuid
@@ -29,6 +30,8 @@ from playground.engine.model import (
     render_template,
     signature,
 )
+
+logger = logging.getLogger("playground.engine")
 
 CONNECTOR_TIMEOUT_SECONDS = 300.0
 _SECRETISH = re.compile(r"secret|token|password|passwd|api[_-]?key|authorization|private", re.I)
@@ -121,6 +124,8 @@ class Engine:
         self._store = store
         self._emit = emit
         self._active: dict[str, _Active] = {}  # circuit id → active run
+        # Circuits whose run is being set up (awaiting the store) but has no task yet.
+        self._starting: set[str] = set()
         self.connector_timeout = connector_timeout
         self.llm_timeout = llm_timeout
         self._on_finished = on_finished
@@ -141,8 +146,32 @@ class Engine:
         from_step: str | None = None,
     ) -> dict[str, Any]:
         """Persist a new run and start it in the background. Returns the run record."""
-        if circuit_id in self._active:
+        if circuit_id in self._active or circuit_id in self._starting:
             raise EngineBusy("This circuit is already running. Wait for it or cancel it.")
+        # Claimed before the first await, so two quick starts can't both get past the check.
+        self._starting.add(circuit_id)
+        try:
+            return await self._start_run(
+                circuit_id,
+                definition,
+                tenant=tenant,
+                inputs=inputs,
+                retry_of=retry_of,
+                from_step=from_step,
+            )
+        finally:
+            self._starting.discard(circuit_id)
+
+    async def _start_run(
+        self,
+        circuit_id: str,
+        definition: Mapping[str, Any],
+        *,
+        tenant: str,
+        inputs: Mapping[str, Any] | None,
+        retry_of: dict[str, Any] | None,
+        from_step: str | None,
+    ) -> dict[str, Any]:
         graph = Graph.from_definition(definition)
         order = graph.order()
         plan = RetryPlan()
@@ -371,6 +400,20 @@ class Engine:
                     )
         except Exception as exc:  # noqa: BLE001 - an engine bug must still end the run
             status, message = "failed", f"engine error: {type(exc).__name__}"
+            logger.exception("circuit run %s: engine error", run_id)
+            try:
+                for ord_, sid in enumerate(order):
+                    if sid not in records or records[sid]["status"] == "running":
+                        await self._settle(
+                            run_id,
+                            records,
+                            sid,
+                            ord_,
+                            status="not_run",
+                            note="not run (engine error)",
+                        )
+            except Exception:  # noqa: BLE001 - the startup sweep settles what's left
+                logger.exception("circuit run %s: settling steps failed", run_id)
         finally:
             self._active.pop(run["circuit_id"], None)
         fields = {

@@ -11,7 +11,7 @@ import { API, ApiError, post } from '../../lib/api';
 import { useEffectiveTenant, useStatus, useTenants } from '../../lib/queries';
 import { useTenant } from '../../lib/tenant';
 import { plural } from '../../lib/format';
-import { CHECK_GROUPS, CHECK_INFO, checkGroup, checksSummary, servedText, type BuildView } from './buildModel';
+import { allows, CHECK_GROUPS, CHECK_INFO, checkGroup, checksSummary, servedText, type BuildView } from './buildModel';
 import css from './Build.module.css';
 
 export function ErrorNote({ error }: { error: Error | null }) {
@@ -230,7 +230,7 @@ export function PublishPanel({ job, busy, onPublish, onDiscard, title }: {
             <Text role="small" tone="fg2">Single-tenant mode: it's available to the default tenant once published.</Text>
           )}
           <Inline gap={4}>
-            <Button variant="primary" onClick={() => onPublish(chosen)} loading={busy === 'publish' || running}>Publish connector</Button>
+            <Button variant="primary" onClick={() => onPublish(chosen)} loading={busy === 'publish' || running} disabled={!allows(job, 'publish')}>Publish connector</Button>
             {job.spec?.url ? <TextLink href={job.spec.url}>Open the OpenAPI spec</TextLink> : <TextLink href={`${API}/builds/${job.id}/spec`}>Download the OpenAPI spec</TextLink>}
           </Inline>
           <Text role="caption">

@@ -26,7 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from playground.api import claude_harness
+from playground.api import build_flow, claude_harness
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
     PLAYGROUND_BUSY,
@@ -58,6 +58,7 @@ PDF_MAX_PAGES = 100
 RESOURCE_EXTS = (".json", ".txt", ".http", ".har", ".pdf", ".yaml", ".yml", ".md")
 LOG_TAIL = 400
 GEN_TIMEOUT = 30 * 60.0
+STOP_GRACE = 15.0  # seconds a step gets to stop on Cancel/Discard
 
 
 def uv_argv(*args: str) -> list[str]:
@@ -97,6 +98,10 @@ class BuildService:
         self.pg = pg
         self.runner = JobRunner()
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        # The one job whose background step holds the build slot, from the request that starts
+        # it until its task ends (across every subprocess it runs, and the gaps between them).
+        self._owner: str | None = None
+        self._cancelling: set[str] = set()
 
     async def shutdown(self) -> None:
         for job_id in list(self._tasks):
@@ -154,7 +159,8 @@ class BuildService:
             "connector_id": job["connector_id"],
             "stage": job["stage"],
             "status": job["status"],
-            "busy": self.runner.busy() == job["id"],
+            "busy": self._owner == job["id"],
+            "can": build_flow.allowed(job, slot_free=self._owner is None),
             "created_at": job["created_at"],
             "updated_at": job.get("updated_at"),
             "finished_at": job.get("finished_at"),
@@ -236,30 +242,105 @@ class BuildService:
         )
         return rows
 
-    def _guard_idle(self, job: dict[str, Any]) -> None:
-        if self.runner.busy():
+    def _slot_free(self) -> None:
+        if self._owner is not None or self.runner.busy():
             raise PlaygroundError(
                 PLAYGROUND_BUSY, "Another build step is running. Wait for it or cancel it."
             )
-        if job["status"] in ("discarded",):
-            raise validation("This build was discarded; start a new one.")
 
-    def _start(self, job_id: str, coro: Any) -> None:
+    def _guard(self, job: dict[str, Any], event: str) -> None:
+        """An instant edit: the slot must be free and the flow must allow ``event``."""
+        self._slot_free()
+        build_flow.check(job, event)
+
+    async def _launch(self, job: dict[str, Any], event: str, work: Any) -> dict[str, Any]:
+        """Start a background step: claim the slot (no await between check and claim), mark the
+        job running, save, then run ``work()`` (a coroutine factory) as the job's task."""
+        build_flow.check(job, event)
+        self._slot_free()
+        job_id = job["id"]
+        self._owner = job_id
+        self._cancelling.discard(job_id)
+        try:
+            build_flow.start(job, event)
+            job["state"]["run_started_at"] = now()
+            view = await self.save(job)
+        except BaseException:
+            self._owner = None
+            raise
+        self._start(job_id, work)
+        return view
+
+    def _start(self, job_id: str, work: Any) -> None:
         async def wrapped() -> None:
             try:
-                await coro
+                await work()
             except asyncio.CancelledError:
-                pass
+                pass  # shutdown: the next start marks it interrupted
             except Exception as exc:  # noqa: BLE001 - surface as a failed step
                 logger.exception("build step failed")
-                job = await self.load(job_id)
-                job["status"] = "failed"
-                job["state"]["error"] = f"{type(exc).__name__}: {exc}"
-                await self.save(job)
+                await self._finish_step(job_id, ok=False, error=f"{type(exc).__name__}: {exc}")
             finally:
+                # A step that returned without settling (or was cancelled between commands).
+                try:
+                    job = await self.load(job_id)
+                    if job["status"] == build_flow.RUNNING:
+                        await self._finish_step(job_id, ok=False, error="The step stopped.")
+                except Exception:  # noqa: BLE001
+                    logger.exception("build step settle failed")
+                self._cancelling.discard(job_id)
                 self._tasks.pop(job_id, None)
+                if self._owner == job_id:
+                    self._owner = None
+            await self._apply_pending(job_id)
 
         self._tasks[job_id] = asyncio.create_task(wrapped(), name=f"nw-build-{job_id}")
+
+    async def _finish_step(
+        self,
+        job_or_id: dict[str, Any] | str,
+        *,
+        ok: bool,
+        error: str | None = None,
+        event: str = "build_finished",
+    ) -> dict[str, Any]:
+        """Settle the running step: ok, or cancelled when a Cancel was asked for, else failed."""
+        job = await self.load(job_or_id) if isinstance(job_or_id, str) else job_or_id
+        if ok:
+            outcome = "ok"
+        elif job["id"] in self._cancelling:
+            outcome, error = "cancelled", "Cancelled."
+        else:
+            outcome = "failed"
+        build_flow.finish(job, outcome, error)
+        if job["status"] == build_flow.PUBLISHED:
+            job["finished_at"] = now()
+        return await self.save(job, event=event)
+
+    async def run_cmd(self, job_id: str, argv: list[str], **kw: Any) -> int:
+        """Run one command for ``job_id``'s step; ``-1`` without starting it once Cancel was asked."""
+        if job_id in self._cancelling:
+            return -1
+        code = await self.runner.run(job_id, argv, **kw)
+        return -1 if job_id in self._cancelling else code
+
+    async def _apply_pending(self, job_id: str) -> None:
+        """Leave-out/restore requests that arrived while a step ran apply once it ends."""
+        try:
+            job = await self.load(job_id)
+        except PlaygroundError:
+            return
+        pending = job["state"].get("pending_actions") or {}
+        if job["kind"] != "ai" or not (pending.get("leave_out") or pending.get("restore")):
+            return
+        if job["status"] != build_flow.SUCCEEDED:
+            return  # a failed/cancelled step: the user decides what runs next
+        if self._owner is not None or build_flow.refusal(job, "actions") is not None:
+            return
+        try:
+            await self._launch(job, "actions", lambda: claude_harness.apply_actions(self, job_id))
+        except PlaygroundError:
+            pass
 
     def _log(self, job_id: str) -> Any:
         def on_line(line: str) -> None:
@@ -282,7 +363,7 @@ class BuildService:
     # ---- spec (CLI) --------------------------------------------------------------------
     async def set_spec(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "set_spec")
         folder = self.folder(job_id)
         for old in folder.glob("spec.*"):
             old.unlink()
@@ -338,7 +419,7 @@ class BuildService:
                 "command": None,
             }
         )
-        job["stage"], job["status"] = "generate", "idle"
+        build_flow.apply(job, "set_spec")
         return await self.save(job)
 
     def existing(self, connector_id: str) -> list[str]:
@@ -358,7 +439,7 @@ class BuildService:
 
     async def generate(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "generate")
         st = job["state"]
         cid = str(body.get("connector_id") or job["connector_id"] or "").strip()
         if not CONNECTOR_ID.match(cid):
@@ -388,12 +469,8 @@ class BuildService:
         argv = self.gen_all_argv(cid, st["spec"]["path"], opts)
         st.update({"options": opts, "command": display_command(argv), "error": None})
         job["argv"] = dumps(argv)
-        job["stage"], job["status"] = "generate", "running"
         self._clear_log(job_id)
-        job["state"]["run_started_at"] = now()
-        view = await self.save(job)
-        self._start(job_id, self._run_generate(job_id, argv, opts))
-        return view
+        return await self._launch(job, "generate", lambda: self._run_generate(job_id, argv, opts))
 
     async def _run_generate(self, job_id: str, argv: list[str], opts: dict[str, Any]) -> None:
         job = await self.load(job_id)
@@ -410,7 +487,7 @@ class BuildService:
         await self.save(job)
         self._note(job_id, f"$ {display_command(argv)}")
         t0 = time.monotonic()
-        code = await self.runner.run(
+        code = await self.run_cmd(
             job_id,
             argv,
             cwd=REPO,
@@ -424,16 +501,17 @@ class BuildService:
         job["touched"] = edits.touched()
         job["duration_ms"] = int((time.monotonic() - t0) * 1000)
         if code != 0:
-            job["status"] = "cancelled" if code == -1 else "failed"
-            job["state"]["error"] = {-1: "Cancelled.", -2: "Timed out after 30 minutes."}.get(
+            error = {-2: "Timed out after 30 minutes."}.get(
                 code, f"nw gen-all exited with code {code}. The log shows why."
             )
-            await self.save(job, event="build_finished")
+            await self._finish_step(job, ok=False, error=error)
             return
+        await self.save(job)  # the edit record must survive for Discard
+        actions = await self._actions(job_id, cid, None)
+        job = await self.load(job_id)
         job["state"]["gate"] = read_gate(REPO / "packages" / "connectors" / cid / "report.json")
-        job["state"]["actions"] = await self._actions(job_id, cid, None)
-        job["stage"], job["status"] = "expose", "succeeded"
-        await self.save(job, event="build_finished")
+        job["state"]["actions"] = actions
+        await self._finish_step(job, ok=job_id not in self._cancelling)
 
     async def _actions(self, job_id: str, cid: str, src: str | None) -> list[dict[str, Any]]:
         out = await self._child_json(
@@ -479,7 +557,7 @@ class BuildService:
         def keep(line: str) -> None:
             lines.append(line)
 
-        code = await self.runner.run(
+        code = await self.run_cmd(
             job_id,
             argv,
             cwd=REPO,
@@ -535,7 +613,7 @@ class BuildService:
 
     async def expose_save(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "expose")
         profile = str(body.get("profile") or "").strip()
         if not PROFILE_NAME.match(profile):
             raise validation("Profile name: lowercase letters, digits, - and _.")
@@ -549,8 +627,6 @@ class BuildService:
             argv += ["--select", s]
         for x in preview["exclude"]:
             argv += ["--exclude", x]
-        job["status"] = "running"
-        view = await self.save(job)
 
         async def run() -> None:
             j = await self.load(job_id)
@@ -560,8 +636,10 @@ class BuildService:
             )
             rel = f"expose/{cid}/{profile}.yaml"
             snapshot_before(edits, self.folder(job_id) / "backup", [rel], [], replace=False)
+            j["state"]["edits"] = edits.as_dict()
+            await self.save(j)  # recorded before it runs, so Discard cleans up even a crash
             self._note(job_id, f"$ {display_command(argv)}")
-            code = await self.runner.run(
+            code = await self.run_cmd(
                 job_id,
                 argv,
                 cwd=REPO,
@@ -582,32 +660,30 @@ class BuildService:
                     "total": preview["total"],
                     "hint": f"NW_EXPOSE_PROFILE={profile}",
                 }
-                j["stage"], j["status"] = "test", "succeeded"
+                await self._finish_step(j, ok=True)
             else:
-                j["status"] = "failed"
-                j["state"]["error"] = f"nw expose new exited with code {code}."
-            await self.save(j, event="build_finished")
+                await self._finish_step(
+                    j, ok=False, error=f"nw expose new exited with code {code}."
+                )
 
-        self._start(job_id, run())
-        return view
+        return await self._launch(job, "expose", run)
 
     async def skip_expose(self, job_id: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        job["stage"] = "test"
+        self._guard(job, "skip_expose")
+        job["state"].update({"expose": None, "checks": [], "checks_passed": None})
+        build_flow.apply(job, "skip_expose")
         return await self.save(job)
 
     # ---- test --------------------------------------------------------------------------
     async def test(self, job_id: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
-        job["status"] = "running"
-        job["stage"] = "test"
+        self._guard(job, "test")
+        if job["kind"] == "ai" and not job["state"].get("actions"):
+            raise validation("Build the connector first.")
         job["state"]["checks"] = []
         self._clear_log(job_id)
-        job["state"]["run_started_at"] = now()
-        view = await self.save(job)
-        self._start(job_id, self._run_checks(job_id))
-        return view
+        return await self._launch(job, "test", lambda: self._run_checks(job_id))
 
     async def _run_checks(self, job_id: str) -> None:
         job = await self.load(job_id)
@@ -664,24 +740,20 @@ class BuildService:
         job["state"]["gate"] = gate
         passed = all(c["status"] == "passed" for c in checks)
         job["state"]["checks_passed"] = passed
-        job["stage"] = "publish" if passed else "test"
-        job["status"] = "succeeded" if passed else "failed"
-        await self.save(job, event="build_finished")
+        await self._finish_step(
+            job,
+            ok=passed and job_id not in self._cancelling,
+        )  # failed checks show in the list, not as an error
 
     # ---- publish / discard / cancel ----------------------------------------------------
     async def publish(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "publish")
         if not job["state"].get("checks_passed"):
             raise validation("Every check that ran must pass before Publish.")
         tenants = [str(t) for t in (body.get("tenants") or []) if str(t).strip()]
-        job["status"] = "running"
-        job["stage"] = "publish"
         self._clear_log(job_id)
-        job["state"]["run_started_at"] = now()
-        view = await self.save(job)
-        self._start(job_id, self._run_publish(job_id, tenants))
-        return view
+        return await self._launch(job, "publish", lambda: self._run_publish(job_id, tenants))
 
     async def _run_publish(self, job_id: str, tenants: list[str]) -> None:
         job = await self.load(job_id)
@@ -704,10 +776,11 @@ class BuildService:
                 connector_dirs(cid),
                 replace=opts["replace"],
             )
+            job["state"]["edits"] = edits.as_dict()  # recorded before gen-all runs (see Discard)
             job["state"]["command"] = display_command(argv)
             await self.save(job)
             self._note(job_id, f"$ {display_command(argv)}")
-            code = await self.runner.run(
+            code = await self.run_cmd(
                 job_id,
                 argv,
                 cwd=REPO,
@@ -720,18 +793,19 @@ class BuildService:
             job["state"]["edits"] = edits.as_dict()
             job["touched"] = edits.touched()
             if code != 0:
-                job["status"] = "failed"
-                job["state"]["error"] = f"nw gen-all exited with code {code}."
-                await self.save(job, event="build_finished")
+                await self._finish_step(job, ok=False, error=f"nw gen-all exited with code {code}.")
                 return
             await self.save(job)  # the edit record must survive for Discard
+        if job_id in self._cancelling:
+            await self._finish_step(job, ok=False)
+            return
         factory = self.pg.factory()
         try:
-            await asyncio.to_thread(factory.register_connector, cid)
+            await asyncio.to_thread(hot_load, factory, cid)
         except Exception as exc:  # noqa: BLE001
-            job["status"] = "failed"
-            job["state"]["error"] = f"Hot-load failed: {exc}. Restart the playground to load it."
-            await self.save(job, event="build_finished")
+            await self._finish_step(
+                job, ok=False, error=f"Hot-load failed: {exc}. Restart the playground to load it."
+            )
             return
         self.pg.catalog.clear(cid)
         if self.pg.chat is not None:
@@ -743,22 +817,42 @@ class BuildService:
             "restart_note": "Public REST routes and /docs list it after the next restart.",
             "profile_hint": (job["state"].get("expose") or {}).get("hint"),
         }
-        job["stage"], job["status"], job["finished_at"] = "done", "published", now()
-        await self.save(job, event="build_finished")
+        # Loaded is loaded: a Cancel that arrives now can't take it back.
+        await self._finish_step(job, ok=True)
+
+    async def _stop(self, job_id: str, *, force: bool = False) -> bool:
+        """Ask the running step to stop and wait for it; False if it is still running.
+
+        ``force`` (Discard): a step that hasn't stopped after the grace period is cancelled
+        outright; its command is killed with it, and Discard settles its half-written edits.
+        """
+        task = self._tasks.get(job_id)
+        if task is None:
+            return True
+        self._cancelling.add(job_id)
+        self.runner.cancel(job_id)
+        await asyncio.wait({task}, timeout=STOP_GRACE)
+        if not task.done() and force:
+            logger.warning("build %s: step didn't stop; cancelling it", job_id)
+            task.cancel()
+            await asyncio.wait({task}, timeout=STOP_GRACE)
+        if task.done():
+            self._cancelling.discard(job_id)  # it may have ended before it saw the request
+            return True
+        return False
 
     async def discard(self, job_id: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        if self.runner.busy() == job_id:
-            self.runner.cancel(job_id)
-            task = self._tasks.get(job_id)
-            if task:
-                try:
-                    await asyncio.wait_for(asyncio.shield(task), timeout=15)
-                except (asyncio.TimeoutError, asyncio.CancelledError, Exception):  # noqa: BLE001
-                    pass
-            job = await self.load(job_id)
+        if job["status"] == build_flow.DISCARDED:
+            return self.view(job)  # discarding twice is a no-op
+        if not await self._stop(job_id, force=True):
+            # Only a step stuck outside Python's reach (a hung thread) gets here; its command
+            # is already dead, so reverting now is still the cleanest state we can reach.
+            logger.warning("build %s: discarding while its step is still winding down", job_id)
+        job = await self.load(job_id)
         result = revert(EditLog.from_dict(job["state"].get("edits")))
-        was_published = job["status"] == "published"
+        # Published at some point (maybe regenerated since): it is still loaded in this server.
+        was_published = bool(job["state"].get("publish"))
         job["state"]["discard"] = {
             **result,
             "note": "The connector stays loaded in this server until it restarts."
@@ -767,25 +861,19 @@ class BuildService:
         }
         job["state"]["edits"] = {}
         job["touched"] = []
-        job["status"], job["finished_at"] = "discarded", now()
+        build_flow.discard(job)
+        job["finished_at"] = now()
         workdir = job["state"].get("workdir")
         if workdir:
             shutil.rmtree(workdir, ignore_errors=True)
         return await self.save(job, event="build_finished")
 
     async def cancel(self, job_id: str) -> dict[str, Any]:
+        """Stop the running step. It settles as ``cancelled`` (never ``failed``) whenever it ends:
+        mid-command, between commands, or before its next command starts."""
         await self.load(job_id)
-        self.runner.cancel(job_id)
-        task = self._tasks.get(job_id)
-        if task is not None:
-            try:
-                await asyncio.wait_for(asyncio.shield(task), timeout=15)
-            except (asyncio.TimeoutError, asyncio.CancelledError, Exception):  # noqa: BLE001
-                pass
-        job = await self.load(job_id)
-        if job["status"] == "running":
-            job["status"] = "cancelled"
-        return await self.save(job, event="build_finished")
+        await self._stop(job_id)
+        return self.view(await self.load(job_id))
 
     async def spec_file(self, job_id: str) -> Path:
         job = await self.load(job_id)
@@ -801,7 +889,7 @@ class BuildService:
     # ---- Build with AI -----------------------------------------------------------------
     async def add_resource(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "edit")
         name = Path(str(body.get("name") or "")).name
         if not name.lower().endswith(RESOURCE_EXTS):
             raise validation(f"{name}: use Postman JSON, samples (.json .txt .http), HAR or PDF.")
@@ -830,14 +918,14 @@ class BuildService:
 
     async def remove_resource(self, job_id: str, name: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "edit")
         (self.folder(job_id) / "resources" / Path(name).name).unlink(missing_ok=True)
         job["state"]["resources"] = [r for r in job["state"]["resources"] if r["name"] != name]
         return await self.save(job)
 
     async def add_link(self, job_id: str, url: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "edit")
         links = job["state"]["links"]
         if len(links) >= MAX_LINKS:
             raise validation(f"Up to {MAX_LINKS} docs links per build.")
@@ -860,27 +948,44 @@ class BuildService:
         )
         return await self.save(job)
 
+    async def _patch_state(self, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        """Set top-level ``state`` keys in one UPDATE, so a step saving the job concurrently
+        neither loses them nor gets its own stage/status overwritten by a stale copy."""
+        for key, value in fields.items():
+            await self.pg.db.execute(
+                "UPDATE build_jobs SET state=json_set(state, ?, json(?)) WHERE id=?",
+                (f"$.{key}", dumps(value), job_id),
+            )
+        view = self.view(await self.load(job_id))
+        self.pg.hub.publish(f"build:{job_id}", "stage_changed", view)
+        return view
+
     async def update_ai(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Notes and model apply to the next stage, so they may change while a step runs."""
         job = await self.load(job_id)
-        if "notes" in body:
-            job["state"]["notes"] = str(body["notes"] or "")[:8000]
+        if job["status"] in build_flow.TERMINAL:
+            build_flow.check(job, "edit")  # refuses with the reason
         if "connector_id" in body:
             cid = str(body["connector_id"] or "").strip()
-            if cid and not CONNECTOR_ID.match(cid):
-                raise validation(
-                    "Connector id: lowercase letters, digits and _; starts with a letter."
+            if cid != job["connector_id"]:
+                build_flow.check(job, "edit")  # no renaming under a running step
+                if cid and not CONNECTOR_ID.match(cid):
+                    raise validation(
+                        "Connector id: lowercase letters, digits and _; starts with a letter."
+                    )
+                await self.pg.db.execute(
+                    "UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id)
                 )
-            job["connector_id"] = cid
-            await self.pg.db.execute(
-                "UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id)
-            )
+        fields: dict[str, Any] = {}
+        if "notes" in body:
+            fields["notes"] = str(body["notes"] or "")[:8000]
         if "model" in body and body["model"] in {m["id"] for m in claude_harness.MODELS}:
-            job["state"]["model"] = body["model"]
-        return await self.save(job)
+            fields["model"] = body["model"]
+        return await self._patch_state(job_id, fields)
 
     async def review(self, job_id: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "review")
         if not job["connector_id"]:
             raise validation("Name the connector first.")
         if not job["state"]["resources"]:
@@ -893,49 +998,69 @@ class BuildService:
                 f"{job['connector_id']} already exists in this checkout; pick another name.",
                 {"existing": existing},
             )
-        job["stage"], job["status"] = "review", "running"
         for r in job["state"]["resources"]:
             r["status"], r["findings"] = "waiting", []
-        view = await self.save(job)
-        self._start(job_id, claude_harness.run_review(self, job_id))
-        return view
+        return await self._launch(job, "review", lambda: claude_harness.run_review(self, job_id))
 
     async def answers(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "answers")
         if not job["state"].get("review"):
             raise validation("Run the review first.")
         job["state"]["answers"] = {str(k): v for k, v in (body.get("answers") or {}).items()}
         job["state"]["let_agent_decide"] = bool(body.get("let_agent_decide"))
-        job["stage"], job["status"] = "build", "running"
-        view = await self.save(job)
-        self._start(job_id, claude_harness.run_build(self, job_id))
-        return view
+        return await self._launch(job, "answers", lambda: claude_harness.run_build(self, job_id))
 
     async def set_actions(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
-        """Leave actions out (or restore them): applied after the current step."""
+        """Leave actions out (or restore them): now when idle, else after this job's running step."""
         job = await self.load(job_id)
+        queued = self._owner == job_id
+        if queued:
+            if job["stage"] not in ("build", "test", "publish"):
+                raise validation("Leave actions out once the connector is built.")
+        else:
+            self._guard(job, "actions")
         leave = [str(x) for x in body.get("leave_out") or []]
         restore = [str(x) for x in body.get("restore") or []]
         pending = job["state"].get("pending_actions") or {"leave_out": [], "restore": []}
         pending["leave_out"] = sorted(set(pending["leave_out"]) - set(restore) | set(leave))
         pending["restore"] = sorted(set(pending["restore"]) - set(leave) | set(restore))
-        job["state"]["pending_actions"] = pending
-        view = await self.save(job)
-        if not self.runner.busy() and job["stage"] in ("build", "test"):
-            self._start(job_id, claude_harness.apply_actions(self, job_id))
-        return view
+        view = await self._patch_state(job_id, {"pending_actions": pending})
+        if queued:
+            if self._owner is None:
+                await self._apply_pending(job_id)  # the step ended while this was saved
+                return self.view(await self.load(job_id))
+            return view  # applied when the running step ends (see _apply_pending)
+        job = await self.load(job_id)
+        return await self._launch(
+            job, "actions", lambda: claude_harness.apply_actions(self, job_id)
+        )
 
     async def fix(self, job_id: str) -> dict[str, Any]:
         job = await self.load(job_id)
-        self._guard_idle(job)
+        self._guard(job, "fix")
         failed = [c for c in job["state"].get("checks") or [] if c["status"] == "failed"]
         if not failed:
             raise validation("No failed checks to fix.")
-        job["status"] = "running"
-        view = await self.save(job)
-        self._start(job_id, claude_harness.run_fix(self, job_id, failed))
-        return view
+        return await self._launch(job, "fix", lambda: claude_harness.run_fix(self, job_id, failed))
+
+
+def hot_load(factory: Any, cid: str) -> None:
+    """Load ``cid`` into this server, replacing any earlier version (a re-publish after Run
+    again must serve the regenerated code, not the first one).
+
+    ``register_connector`` reloads only ``node_wire_<cid>.logic``, so its other modules
+    (schema, models) and instances cached from the old class would stay. Drop both first.
+    Playground-only: the factory has no public "evict a connector", so its cached keys are
+    read here and dropped through the public per-config ``invalidate_configs``.
+    """
+    prefix = f"node_wire_{cid}"
+    for name in [m for m in sys.modules if m == prefix or m.startswith(prefix + ".")]:
+        del sys.modules[name]
+    cached = [k for k in list(getattr(factory, "_instances", {})) if k[1] == cid]
+    for tenant, _, name in cached:
+        factory.invalidate_configs(tenant, cid, [name])
+    factory.register_connector(cid)
 
 
 def read_gate(report: Path) -> dict[str, Any] | None:

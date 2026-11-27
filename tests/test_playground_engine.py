@@ -335,6 +335,40 @@ async def test_cancel_marks_the_rest_not_run_and_one_run_per_circuit() -> None:
     assert {s["step_id"]: s["status"] for s in run_["steps"]}["q"] == "not_run"
 
 
+async def test_two_quick_starts_of_one_circuit_start_only_one_run() -> None:
+    engine, store, _, _ = make({"slow": {"sleep": 5, "ok": {}}})
+    d = circuit([conn("p", "slow")], [edge("trigger", "p")])
+    numbering = store.next_run_number
+
+    async def slow_number(circuit_id: str) -> int:
+        await asyncio.sleep(0.01)  # a real store awaits the DB here
+        return await numbering(circuit_id)
+
+    store.next_run_number = slow_number  # type: ignore[method-assign]
+    results = await asyncio.gather(
+        engine.start_run("c1", d, tenant="acme"),
+        engine.start_run("c1", d, tenant="acme"),
+        return_exceptions=True,
+    )
+    started = [r for r in results if isinstance(r, dict)]
+    assert len(started) == 1 and sum(isinstance(r, EngineBusy) for r in results) == 1
+    assert len(store.runs) == 1
+    await engine.cancel(started[0]["id"])
+
+
+async def test_an_engine_error_settles_every_step() -> None:
+    engine, store, _, _ = make({})
+
+    async def broken(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("engine bug")
+
+    engine._run_step = broken  # type: ignore[method-assign]
+    d = circuit([conn("p", "x"), conn("q", "y")], [edge("trigger", "p"), edge("p", "q")])
+    r = await run(engine, store, d)
+    assert r["status"] == "failed" and r["message"] == "engine error: RuntimeError"
+    assert {s["status"] for s in r["steps"] if s["step_id"] != "trigger"} == {"not_run"}
+
+
 async def test_retry_from_step_reuses_only_unchanged_upstream_ok_steps() -> None:
     engine, store, factory, _ = make({"post": {"fail": ("X", ErrorCategory.BUSINESS)}})
     d = circuit(

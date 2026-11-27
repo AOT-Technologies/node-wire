@@ -203,7 +203,7 @@ class Database:
             c.execute(
                 "UPDATE run_steps SET status='not_run', note='interrupted: the server stopped' "
                 "WHERE status IN ('running','waiting') AND run_id IN "
-                "(SELECT id FROM runs WHERE message='interrupted: the server stopped')"
+                "(SELECT id FROM runs WHERE status != 'running')"
             )
             c.execute(
                 "UPDATE chat_messages SET status='stopped' WHERE status='working'",
@@ -214,7 +214,9 @@ class Database:
                 '"message":"interrupted: the server stopped"}\' WHERE status=\'running\''
             )
             c.execute(
-                "UPDATE build_jobs SET status='failed', finished_at=? WHERE status='running'",
+                "UPDATE build_jobs SET status='failed', finished_at=?, "
+                "state=json_set(state, '$.error', 'Interrupted: the server stopped. Retry the step.')"
+                " WHERE status='running'",
                 (stamp,),
             )
             return int(n)

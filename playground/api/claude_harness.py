@@ -12,7 +12,6 @@ session) → ``draft-openapi.yaml`` + ``build-summary.md``. The developer's own 
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import shutil
@@ -148,6 +147,7 @@ class _Stream:
         self.turns = 0
         self.reading: list[str] = []
         self.marks: set[str] = set()
+        self.capped = False
 
     async def on_line(self, line: str) -> None:
         if not line.strip().startswith("{"):
@@ -163,7 +163,8 @@ class _Stream:
             self.session_id = ev.get("session_id") or self.session_id
         elif kind == "assistant":
             self.turns += 1
-            if self.turns > TURN_CAP:
+            if self.turns > TURN_CAP and not self.capped:
+                self.capped = True
                 self.svc.runner.cancel(self.job_id)
                 self.svc._note(self.job_id, f"stopped: more than {TURN_CAP} turns")
             for block in (ev.get("message") or {}).get("content") or []:
@@ -192,25 +193,23 @@ class _Stream:
         self.svc._note(self.job_id, f"→ {name} {Path(path).name if path else ''}".rstrip())
         if rel:
             await self._resource(rel, "reading")
-            self.mark("read")
+            await self.mark("read")
         if name in ("Write", "Edit") and path.endswith("draft-openapi.yaml"):
-            self.mark("auth")
-            self.mark("draft")
+            await self.mark("auth")
+            await self.mark("draft")
         if name == "Bash" and "check-spec" in path:
-            self.mark("draft")
-            self.mark("generate")
+            await self.mark("draft")
+            await self.mark("generate")
 
-    def mark(self, item: str) -> None:
+    async def mark(self, item: str) -> None:
         if item in self.marks:
             return
         self.marks.add(item)
         self.svc.pg.hub.publish(
             f"build:{self.job_id}", "progress", {"stage": self.stage, "marks": sorted(self.marks)}
         )
-        # Persist, so a refresh mid-build keeps the checklist.
-        asyncio.get_running_loop().create_task(self._save_marks())
-
-    async def _save_marks(self) -> None:
+        # Persist (awaited, so it can't land after the stage's final save), so a refresh
+        # mid-build keeps the checklist.
         job = await self.svc.load(self.job_id)
         job["state"]["checklist"] = sorted(set(job["state"].get("checklist") or []) | self.marks)
         await self.svc.save(job, event="progress")
@@ -249,7 +248,7 @@ async def _run_stage(
         for k, v in os.environ.items()
         if not k.startswith(("NW_", "OPENAI", "GROQ", "STRIPE", "SLACK"))
     }
-    code = await svc.runner.run(
+    code = await svc.run_cmd(
         job_id,
         argv,
         cwd=work,
@@ -300,6 +299,8 @@ def _outcome(stream: _Stream, code: int) -> str | None:
     """``None`` when the stage worked, else the reason it didn't."""
     if code == -2:
         return "stopped: took too long (10 minutes)"
+    if stream.capped:
+        return f"stopped: more than {TURN_CAP} turns"
     if code == -1:
         return "cancelled"
     res = stream.result or {}
@@ -312,7 +313,8 @@ def _outcome(stream: _Stream, code: int) -> str | None:
     return None
 
 
-async def _finish(svc: Any, job_id: str, stream: _Stream, **fields: Any) -> dict[str, Any]:
+async def _finish(svc: Any, job_id: str, stream: _Stream) -> dict[str, Any]:
+    """The job with this stage's session id, cost and time added (stage/status untouched)."""
     job = await svc.load(job_id)
     res = stream.result or {}
     if stream.session_id:
@@ -321,7 +323,6 @@ async def _finish(svc: Any, job_id: str, stream: _Stream, **fields: Any) -> dict
         job["cost_usd"] = round(float(job.get("cost_usd") or 0) + float(res["total_cost_usd"]), 4)
     if res.get("duration_ms") is not None:
         job["duration_ms"] = int(job.get("duration_ms") or 0) + int(res["duration_ms"])
-    job.update({k: v for k, v in fields.items() if k in ("stage", "status")})
     return job
 
 
@@ -350,8 +351,7 @@ async def run_review(svc: Any, job_id: str) -> None:
     job = await _finish(svc, job_id, stream)
     st = job["state"]
     if reason:
-        job["status"] = "failed"
-        st["error"] = reason
+        await svc._finish_step(job, ok=False, error=reason)
     else:
         assert review is not None
         review["questions"] = (review.get("questions") or [])[:4]
@@ -361,9 +361,7 @@ async def run_review(svc: Any, job_id: str) -> None:
             f = found.get(r["name"]) or {}
             r["status"] = "done"
             r["findings"] = list(f.get("findings") or [])[:6]
-        st["error"] = None
-        job["status"] = "succeeded"
-    await svc.save(job, event="build_finished")
+        await svc._finish_step(job, ok=True)
 
 
 async def run_build(svc: Any, job_id: str) -> None:
@@ -393,6 +391,7 @@ async def apply_actions(svc: Any, job_id: str) -> None:
     pending = job["state"].get("pending_actions") or {}
     leave, restore = pending.get("leave_out") or [], pending.get("restore") or []
     if not leave and not restore:
+        await svc._finish_step(job, ok=True)
         return
     acts = {a["name"]: a for a in job["state"].get("actions") or []}
 
@@ -421,8 +420,7 @@ async def apply_actions(svc: Any, job_id: str) -> None:
     for n in restore:
         left.pop(n, None)
     job["state"]["left_out"] = list(left.values())
-    job["status"] = "running"
-    await svc.save(job)
+    await svc.save(job)  # the step is already running (BuildService._launch)
     await _build_like(svc, job_id, prompt, stage=job["stage"])
 
 
@@ -448,9 +446,7 @@ async def _build_like(
     _copy_back(svc, job_id, work, ["draft-openapi.yaml", "build-summary.md", "review.json"])
     job = await _finish(svc, job_id, stream)
     if reason:
-        job["status"] = "failed"
-        job["state"]["error"] = reason
-        await svc.save(job, event="build_finished")
+        await svc._finish_step(job, ok=False, error=reason)
         return
     await svc.save(job)
     # The server's own check-only run: the report and action list the screen shows.
@@ -473,7 +469,7 @@ async def _build_like(
         "--no-mcp",
     )
     svc._note(job_id, "$ nw-connector-builder from-openapi --check-only (scratch)")
-    gen_code = await svc.runner.run(
+    gen_code = await svc.run_cmd(
         job_id,
         argv,
         cwd=svc.folder(job_id),
@@ -487,11 +483,12 @@ async def _build_like(
     st["scratch"] = str(scratch)
     st["scratch_report"] = str(report)
     if gen_code != 0 or not (st["gate"] or {}).get("ok"):
-        job["status"] = "failed"
-        st["error"] = "The check-only generator run failed: " + str(
-            (st["gate"] or {}).get("message") or gen_code
+        await svc._finish_step(
+            job,
+            ok=False,
+            error="The check-only generator run failed: "
+            + str((st["gate"] or {}).get("message") or gen_code),
         )
-        await svc.save(job, event="build_finished")
         return
     st["actions"] = await svc._actions(job_id, job["connector_id"], str(scratch))
     # "Left out" only holds actions the agent really removed from the spec.
@@ -503,13 +500,9 @@ async def _build_like(
     summary = svc.folder(job_id) / "build-summary.md"
     st["summary"] = summary.read_text(encoding="utf-8")[:20000] if summary.is_file() else ""
     st["checklist_done"] = True
-    st["error"] = None
-    job = {**job, "state": st}
-    job["status"] = "succeeded"
-    await svc.save(job, event="build_finished")
-    if (st.get("pending_actions") or {}).get("leave_out") or (st.get("pending_actions") or {}).get(
-        "restore"
-    ):
-        await apply_actions(svc, job_id)
-    elif retest:
+    if retest:
+        await svc.save(job)  # still running: the re-test settles the step
         await svc._run_checks(job_id)
+        return
+    # Leave-out requests queued meanwhile run next (BuildService._apply_pending).
+    await svc._finish_step(job, ok=True)

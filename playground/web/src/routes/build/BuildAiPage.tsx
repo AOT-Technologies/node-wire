@@ -10,7 +10,7 @@ import { API, del, patch, post } from '../../lib/api';
 import { useStatus } from '../../lib/queries';
 import { plural } from '../../lib/format';
 import {
-  AI_STEPS, BUILD_MAX, MAX_LINKS, RESOURCE_MAX, aiStageIndex, checklistState, connectorIdError, costText, fileToBase64, isRetryable, secondsText,
+  AI_RETRY_STEP, AI_STEPS, BUILD_MAX, MAX_LINKS, RESOURCE_MAX, aiStageIndex, allows, checklistState, connectorIdError, costText, fileToBase64, isRetryable, secondsText,
   type BuildView,
 } from './buildModel';
 import { ChecksPanel, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, discardJob } from './BuildShared';
@@ -93,7 +93,7 @@ export default function BuildAiPage() {
           <ErrorNote error={act.error} />
           {job?.error && job.status !== 'running' && job.status !== 'discarded' && (
             <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'The agent stopped'}
-              action={(isRetryable(job.error) || job.status === 'cancelled') && ['review', 'build', 'test'].includes(job.stage)
+              action={(isRetryable(job.error) || job.status === 'cancelled') && job.stage in AI_RETRY_STEP && allows(job, AI_RETRY_STEP[job.stage])
                 ? <Button size="sm" icon="rotate-ccw" onClick={retry} loading={act.busy === 'retry' || act.busy === 'answers'}>Retry</Button> : undefined}>
               {job.error}
             </Callout>

@@ -193,13 +193,23 @@ class EditLog:
 def snapshot_before(
     log: EditLog, backup_dir: Path, rel_files: list[str], rel_dirs: list[str], *, replace: bool
 ) -> None:
-    """Back up files/dirs a command may change, unless an earlier step already did."""
+    """Back up files/dirs a command may change, unless an earlier step already did.
+
+    Every entry the command may touch is marked unsettled until :func:`snapshot_after` runs; if
+    it never does (server stopped, step killed), :func:`revert` settles it from the disk.
+    """
     backup_dir.mkdir(parents=True, exist_ok=True)
     for rel in rel_files:
         if rel in log.files:
+            log.files[rel]["settled"] = False  # this command may change it again
             continue
         src = REPO / rel
-        entry: dict[str, Any] = {"before": _digest(src), "after": None, "backup": None}
+        entry: dict[str, Any] = {
+            "before": _digest(src),
+            "after": None,
+            "backup": None,
+            "settled": False,
+        }
         if src.is_file():
             dst = backup_dir / "files" / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -208,9 +218,16 @@ def snapshot_before(
         log.files[rel] = entry
     for rel in rel_dirs:
         if rel in log.dirs:
+            log.dirs[rel]["settled"] = False
             continue
         src = REPO / rel
-        entry = {"existed": src.exists(), "backup": None, "created": False, "replaced": False}
+        entry = {
+            "existed": src.exists(),
+            "backup": None,
+            "created": False,
+            "replaced": False,
+            "settled": False,
+        }
         if src.is_dir() and replace:
             dst = backup_dir / "dirs" / rel
             shutil.rmtree(dst, ignore_errors=True)
@@ -219,17 +236,30 @@ def snapshot_before(
         log.dirs[rel] = entry
 
 
-def snapshot_after(log: EditLog) -> None:
+def snapshot_after(log: EditLog, *, only_unsettled: bool = False) -> None:
+    """Record what the command left. ``only_unsettled``: just the entries a command started on
+    but never recorded (records written before ``settled`` existed count as settled)."""
     for rel, entry in log.files.items():
+        if only_unsettled and entry.get("settled", True):
+            continue
         entry["after"] = _digest(REPO / rel)
+        entry["settled"] = True
     for rel, entry in log.dirs.items():
+        if only_unsettled and entry.get("settled", True):
+            continue
         exists = (REPO / rel).exists()
         entry["created"] = exists and not entry["existed"]
         entry["replaced"] = exists and entry["existed"] and entry["backup"] is not None
+        entry["settled"] = True
 
 
 def revert(log: EditLog) -> dict[str, list[str]]:
-    """Undo this build's recorded edits only. A file changed again since is left alone."""
+    """Undo this build's recorded edits only. A file changed again since is left alone.
+
+    Entries a command never recorded the end of (it was killed, or the server stopped) are
+    settled from the disk first: whatever is there now is the build's doing, so it goes too.
+    """
+    snapshot_after(log, only_unsettled=True)
     reverted, skipped = [], []
     for rel, entry in log.files.items():
         if entry.get("before") == entry.get("after"):

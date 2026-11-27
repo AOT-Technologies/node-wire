@@ -175,7 +175,13 @@ export function existingFromDetails(details: unknown): string[] {
 }
 
 /** Errors worth a Retry of the same stage (time limit, crash) rather than a different action. */
-export const isRetryable = (error: string | null | undefined) => !!error && /took too long|exited with code|Timed out|didn't write|Error:/i.test(error);
+export const isRetryable = (error: string | null | undefined) => !!error && /took too long|exited with code|Timed out|didn't write|Error:|Interrupted|stopped/i.test(error);
+
+/** Whether the server's flow allows `step` now (older views without `can` allow everything). */
+export const allows = (job: Pick<Build, 'can'> | null | undefined, step: string) => !job?.can || job.can.includes(step);
+
+/** The AI step a Retry re-runs for the stage that stopped. */
+export const AI_RETRY_STEP: Record<string, string> = { review: 'review', build: 'answers', test: 'test' };
 
 /** "Actions served" on Publish: `4 of 24 · readonly` or `All 24 · no profile`. */
 export function servedText(job: Pick<Build, 'expose' | 'actions'>): string {

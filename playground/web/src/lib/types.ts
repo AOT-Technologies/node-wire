@@ -133,6 +133,8 @@ export interface Models {
 export interface BuildCheck { id: string; label: string; status: 'passed' | 'failed' | 'running'; detail?: string; fix?: string | null }
 export interface Build {
   id: string; kind: 'cli' | 'ai'; connector_id: string; stage: string; status: string; busy: boolean;
+  /** Steps the server allows now (its build-flow table), plus `cancel` / `discard`. */
+  can?: string[];
   created_at: string; updated_at: string; finished_at: string | null; cost_usd: number | null; duration_ms: number | null;
   touched: string[]; log: string[];
   /** When the current or last Generate / Test / Publish run started (ISO). */

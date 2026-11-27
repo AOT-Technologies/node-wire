@@ -23,7 +23,7 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.get("/builds")
     async def list_builds() -> dict[str, Any]:
-        return {"items": await svc.list(), "busy": svc.runner.busy()}
+        return {"items": await svc.list(), "busy": svc._owner}
 
     @r.get("/builds/{job_id}")
     async def get(job_id: str) -> dict[str, Any]:

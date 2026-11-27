@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
 // Circuit editor (board 06, prototype variant A): top bar, palette, canvas, inspector, run panel.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { AlertDialog, Button, Chip, EmptyState, Icon, IconButton, Inline, InlineStatus, Menu, Spinner, Stack, StatusDot, Text, TextInput } from '../../ui';
-import { ApiError, del, post, put } from '../../lib/api';
+import { ApiError, del, get, post, put } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { keys, useCircuit, useCircuits, useEffectiveTenant, useRuns } from '../../lib/queries';
 import type { Circuit } from '../../lib/types';
@@ -24,34 +24,59 @@ import css from './EditorPage.module.css';
 
 const SAVE_DELAY = 600;
 
+/**
+ * Autosave: one PUT at a time. An edit made while a save is in flight waits for it, then saves
+ * with the version that save returned (so the editor never 409s against itself). Leaving the
+ * page with an edit still waiting for its delay saves it straight away.
+ */
 function useAutosave(circuitId: string) {
   const qc = useQueryClient();
   const dirty = useEditor((s) => s.dirty);
   const [state, setState] = useState<'saved' | 'saving' | 'error' | 'conflict'>('saved');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const inFlight = useRef(false);
+  const again = useRef(false);
+
+  const saveNow = useCallback(async (): Promise<void> => {
+    if (inFlight.current) { again.current = true; return; }
+    const s = useEditor.getState();
+    if (s.circuitId !== circuitId) return;
+    inFlight.current = true;
+    const sent = s.dirty;
+    setState('saving');
+    try {
+      const saved = await put<Circuit>(`circuits/${circuitId}`, { definition: s.definition(), version: s.version });
+      useEditor.getState().setVersion(saved.version);
+      qc.setQueryData(keys.circuit(circuitId), saved);
+      qc.invalidateQueries({ queryKey: keys.circuits });
+      if (useEditor.getState().dirty === sent) setState('saved');
+    } catch (e) {
+      again.current = false; // the reload (or the next edit) supersedes anything queued
+      if (e instanceof ApiError && e.code === 'PLAYGROUND_VERSION_CONFLICT') {
+        setState('conflict');
+        const fresh = await qc.fetchQuery({ queryKey: keys.circuit(circuitId), queryFn: () => get<Circuit>(`circuits/${circuitId}`) });
+        useEditor.getState().load(fresh);
+      } else setState('error');
+    } finally {
+      inFlight.current = false;
+      if (again.current) { again.current = false; void saveNow(); }
+    }
+  }, [circuitId, qc]);
+
   useEffect(() => {
     if (!dirty) return;
     clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      const s = useEditor.getState();
-      if (s.circuitId !== circuitId) return;
-      setState('saving');
-      try {
-        const saved = await put<Circuit>(`circuits/${circuitId}`, { definition: s.definition(), version: s.version });
-        useEditor.getState().setVersion(saved.version);
-        qc.setQueryData(keys.circuit(circuitId), saved);
-        qc.invalidateQueries({ queryKey: keys.circuits });
-        setState('saved');
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'PLAYGROUND_VERSION_CONFLICT') {
-          setState('conflict');
-          const fresh = await qc.fetchQuery({ queryKey: keys.circuit(circuitId), queryFn: () => import('../../lib/api').then((m) => m.get<Circuit>(`circuits/${circuitId}`)) });
-          useEditor.getState().load(fresh);
-        } else setState('error');
-      }
-    }, SAVE_DELAY);
-    return () => clearTimeout(timer.current);
-  }, [dirty, circuitId, qc]);
+    timer.current = setTimeout(() => { timer.current = undefined; void saveNow(); }, SAVE_DELAY);
+  }, [dirty, saveNow]);
+
+  // Leaving (or switching circuits) with an edit still waiting: save it now, not never.
+  useEffect(() => () => {
+    if (timer.current !== undefined) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      void saveNow();
+    }
+  }, [saveNow]);
   return state;
 }
 

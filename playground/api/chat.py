@@ -15,17 +15,19 @@ import json
 import logging
 import os
 import time
+from collections import OrderedDict
 from typing import Any
 
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import PLAYGROUND_BUSY, PlaygroundError, not_found, validation
 from playground.engine.actions import error_view
-from playground.engine.runner import mask
+from playground.engine.runner import MASK, mask
 
 logger = logging.getLogger("playground.chat")
 
 MAX_STEPS = 10
 TOOL_RESULT_LIMIT = 12_000
+RAW_ARGS_KEPT = 200
 HIDDEN_TOOLS = frozenset(
     {"nw_list_tenants", "nw_select_tenant", "nw_select_config", "nw_list_configs"}
 )
@@ -62,6 +64,12 @@ class ChatService:
         self.pg = pg
         self._server: Any = None
         self._turns: dict[str, _Turn] = {}  # chat id → running turn
+        # Chats whose turn is being set up (DB writes) but has no task yet: they count as busy,
+        # claimed before the first await so two quick sends can't both start a turn.
+        self._claimed: set[str] = set()
+        # Unmasked inputs of recent tool calls (call id → args): the stored input is masked, and
+        # a retry must send the real values. Memory only; never persisted.
+        self._raw_args: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
     async def shutdown(self) -> None:
         for turn in list(self._turns.values()):
@@ -242,18 +250,30 @@ class ChatService:
         }
 
     def busy(self, chat_id: str) -> bool:
-        return chat_id in self._turns
+        return chat_id in self._turns or chat_id in self._claimed
+
+    def _claim(self, chat_id: str) -> None:
+        if self.busy(chat_id):
+            raise PlaygroundError(
+                PLAYGROUND_BUSY, "The assistant is still working; stop it or wait."
+            )
+        self._claimed.add(chat_id)
 
     async def send(
+        self, chat_id: str, tenant: str, text: str, attachments: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        self._claim(chat_id)
+        try:
+            return await self._send(chat_id, tenant, text, attachments)
+        finally:
+            self._claimed.discard(chat_id)
+
+    async def _send(
         self, chat_id: str, tenant: str, text: str, attachments: list[dict[str, Any]]
     ) -> dict[str, Any]:
         chat = await self.pg.db.one("SELECT * FROM chats WHERE id=?", (chat_id,))
         if chat is None:
             raise not_found("chat")
-        if self.busy(chat_id):
-            raise PlaygroundError(
-                PLAYGROUND_BUSY, "The assistant is still working; stop it or wait."
-            )
         if not chat["model"]:
             raise validation("Pick a model for this chat first.")
         text = (text or "").strip()
@@ -327,16 +347,27 @@ class ChatService:
         return True
 
     async def retry_tool_call(self, chat_id: str, call_id: str, tenant: str) -> dict[str, Any]:
-        if self.busy(chat_id):
-            raise PlaygroundError(
-                PLAYGROUND_BUSY, "The assistant is still working; stop it or wait."
-            )
+        self._claim(chat_id)
+        try:
+            return await self._retry_tool_call(chat_id, call_id, tenant)
+        finally:
+            self._claimed.discard(chat_id)
+
+    async def _retry_tool_call(self, chat_id: str, call_id: str, tenant: str) -> dict[str, Any]:
         row = await self.pg.db.one(
             "SELECT t.*, m.chat_id FROM chat_tool_calls t JOIN chat_messages m ON m.id=t.message_id WHERE t.id=?",
             (call_id,),
         )
         if row is None or row["chat_id"] != chat_id:
             raise not_found("tool call")
+        args = self._raw_args.get(call_id)
+        if args is None:
+            args = loads(row["input"], {})
+            if _has_mask(args):
+                raise validation(
+                    "This call's secret inputs weren't kept (the server restarted since). "
+                    "Ask the assistant to run it again."
+                )
         stamp = now()
         reply_id = new_id("msg")
 
@@ -350,7 +381,7 @@ class ChatService:
             )
 
         await self.pg.db.write(write)
-        seed = [{"tool": row["tool"], "input": loads(row["input"], {}), "retry_of": call_id}]
+        seed = [{"tool": row["tool"], "input": args, "retry_of": call_id}]
         self._start(chat_id, reply_id, tenant, seed=seed)
         return {"message_id": reply_id}
 
@@ -395,8 +426,6 @@ class ChatService:
     ) -> None:
         from agents.llm_base import LLMMessage, ToolCall
 
-        topic = f"chat:{chat_id}"
-        hub = self.pg.hub
         tokens = 0
         status, text = "done", ""
         call_ord = 0
@@ -456,21 +485,35 @@ class ChatService:
         except Exception as exc:  # noqa: BLE001 - provider errors end the turn with a message
             logger.warning("chat turn failed: %s", type(exc).__name__)
             status, text = "failed", f"The model call failed: {_provider_error(exc)}"
+        # A Stop that lands while the turn is being saved must not leave it "working".
+        settle = asyncio.ensure_future(
+            self._settle_turn(chat_id, reply_id, text, status, tokens or None)
+        )
+        try:
+            await asyncio.shield(settle)
+        except asyncio.CancelledError:
+            await settle
+
+    async def _settle_turn(
+        self, chat_id: str, reply_id: str, text: str, status: str, tokens: int | None
+    ) -> None:
+        topic = f"chat:{chat_id}"
+        hub = self.pg.hub
         try:
             await self.pg.db.execute(
                 "UPDATE chat_messages SET text=?, status=?, tokens=? WHERE id=?",
-                (text, status, tokens or None, reply_id),
+                (text, status, tokens, reply_id),
             )
             await self.pg.db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), chat_id))
             hub.publish(
                 topic,
                 "answer",
-                {"message_id": reply_id, "text": text, "status": status, "tokens": tokens or None},
+                {"message_id": reply_id, "text": text, "status": status, "tokens": tokens},
             )
         finally:
             # Only now is the turn over: a snapshot taken earlier must still say "working".
             self._turns.pop(chat_id, None)
-        hub.publish(topic, "turn_finished", {"message_id": reply_id, "status": status})
+            hub.publish(topic, "turn_finished", {"message_id": reply_id, "status": status})
 
     async def _run_call(
         self, chat_id: str, reply_id: str, tenant: str, name: str, args: dict[str, Any], ord_: int
@@ -515,8 +558,26 @@ class ChatService:
             "created_at": stamp,
         }
         self.pg.hub.publish(f"chat:{chat_id}", "tool_started", started)
+        self._raw_args[call_id] = dict(args or {})
+        while len(self._raw_args) > RAW_ARGS_KEPT:
+            self._raw_args.popitem(last=False)
         t0 = time.monotonic()
-        ok, output, err = await self.call_tool(tenant, name, args)
+        try:
+            ok, output, err = await self.call_tool(tenant, name, args)
+        except asyncio.CancelledError:
+            # Stop during the call: settle it, or it stays "running" until the next restart.
+            err = {"code": "CANCELLED", "category": "BUSINESS", "message": "stopped by the user"}
+            ms = int((time.monotonic() - t0) * 1000)
+            await self.pg.db.execute(
+                "UPDATE chat_tool_calls SET status='failed', error=?, duration_ms=? WHERE id=?",
+                (dumps(err), ms, call_id),
+            )
+            self.pg.hub.publish(
+                f"chat:{chat_id}",
+                "tool_finished",
+                {**started, "status": "failed", "output": None, "error": err, "duration_ms": ms},
+            )
+            raise
         ms = int((time.monotonic() - t0) * 1000)
         stored_output = _clip(output)
         await self.pg.db.execute(
@@ -543,6 +604,14 @@ class ChatService:
         return _tool_text(
             {"success": True, "data": output} if ok else {"success": False, "error": err}
         )
+
+
+def _has_mask(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(_has_mask(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_mask(v) for v in value)
+    return value == MASK
 
 
 def _clip(value: Any) -> Any:
