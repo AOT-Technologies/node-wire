@@ -627,3 +627,8 @@ def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
         f"/playground/api/builds/{job['id']}/spec", json={"filename": "s.yaml", "content": split}
     )
     assert r.status_code == 400 and "Give its URL" in r.json()["message"]
+
+
+def test_new_builds_default_to_mcp_host_and_wheels(client: TestClient) -> None:
+    job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    assert job["options"] == {"wiring": True, "mcp": True, "wheels": True, "replace": False}

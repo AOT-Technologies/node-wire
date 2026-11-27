@@ -181,7 +181,8 @@ class BuildService:
         folder = self.folder(job_id)
         folder.mkdir(parents=True, exist_ok=True)
         state: dict[str, Any] = {
-            "options": {"wiring": True, "mcp": False, "wheels": False, "replace": False},
+            # MCP host and wheels on by default (the page defaults to the same).
+            "options": {"wiring": True, "mcp": True, "wheels": True, "replace": False},
             "spec": None,
             "command": None,
             "actions": [],

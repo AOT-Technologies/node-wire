@@ -72,13 +72,15 @@ export interface CheckboxRowProps {
   title: string;
   description?: ReactNode;
   disabled?: boolean;
+  /** Shown on hover over the whole row, e.g. why it is disabled (a disabled input gets no hover). */
+  hint?: string;
 }
 
 /** Big checkbox + title + description ("Python wheels — Needs Docker on the server"). */
-export function CheckboxRow({ checked, onChange, title, description, disabled }: CheckboxRowProps) {
+export function CheckboxRow({ checked, onChange, title, description, disabled, hint }: CheckboxRowProps) {
   const id = useId();
   return (
-    <label className={css.checkRow} data-disabled={disabled ? 'true' : undefined}>
+    <label className={css.checkRow} data-disabled={disabled ? 'true' : undefined} title={hint}>
       <span className={css.checkBox}>
         <input
           type="checkbox"
