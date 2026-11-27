@@ -162,19 +162,3 @@ connectors:
     database: nwdb
     sslmode: disable
     mode: read_only           # read_only | read_write | admin (insert needs read_write)
-  persona:
-    enabled: true
-    exposed_via:
-    - rest
-    - grpc
-    - mcp
-    base_url: https://api.withpersona.com/api/v1
-    auth:
-      provider: static_token
-      secret_key: PERSONA_TOKEN
-    auth_schemes:
-      privacyPassAuth:
-        provider: static_token
-        secret_key: PERSONA_API_KEY
-        header_name: Authorization
-        prefix: ''
