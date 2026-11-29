@@ -162,3 +162,21 @@ connectors:
     database: nwdb
     sslmode: disable
     mode: read_only           # read_only | read_write | admin (insert needs read_write)
+  fineract:
+    enabled: true
+    exposed_via:
+    - rest
+    - grpc
+    - mcp
+    base_url: ${FINERACT_BASE_URL:https://sandbox.mifos.community/fineract-provider/api}
+    auth_schemes:
+      basicAuth:
+        provider: static_token
+        secret_key: FINERACT_BASIC_AUTH
+        prefix: Basic
+        encoding: base64
+      tenantid:
+        provider: static_token
+        secret_key: FINERACT_API_KEY
+        header_name: fineract-platform-tenantid
+        prefix: ''

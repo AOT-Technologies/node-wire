@@ -358,3 +358,27 @@ def test_swagger20_conversion(swagger20: Built, monkeypatch: pytest.MonkeyPatch)
     # consumes: multipart/form-data without a file field is still multipart.
     form = swagger20.call(monkeypatch, "send_form", connector=key_auth(), note="n")
     assert form["files"] == [("note", (None, "n"))]
+
+
+# --- Java's "no maximum" -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("hint", "schema", "expected"),
+    [
+        # Integer.MAX_VALUE as a maximum is no limit at all, so it is not emitted.
+        ("list[str]", {"minItems": 1, "maxItems": 2147483647}, ", min_length=1"),
+        ("str", {"minLength": 0, "maxLength": 2147483647}, ", min_length=0"),
+        # Real bounds, including a large one below the sentinel, are kept.
+        ("list[str]", {"minItems": 1, "maxItems": 10}, ", min_length=1, max_length=10"),
+        ("str", {"maxLength": 2147483646}, ", max_length=2147483646"),
+        # Only a maximum means "unbounded"; a minimum is always a real bound.
+        ("list[str]", {"minItems": 2147483647}, ", min_length=2147483647"),
+    ],
+)
+def test_a_java_int_max_upper_bound_is_not_emitted(hint: str, schema: dict, expected: str) -> None:
+    from types import SimpleNamespace
+
+    from nw_connector_builder.codegen import _constraint_kwargs
+
+    assert _constraint_kwargs(SimpleNamespace(schema=schema, python_type_hint=hint)) == expected
