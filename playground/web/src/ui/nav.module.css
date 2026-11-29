@@ -50,17 +50,37 @@
   .stepper[data-orientation="vertical"] .step { padding: 0; min-height: 0; border: 0; background: transparent; align-items: flex-start; }
   .stepper[data-orientation="vertical"] .stepLabel { padding-top: calc(var(--nw-space-1) / 2); }
 
+  /* The hover tint is a rounded pill that bleeds past the content (--row-bleed), so the
+     text stays aligned with the list's edges. The divider is drawn inset to those edges and
+     hides next to the hovered row, so nothing cuts across the pill. */
   .row {
+    --row-bleed: var(--nw-space-3);
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--nw-space-6);
-    padding: var(--nw-space-5) var(--nw-space-1);
-    border-bottom: var(--nw-hairline) solid var(--nw-line);
+    padding: var(--nw-space-5) calc(var(--nw-space-1) + var(--row-bleed));
+    margin-inline: calc(-1 * var(--row-bleed));
     color: var(--nw-fg);
     text-decoration: none;
-    border-radius: 0;
+    border-radius: var(--nw-radius-control);
     min-width: 0;
+    transition: box-shadow var(--nw-dur-fast) var(--nw-ease);
   }
+  .row::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--row-bleed);
+    bottom: 0;
+    height: var(--nw-hairline);
+    background: var(--nw-line);
+    transition: opacity var(--nw-dur-fast) var(--nw-ease);
+    pointer-events: none;
+  }
+  .row:hover::after,
+  .row:focus-visible::after,
+  .row:has(+ .row:is(:hover, :focus-visible))::after,
+  :has(+ * > .row:is(:hover, :focus-visible)) > .row::after { opacity: 0; }
   .rowTile { display: inline-flex; flex-shrink: 0; }
   .rowMain { display: flex; flex-direction: column; gap: var(--nw-space-1); min-width: 0; flex: 1 1 auto; }
   .rowTitle { font: var(--nw-role-h3); }
