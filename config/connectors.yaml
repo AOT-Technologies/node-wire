@@ -163,12 +163,9 @@ connectors:
     sslmode: disable
     mode: read_only           # read_only | read_write | admin (insert needs read_write)
   fineract:
-    enabled: true
-    exposed_via:
-    - rest
-    - grpc
-    - mcp
-    base_url: ${FINERACT_BASE_URL:https://sandbox.mifos.community/fineract-provider/api}
+    enabled: false  # opt-in: 971 actions, including loan approval, disbursement and deletes
+    exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=fineract-lending (expose/fineract/)
+    base_url: ${FINERACT_BASE_URL}  # required, no default: the credentials are sent to this host
     auth_schemes:
       basicAuth:
         provider: static_token
