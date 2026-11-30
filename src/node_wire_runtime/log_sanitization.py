@@ -113,6 +113,11 @@ def is_sensitive_key(key: str) -> bool:
     return _is_phi_key(key) or _is_secret_key(key)
 
 
+def single_line(value: str) -> str:
+    """``value`` with CR and LF turned into spaces, so a logged value can't start a fake line."""
+    return value.replace("\r", " ").replace("\n", " ")
+
+
 def redact_credentials(text: str) -> str:
     """Drop URL query strings, fragments and userinfo, and ``Bearer <token>`` values, from
     free text such as ``str(exc)`` (httpx puts the full request URL in its messages)."""

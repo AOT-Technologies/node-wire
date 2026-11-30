@@ -26,6 +26,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from node_wire_runtime.log_sanitization import single_line
+
 from playground.api import build_flow, claude_harness
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
@@ -843,7 +845,7 @@ class BuildService:
         self.runner.cancel(job_id)
         await asyncio.wait({task}, timeout=STOP_GRACE)
         if not task.done() and force:
-            logger.warning("build %s: step didn't stop; cancelling it", job_id)
+            logger.warning("build %s: step didn't stop; cancelling it", single_line(job_id))
             task.cancel()
             await asyncio.wait({task}, timeout=STOP_GRACE)
         if task.done():
@@ -858,7 +860,9 @@ class BuildService:
         if not await self._stop(job_id, force=True):
             # Only a step stuck outside Python's reach (a hung thread) gets here; its command
             # is already dead, so reverting now is still the cleanest state we can reach.
-            logger.warning("build %s: discarding while its step is still winding down", job_id)
+            logger.warning(
+                "build %s: discarding while its step is still winding down", single_line(job_id)
+            )
         job = await self.load(job_id)
         result = revert(EditLog.from_dict(job["state"].get("edits")))
         # Published at some point (maybe regenerated since): it is still loaded in this server.
@@ -1106,12 +1110,16 @@ def resource_kind(name: str, data: bytes) -> str:
         return "HTTP sample"
     if low.endswith(".json"):
         head = data[:4096].decode(errors="ignore")
-        if "schema.getpostman.com" in head or '"_postman_id"' in head:
+        if _POSTMAN_SCHEMA.search(head) or '"_postman_id"' in head:
             return "Postman collection"
         if '"log"' in head and '"entries"' in head:
             return "HAR"
         return "JSON sample"
     return "Text"
+
+
+# A Postman collection names its schema: "schema": "https://schema.getpostman.com/json/...".
+_POSTMAN_SCHEMA = re.compile(r'"schema"\s*:\s*"https?://schema\.getpostman\.com/')
 
 
 def pdf_pages(data: bytes) -> int:
