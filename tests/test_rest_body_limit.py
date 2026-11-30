@@ -29,7 +29,9 @@ def _stub_connector() -> MagicMock:
 
 def test_path_requires_limit_matches_connector_and_config_routes() -> None:
     assert _path_requires_limit({"type": "http", "method": "POST", "path": "/connectors/a/b"})
-    assert _path_requires_limit({"type": "http", "method": "PUT", "path": "/v1/connectors/a/configs/b"})
+    assert _path_requires_limit(
+        {"type": "http", "method": "PUT", "path": "/v1/connectors/a/configs/b"}
+    )
     assert not _path_requires_limit({"type": "http", "method": "GET", "path": "/connectors/a/b"})
     assert not _path_requires_limit({"type": "http", "method": "POST", "path": "/health"})
     assert not _path_requires_limit(

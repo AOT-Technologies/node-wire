@@ -280,6 +280,7 @@ def test_templates_validate() -> None:
 # ---- jobs -------------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="jobs run in their own POSIX process group")
 async def test_job_runner_streams_lines_cancels_and_refuses_a_second_build(tmp_path: Path) -> None:
     from playground.api.jobs import Busy, JobRunner
 
@@ -467,14 +468,12 @@ def test_register_connector_hot_loads_a_connector(
     monkeypatch.setenv("NW_ALLOWED_CONNECTORS", "http_generic")
     factory = ConnectorFactory(config_path=cfg)
     factory.load()
-    assert "petstore3" not in {c.connector_id for c in factory.list_for_protocol("rest")}
-    cfg.write_text(
-        cfg.read_text() + "  petstore3:\n    enabled: true\n    exposed_via: [rest, mcp]\n"
-    )
-    factory.register_connector("petstore3")
-    assert "petstore3" in {c.connector_id for c in factory.list_for_protocol("rest")}
-    assert "petstore3" in os.environ["NW_ALLOWED_CONNECTORS"]
-    assert factory.store.get("__default__", "petstore3", "default") is not None
+    assert "smtp" not in {c.connector_id for c in factory.list_for_protocol("rest")}
+    cfg.write_text(cfg.read_text() + "  smtp:\n    enabled: true\n    exposed_via: [rest, mcp]\n")
+    factory.register_connector("smtp")
+    assert "smtp" in {c.connector_id for c in factory.list_for_protocol("rest")}
+    assert "smtp" in os.environ["NW_ALLOWED_CONNECTORS"]
+    assert factory.store.get("__default__", "smtp", "default") is not None
     with pytest.raises(ValueError):
         factory.register_connector("Bad-Id")
 
@@ -506,6 +505,7 @@ def _connection_model(
     return f"local/{conn['id']}/llama-a"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX file modes (0o600)")
 def test_connection_key_is_encrypted_and_never_returned(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -621,7 +621,8 @@ def test_ai_models_providers_turn_models_on_test_and_remove(
     assert edit.json()["status"] == "ok" and edit.json()["key_hint"] == "••••8888"
     assert edit.json()["models"] == ["m-1", "custom-x"]  # turned-on models survive a re-test
 
-    assert client.delete(f"/playground/api/local-models/{pid}").status_code == 200
+    removed = client.delete(f"/playground/api/local-models/{pid}")
+    assert removed.status_code == 200
     gone = client.post("/playground/api/chats", json={"model": f"local/{pid}/m-1"})
     assert gone.status_code == 400 and "was removed" in gone.json()["message"]
 
@@ -667,6 +668,9 @@ def test_llm_step_runs_on_a_provider_model() -> None:
     assert err.value.code == "LLM_MODEL_UNAVAILABLE" and "turned off" in err.value.message
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the Claude Code stub is a .py file run as an executable"
+)
 def test_claude_code_connection_test_and_models(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

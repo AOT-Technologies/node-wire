@@ -302,10 +302,14 @@ jobs:
       - name: Enable pnpm
         run: corepack enable
 
-      - name: Install dependencies
-        run: |
-          uv sync --frozen --extra agents --dev
-          pnpm --dir playground/web install --frozen-lockfile
+      - name: Install Python dependencies
+        run: uv sync --frozen --extra agents --dev
+
+      # Run from playground/web: corepack picks the pnpm version from the package.json in the
+      # current directory (packageManager), and the repo root has none.
+      - name: Install frontend dependencies
+        working-directory: playground/web
+        run: pnpm install --frozen-lockfile
 
       - name: Frontend checks (types, ESLint + Stylelint, Vitest, build)
         working-directory: playground/web

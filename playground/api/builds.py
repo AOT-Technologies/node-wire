@@ -292,9 +292,19 @@ class BuildService:
                 self._tasks.pop(job_id, None)
                 if self._owner == job_id:
                     self._owner = None
+            # The settled view went out while this step still held the slot, so its `can`
+            # left out the steps that need it (Publish after Test): send it again now.
+            await self._rebroadcast(job_id)
             await self._apply_pending(job_id)
 
         self._tasks[job_id] = asyncio.create_task(wrapped(), name=f"nw-build-{job_id}")
+
+    async def _rebroadcast(self, job_id: str) -> None:
+        try:
+            job = await self.load(job_id)
+        except PlaygroundError:
+            return
+        self.pg.hub.publish(f"build:{job_id}", "stage_changed", self.view(job))
 
     async def _finish_step(
         self,
@@ -1109,7 +1119,6 @@ def pdf_pages(data: bytes) -> int:
 
 
 _GITHUB_BLOB = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$")
-_GITLAB_BLOB = re.compile(r"^(https://[^/]*gitlab[^/]*/.+?)/-/blob/(.+)$")
 
 
 def raw_spec_url(url: str) -> str:
@@ -1123,10 +1132,21 @@ def raw_spec_url(url: str) -> str:
     if m:
         owner, repo, rest = m.groups()
         return f"https://raw.githubusercontent.com/{owner}/{repo}/{rest.split('?', 1)[0]}"
-    m = _GITLAB_BLOB.match(url.split("#", 1)[0])
-    if m:
-        return f"{m.group(1)}/-/raw/{m.group(2)}"
-    return url
+    return _gitlab_raw(url.split("#", 1)[0]) or url
+
+
+def _gitlab_raw(url: str) -> str | None:
+    """``https://<gitlab host>/<project>/-/raw/<file>`` for a GitLab blob link, else None.
+
+    Split by hand: the equivalent regex backtracks polynomially on crafted URLs.
+    """
+    if not url.startswith("https://"):
+        return None
+    host, _, path = url[len("https://") :].partition("/")
+    project, sep, file = path.partition("/-/blob/")
+    if not sep or "gitlab" not in host or not project or not file:
+        return None
+    return f"https://{host}/{project}/-/raw/{file}"
 
 
 def parse_spec(content: str) -> Any:

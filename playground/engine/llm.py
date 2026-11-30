@@ -77,7 +77,8 @@ async def claude_version(binary: str) -> str | None:
         )
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
         version = (out.decode(errors="replace").strip().split() or [None])[0]
-    except (OSError, asyncio.TimeoutError):
+    except (OSError, asyncio.TimeoutError, NotImplementedError):
+        # NotImplementedError: the event loop can't spawn subprocesses (Windows selector loop).
         version = None
     _VERSIONS[key] = version
     return version

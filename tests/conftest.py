@@ -32,7 +32,9 @@ os.environ["NW_REST_PLAYGROUND_ENABLED"] = "true"
 # Playground state (SQLite + job folders) goes to a throwaway folder, never the checkout.
 os.environ.setdefault("NW_PLAYGROUND_DATA_DIR", tempfile.mkdtemp(prefix="nw-playground-test-"))
 # Chat model keys are encrypted with a key file in this folder; never the real ~/.node-wire.
-os.environ.setdefault("NW_PLAYGROUND_SECRETS_DIR", tempfile.mkdtemp(prefix="nw-playground-secrets-"))
+os.environ.setdefault(
+    "NW_PLAYGROUND_SECRETS_DIR", tempfile.mkdtemp(prefix="nw-playground-secrets-")
+)
 # Keep the key present (empty) so later load_dotenv(override=False) cannot inject a local
 # `.env` value like google_user_oauth before collection-time factory.load().
 os.environ["GOOGLE_DRIVE_AUTH_PROVIDER"] = ""

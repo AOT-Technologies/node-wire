@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import signal
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -138,10 +139,13 @@ class JobRunner:
 
     @staticmethod
     def _kill(proc: asyncio.subprocess.Process) -> None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError, OSError):
-            pass
+        # The job runs in its own session on POSIX: stop its whole process group (no killpg
+        # on Windows, where only the process itself is killed).
+        if sys.platform != "win32":
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
         try:
             proc.kill()
         except ProcessLookupError:

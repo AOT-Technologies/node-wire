@@ -66,8 +66,12 @@ def test_create_and_delete_a_tenant_with_placeholders(page_at: Any, seeded: dict
     page.goto(seeded["ui"] + "/tenants")
     row = page.get_by_role("row", name="e2e-tenant")
     row.get_by_text("http_generic").wait_for()
-    assert row.get_by_role("button", name="Rename e2e-tenant · coming in a later phase").is_disabled()
-    assert row.get_by_role("switch", name="Disable e2e-tenant · coming in a later phase").is_disabled()
+    assert row.get_by_role(
+        "button", name="Rename e2e-tenant · coming in a later phase"
+    ).is_disabled()
+    assert row.get_by_role(
+        "switch", name="Disable e2e-tenant · coming in a later phase"
+    ).is_disabled()
     row.get_by_role("button", name="Delete e2e-tenant").click()
     page.get_by_role("alertdialog").get_by_role("textbox").fill("e2e-tenant")
     page.get_by_role("button", name="Delete tenant").click()

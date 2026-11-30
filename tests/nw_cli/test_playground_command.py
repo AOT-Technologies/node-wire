@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import socket
+import sys
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,7 @@ def test_free_port_skips_a_busy_one() -> None:
         assert pg.free_port(busy) != busy
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX file modes (0o600)")
 def test_local_secret_store_default(tmp_path: Path) -> None:
     env = {"NW_PLAYGROUND_SECRETS_DIR": str(tmp_path / "s")}
     out = pg.local_secret_store(env, print)

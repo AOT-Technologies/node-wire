@@ -121,7 +121,6 @@ def _fetch_url_bytes_sync(url: str) -> bytes:
 
 
 _GITHUB_BLOB = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$")
-_GITLAB_BLOB = re.compile(r"^(https://[^/]*gitlab[^/]*/.+?)/-/blob/(.+)$")
 
 # A split spec (relative file $refs) fetched by URL: limits for the referenced files.
 REF_FILES_MAX = 3000
@@ -135,10 +134,21 @@ def raw_file_url(url: str) -> str:
     if m:
         owner, repo, rest = m.groups()
         return f"https://raw.githubusercontent.com/{owner}/{repo}/{rest.split('?', 1)[0]}"
-    m = _GITLAB_BLOB.match(clean)
-    if m:
-        return f"{m.group(1)}/-/raw/{m.group(2)}"
-    return url.strip()
+    return _gitlab_raw(clean) or url.strip()
+
+
+def _gitlab_raw(url: str) -> str | None:
+    """``https://<gitlab host>/<project>/-/raw/<file>`` for a GitLab blob link, else None.
+
+    Split by hand: the equivalent regex backtracks polynomially on crafted URLs.
+    """
+    if not url.startswith("https://"):
+        return None
+    host, _, path = url[len("https://") :].partition("/")
+    project, sep, file = path.partition("/-/blob/")
+    if not sep or "gitlab" not in host or not project or not file:
+        return None
+    return f"https://{host}/{project}/-/raw/{file}"
 
 
 def _looks_like_html(text: str) -> bool:

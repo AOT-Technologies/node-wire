@@ -309,8 +309,11 @@ def _run_dev(
             ],
         )
     finally:
-        try:
-            os.killpg(vite.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError, OSError):
+        if sys.platform == "win32":
             vite.terminate()
+        else:
+            try:
+                os.killpg(vite.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                vite.terminate()
         vite.wait(timeout=10)

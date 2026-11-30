@@ -42,7 +42,9 @@ _SECRET_SUBSTRINGS = {
     "credential",
 }
 
-_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"<>]+")
+# The scheme is capped at 32 characters: unbounded, a long run of letters with no "://" made
+# the scan quadratic.
+_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s'\"<>]+")
 _BEARER_RE = re.compile(r"\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
 
 _ALWAYS_REDACT_KEYS = frozenset(

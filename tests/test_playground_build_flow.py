@@ -174,6 +174,26 @@ async def test_one_build_step_at_a_time_across_jobs(svc: BuildService) -> None:
     assert (await svc.load(a["id"]))["status"] == "succeeded"
 
 
+async def test_the_last_view_a_step_sends_offers_publish(svc: BuildService) -> None:
+    """The settled view is sent while the step still holds the slot; the page only learns that
+    Publish is allowed from a view sent after the slot is released."""
+    j = await _job(svc, "test", "succeeded")
+    queue = svc.pg.hub.subscribe(f"build:{j['id']}")
+
+    async def work() -> None:
+        await svc._finish_step(j["id"], ok=True)
+
+    await svc._launch(j, "test", work)
+    await svc._tasks[j["id"]]
+    views = []
+    while not queue.empty():
+        _event, data = queue.get_nowait()
+        if isinstance(data, dict) and "can" in data:
+            views.append(data)
+    assert views[-1]["stage"] == "publish" and "publish" in views[-1]["can"]
+    assert views[-1]["busy"] is False
+
+
 async def test_a_step_that_returns_unsettled_fails_instead_of_running_forever(
     svc: BuildService,
 ) -> None:
