@@ -19,6 +19,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from playground.api.build_cmds import ai_workdir, read_gate, uv_argv
 from playground.api.jobs import REPO
 from playground.engine.llm import claude_bin
 
@@ -40,7 +41,6 @@ def available() -> bool:
 
 
 def prepare_workdir(svc: Any, job: dict[str, Any]) -> Path:
-    from playground.api.builds import ai_workdir, uv_argv
 
     work = ai_workdir(job["id"])
     (work / ".claude" / "skills").mkdir(parents=True, exist_ok=True)
@@ -468,7 +468,6 @@ async def _build_like(
         return
     await svc.save(job)
     # The server's own check-only run: the report and action list the screen shows.
-    from playground.api.builds import read_gate, uv_argv
 
     scratch = svc.folder(job_id) / "scratch"
     report = svc.folder(job_id) / "report.json"

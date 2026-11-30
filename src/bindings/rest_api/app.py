@@ -127,7 +127,15 @@ def _mount_playground(app: FastAPI) -> None:
         )
         return
 
-    mount(app, factory_getter=lambda: get_factory(), exposure_getter=lambda: get_exposure())
+    # Looked up on each call, not bound now, so a patched get_factory/get_exposure (tests) is
+    # the one the playground sees too.
+    def factory() -> Any:
+        return get_factory()
+
+    def exposure() -> Any:
+        return get_exposure()
+
+    mount(app, factory_getter=factory, exposure_getter=exposure)
     logger.info("REST playground mounted at /playground")
 
 

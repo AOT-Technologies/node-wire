@@ -10,6 +10,7 @@ escapes stripped, appended to ``jobs/<id>/log.txt`` and published as ``log_line`
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import re
@@ -142,14 +143,10 @@ class JobRunner:
         # The job runs in its own session on POSIX: stop its whole process group (no killpg
         # on Windows, where only the process itself is killed).
         if sys.platform != "win32":
-            try:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
                 os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                pass
-        try:
+        with contextlib.suppress(ProcessLookupError):  # already gone
             proc.kill()
-        except ProcessLookupError:
-            pass
 
 
 # ---- recorded edits (for Discard) -------------------------------------------------------

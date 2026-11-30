@@ -326,8 +326,9 @@ jobs:
       # Real server, stub Claude Code, fake local model, temp SQLite + data dir; no credentials.
       - name: Run playground e2e journeys
         env:
-          # Shared runners are slower than a laptop; the budget test reads this.
+          # Shared runners are slower than a laptop, and noisier: the budget test reads these.
           NW_PLAYGROUND_STARTUP_BUDGET: "4.0"
+          NW_PLAYGROUND_PAINT_BUDGET_MS: "400"
         shell: bash
         run: |
           set +e

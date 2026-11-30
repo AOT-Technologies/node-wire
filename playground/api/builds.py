@@ -14,21 +14,21 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
 import re
 import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from node_wire_runtime.log_sanitization import single_line
-
 from playground.api import build_flow, claude_harness
+from playground.api.build_cmds import read_gate, uv_argv
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
     PLAYGROUND_BUSY,
@@ -61,23 +61,6 @@ RESOURCE_EXTS = (".json", ".txt", ".http", ".har", ".pdf", ".yaml", ".yml", ".md
 LOG_TAIL = 400
 GEN_TIMEOUT = 30 * 60.0
 STOP_GRACE = 15.0  # seconds a step gets to stop on Cancel/Discard
-
-
-def uv_argv(*args: str) -> list[str]:
-    uv = shutil.which("uv")
-    if uv:
-        return [uv, "run", "--no-sync", "--project", str(REPO), *args]
-    # No uv on PATH: run the entry points with this interpreter (same venv).
-    entry = {"nw": "nw_cli.cli:app", "nw-connector-builder": "nw_connector_builder.cli:main"}[
-        args[0]
-    ]
-    mod, fn = entry.split(":")
-    return [
-        sys.executable,
-        "-c",
-        f"import sys; from {mod} import {fn} as f; sys.argv[0]='{args[0]}'; f()",
-        *args[1:],
-    ]
 
 
 def display_command(argv: list[str]) -> str:
@@ -349,10 +332,9 @@ class BuildService:
             return  # a failed/cancelled step: the user decides what runs next
         if self._owner is not None or build_flow.refusal(job, "actions") is not None:
             return
-        try:
+        # Refused (the slot was taken meanwhile): the request stays pending for the next step.
+        with contextlib.suppress(PlaygroundError):
             await self._launch(job, "actions", lambda: claude_harness.apply_actions(self, job_id))
-        except PlaygroundError:
-            pass
 
     def _log(self, job_id: str) -> Any:
         def on_line(line: str) -> None:
@@ -1083,23 +1065,6 @@ def hot_load(factory: Any, cid: str) -> None:
     factory.register_connector(cid)
 
 
-def read_gate(report: Path) -> dict[str, Any] | None:
-    if not report.is_file():
-        return None
-    try:
-        data = json.loads(report.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return None
-    gate = data.get("gate") or {}
-    return {
-        "ok": bool(gate.get("ok")) and not data.get("error"),
-        "import_ok": gate.get("import_ok"),
-        "pytest_ok": gate.get("pytest_ok"),
-        "message": gate.get("message") or data.get("error"),
-        "operations": len(data.get("operations") or data.get("actions") or []),
-    }
-
-
 def resource_kind(name: str, data: bytes) -> str:
     low = name.lower()
     if low.endswith(".pdf"):
@@ -1268,8 +1233,3 @@ def _html_text(html: str) -> str:
     text = html_mod.unescape(text)
     text = re.sub(r"[ \t]+", " ", text)
     return re.sub(r"\n\s*\n+", "\n\n", text).strip()
-
-
-def ai_workdir(job_id: str) -> Path:
-    """Claude's work folder lives outside the repo, so no repo instructions or skills load."""
-    return Path(tempfile.gettempdir()) / "nw-playground-ai" / job_id

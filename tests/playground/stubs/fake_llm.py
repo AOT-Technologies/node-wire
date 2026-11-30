@@ -27,11 +27,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/api/tags"):
-            return self._json({"models": [{"name": "stub-model:latest"}]})
-        if self.path.startswith("/v1/models"):
-            return self._json({"data": [{"id": "stub-model:latest"}]})
-        self.send_response(404)
-        self.end_headers()
+            self._json({"models": [{"name": "stub-model:latest"}]})
+        elif self.path.startswith("/v1/models"):
+            self._json({"data": [{"id": "stub-model:latest"}]})
+        else:
+            self.send_response(404)
+            self.end_headers()
 
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

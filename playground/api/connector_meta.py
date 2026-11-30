@@ -81,8 +81,6 @@ _META: dict[str, dict[str, str]] = {
     },
 }
 
-_TITLE_RE = re.compile(r"^#\s+")
-
 
 def humanise(identifier: str) -> str:
     words = re.sub(r"[_\-]+", " ", identifier).strip()

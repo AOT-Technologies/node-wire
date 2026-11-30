@@ -39,11 +39,20 @@ MASK = "••••••"
 
 
 class RunStore(Protocol):
-    async def next_run_number(self, circuit_id: str) -> int: ...
-    async def create_run(self, run: dict[str, Any], steps: list[dict[str, Any]]) -> None: ...
-    async def save_step(self, run_id: str, step: dict[str, Any]) -> None: ...
-    async def finish_run(self, run_id: str, fields: dict[str, Any]) -> None: ...
-    async def load_run(self, run_id: str) -> dict[str, Any] | None: ...
+    async def next_run_number(self, circuit_id: str) -> int:
+        """The next run number for ``circuit_id`` (1, 2, …)."""
+
+    async def create_run(self, run: dict[str, Any], steps: list[dict[str, Any]]) -> None:
+        """Record a new run and its steps."""
+
+    async def save_step(self, run_id: str, step: dict[str, Any]) -> None:
+        """Record one step's latest state."""
+
+    async def finish_run(self, run_id: str, fields: dict[str, Any]) -> None:
+        """Record how the run ended."""
+
+    async def load_run(self, run_id: str) -> dict[str, Any] | None:
+        """The run with its steps, or None."""
 
 
 Emit = Callable[[str, str, dict[str, Any]], None]

@@ -57,4 +57,5 @@ def test_warm_start_and_first_paint_budgets(
     fcp = page.evaluate(
         "() => new Promise(r => { const e = performance.getEntriesByName('first-contentful-paint')[0]; if (e) r(e.startTime); else new PerformanceObserver(l => r(l.getEntries()[0].startTime)).observe({type: 'paint', buffered: true}); })"
     )
-    assert fcp <= 150, f"first paint {fcp:.0f} ms"
+    paint_budget = float(os.environ.get("NW_PLAYGROUND_PAINT_BUDGET_MS", "150"))
+    assert fcp <= paint_budget, f"first paint {fcp:.0f} ms (budget {paint_budget:.0f} ms)"

@@ -15,6 +15,7 @@ passes a ``resolve`` callback that turns the id into a ``src/agents`` provider (
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -192,10 +193,8 @@ def _kill(proc: asyncio.subprocess.Process) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError):
-        try:
+        with contextlib.suppress(ProcessLookupError):  # already gone
             proc.kill()
-        except ProcessLookupError:
-            pass
 
 
 def _cli_model(model: str) -> str | None:
