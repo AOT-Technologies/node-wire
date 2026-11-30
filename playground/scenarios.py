@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 from dotenv import load_dotenv
 import os
 import asyncio
+from bindings.factory import ConnectorNotLoadedError
 from node_wire_runtime.base_connector import NestedConnectorActionError
 from node_wire_runtime.caller_identity import CallerIdentity
 from node_wire_runtime.errors import ErrorMapper
@@ -243,7 +244,7 @@ async def resolve_connector(
     except ValueError as exc:
         # Incomplete auth blocks (e.g. service_account without sa_json_secret).
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except RuntimeError as exc:
+    except ConnectorNotLoadedError as exc:
         # The connector is configured but not loaded (not in NW_ALLOWED_CONNECTORS): say so, not "500".
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
