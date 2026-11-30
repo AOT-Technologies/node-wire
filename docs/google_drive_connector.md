@@ -11,7 +11,7 @@ This document covers the Google Drive connector under `src/node_wire_google_driv
 1. **[Google Drive service account setup](#google-drive-service-account-setup)** — Create a GCP service account, enable the Drive API, configure `.env`, share a folder, and verify connectivity.
 2. **[Multi-tenancy](#multi-tenancy)** — Per-tenant Drive credentials and folders.
 3. **[User OAuth](#upstream_bearer)** — Optional: per-user Drive access by relaying the caller's own bearer token, instead of the shared service account.
-4. **[REST API reference](#rest-api-reference)** — All 49 operations (one REST route each), request/response shapes, and the platform error taxonomy.
+4. **[REST API reference](#rest-api-reference)** — All 50 operations (one REST route each), request/response shapes, and the platform error taxonomy.
 
 For **MCP** (for example, ToolHive), tools are named `google_drive_<action>` from the connector manifest (for example, `google_drive_drive_files_list`). Legacy dotted names (`google_drive.drive_files_list`) still work on `tools/call` but are not what `tools/list` advertises. End-to-end agent setup is documented in [toolhive_agent_scenario.md](toolhive_agent_scenario.md).
 
@@ -263,12 +263,12 @@ All requests go through:
 - Connector ID: `google_drive`
 - REST endpoint: `POST /connectors/google_drive/<action>` (for example, `POST /connectors/google_drive/drive_files_list`)
 
-Each operation uses `action` as a discriminator. The 49 actions (48 generated from Google's Drive v3 API, plus the hand-written `drive_files_upload`):
+Each operation uses `action` as a discriminator. The 50 actions (48 generated from Google's Drive v3 API, one of them, `drive_files_export`, hand-adjusted, plus the hand-written `drive_files_upload` and `drive_files_download`):
 
 | Group | Actions |
 |---|---|
 | About (1) | `drive_about_get` |
-| Files (13) | `drive_files_list`, `drive_files_get`, `drive_files_create`, `drive_files_upload`, `drive_files_update`, `drive_files_copy`, `drive_files_delete`, `drive_files_empty_trash`, `drive_files_export`, `drive_files_generate_ids`, `drive_files_list_labels`, `drive_files_modify_labels`, `drive_files_watch` |
+| Files (14) | `drive_files_list`, `drive_files_get`, `drive_files_create`, `drive_files_upload`, `drive_files_download`, `drive_files_update`, `drive_files_copy`, `drive_files_delete`, `drive_files_empty_trash`, `drive_files_export`, `drive_files_generate_ids`, `drive_files_list_labels`, `drive_files_modify_labels`, `drive_files_watch` |
 | Permissions (5) | `drive_permissions_list`, `drive_permissions_get`, `drive_permissions_create`, `drive_permissions_update`, `drive_permissions_delete` |
 | Comments (5) | `drive_comments_list`, `drive_comments_get`, `drive_comments_create`, `drive_comments_update`, `drive_comments_delete` |
 | Replies (5) | `drive_replies_list`, `drive_replies_get`, `drive_replies_create`, `drive_replies_update`, `drive_replies_delete` |
@@ -278,6 +278,10 @@ Each operation uses `action` as a discriminator. The 49 actions (48 generated fr
 | Changes and channels (4) | `drive_changes_get_start_page_token`, `drive_changes_list`, `drive_changes_watch`, `drive_channels_stop` |
 
 **Content, compared with the earlier hand-written connector:** `drive_files_upload` (new, hand-written) uploads a file with its content in one multipart request, up to 5 MB, with `content` (text) or `content_base64` (binary). `drive_files_create` and `drive_files_update` take `name`, `mime_type`, `description` and `parents` as JSON (so they make folders, rename and move files), and `trashed: true` on update moves a file to the trash (what the old delete did; the generated `drive_files_delete` is permanent, and a service account that is only an Editor of a shared drive may be refused). Shared drives are on by default (`supportsAllDrives`, and `includeItemsFromAllDrives` on list), as before. **Still not supported:** downloading file content, replacing the content of an existing file, and uploads over 5 MB (resumable). `drive_files_export` does not return binary formats correctly.
+
+**Download and export:** `drive_files_get` still returns a file's metadata as JSON. To read a file's content, use `drive_files_download` (a PDF, an image or an uploaded Word file: `files.get` with `alt=media`) or `drive_files_export` (a Google Doc, Sheet or Slide, in the MIME type you ask for, such as `text/plain`, `text/markdown` or `application/pdf`; see [Google's export formats](https://developers.google.com/workspace/drive/api/guides/ref-export-formats)). Both answer with `file_id`, `content_type`, `size`, `encoding` and `content`. Text comes back as the text itself (`encoding: utf-8`) and anything else as Base64 (`encoding: base64`): decode `content` to get the bytes. For a Google Doc, a `text/markdown` or `text/plain` export is much smaller for an agent than a PDF. A call returns at most 5 MB. Set `max_download_bytes` in the connector's entry in `connectors.yaml` to change that (Google itself limits an export to 10 MB). A bigger file fails with `DRIVE_CONTENT_TOO_LARGE` and is never held in memory. `acknowledgeAbuse` is never sent, so a file Drive flags as abusive is refused, with Drive's own reason in the message. Partial downloads, earlier revisions and Google's long-running `files.download` are not supported.
+
+**Using Drive for the lending workflow:** the agent needs to list and read the credit policy and upload the memo, and nothing else. The exposure profile `google-drive-lending` (`expose/google_drive/`) grants exactly `drive_files_list`, `drive_files_get`, `drive_files_export`, `drive_files_download` and `drive_files_upload`. It leaves out delete, trash (`drive_files_update` with `trashed`), copy, create, permissions and empty trash. Run the server with `NW_EXPOSE_PROFILE=google-drive-lending`. For a second lock inside Google, give the service account the narrower scopes `https://www.googleapis.com/auth/drive.readonly` and `https://www.googleapis.com/auth/drive.file` instead of the full `drive` scope (`drive.file` lets it write only files it created; check this against your own Drive before relying on it).
 
 Per-operation request and response schemas are generated from the connector's Pydantic
 models and published live — do not duplicate them here:

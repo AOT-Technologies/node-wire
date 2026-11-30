@@ -10,11 +10,15 @@ mapped by ``error_map`` rather than googleapiclient exceptions.
 
 from __future__ import annotations
 
+import base64
+import types
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+import yaml
 from pydantic import ValidationError
 
 import node_wire_runtime.rest as rest
@@ -26,6 +30,11 @@ from node_wire_google_drive.schema import (
     DriveFilesListInput,
     DriveFilesUpdateInput,
     DriveFilesUploadInput,
+)
+from node_wire_google_drive.schema import (
+    DriveFileContentOutput,
+    DriveFilesDownloadInput,
+    DriveFilesExportOutput,
 )
 from node_wire_runtime import SecretProvider
 from node_wire_runtime.auth import StaticTokenAuthProvider
@@ -427,8 +436,267 @@ async def test_update_sends_json_metadata_and_moves_between_folders(
 def test_the_hand_written_content_actions_are_present() -> None:
     """Regenerating logic.py and schema.py from the spec would drop these; this fails when it does."""
     assert "drive_files_upload" in GoogleDriveConnector.nw_action_metas()
+    assert "drive_files_download" in GoogleDriveConnector.nw_action_metas()
+    assert DriveFilesExportOutput is DriveFileContentOutput
     assert {"name", "mime_type", "description", "parents"} <= set(
         DriveFilesCreateInput.model_fields
     )
     assert {"name", "mime_type", "description"} <= set(DriveFilesUpdateInput.model_fields)
     assert "body" not in DriveFilesCreateInput.model_fields
+
+
+# ---- download (files.get with alt=media) and export: the bytes come back as text or Base64 ---------
+
+PDF = b"%PDF-1.7\n\xe2\xe3\xcf\xd3 binary \xff\xfe\x00\x01 stream"
+
+
+@pytest.fixture
+def drive(monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
+    """A mock Drive: `seen` are the requests, `state` is what it answers next."""
+    state: dict[str, Any] = {"status": 200, "content": b"", "headers": {}}
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(state["status"], content=state["content"], headers=state["headers"])
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(rest, "_shared_client", lambda _trust_env: client)
+    monkeypatch.setattr(rest, "assert_safe_destination", AsyncMock(return_value=None))
+    return types.SimpleNamespace(seen=seen, state=state)
+
+
+def _drive(**config: Any) -> GoogleDriveConnector:
+    secrets = MockSecretProvider()
+    return GoogleDriveConnector(
+        secret_provider=secrets,
+        config=config or None,
+        auth_provider=StaticTokenAuthProvider(
+            secret_provider=secrets, secret_key="GOOGLE_DRIVE_ACCESS_TOKEN"
+        ),
+    )
+
+
+async def test_download_returns_text_as_text(drive: types.SimpleNamespace) -> None:
+    drive.state.update(
+        content="Debt service coverage of at least 1.25 \u2713".encode(),
+        headers={"content-type": "text/plain; charset=utf-8"},
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "abc_123-X"})
+    assert result.success, result.message
+    assert result.data == {
+        "file_id": "abc_123-X",
+        "content_type": "text/plain",
+        "size": len("Debt service coverage of at least 1.25 \u2713".encode()),
+        "encoding": "utf-8",
+        "content": "Debt service coverage of at least 1.25 \u2713",
+    }
+    request = drive.seen[-1]
+    assert request.method == "GET"
+    assert request.url.path == "/drive/v3/files/abc_123-X"
+    assert dict(request.url.params) == {"alt": "media", "supportsAllDrives": "true"}
+    assert request.headers["Authorization"] == "Bearer ya29.dummy"
+    assert "acknowledgeAbuse" not in str(request.url)  # a file Drive flags as abusive must fail
+
+
+async def test_download_returns_binary_as_base64_that_decodes_to_the_same_bytes(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(content=PDF, headers={"content-type": "application/pdf"})
+    result = await _drive().run({"action": "drive_files_download", "fileId": "pdf1"})
+    assert result.success, result.message
+    assert result.data["encoding"] == "base64"
+    assert result.data["content_type"] == "application/pdf"
+    assert result.data["size"] == len(PDF)
+    assert base64.b64decode(result.data["content"]) == PDF
+
+
+async def test_download_sends_text_that_is_not_valid_utf8_as_base64(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(content=b"caf\xe9", headers={"content-type": "text/plain"})
+    result = await _drive().run({"action": "drive_files_download", "fileId": "latin1"})
+    assert result.success, result.message
+    assert result.data["encoding"] == "base64"
+    assert base64.b64decode(result.data["content"]) == b"caf\xe9"
+
+
+async def test_download_can_turn_shared_drives_off(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=b"x", headers={"content-type": "text/plain"})
+    await _drive().run(
+        {"action": "drive_files_download", "fileId": "f", "supportsAllDrives": False}
+    )
+    assert dict(drive.seen[-1].url.params)["supportsAllDrives"] == "false"
+
+
+@pytest.mark.parametrize("bad", ["../etc/passwd", "a/b", "id with space", "", "x" * 201])
+def test_download_file_id_is_checked(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        DriveFilesDownloadInput(fileId=bad)
+
+
+async def test_download_refuses_a_file_that_says_it_is_too_big(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(content=b"x" * 100, headers={"content-type": "application/pdf"})
+    result = await _drive(max_download_bytes=10).run(
+        {"action": "drive_files_download", "fileId": "big"}
+    )
+    assert not result.success
+    assert result.error_code == "DRIVE_CONTENT_TOO_LARGE"
+    assert result.error_category == ErrorCategory.BUSINESS
+    assert "max_download_bytes" in result.message
+
+
+async def test_download_stops_reading_when_a_stream_passes_the_cap(
+    drive: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No Content-Length: the cap is enforced while reading, not after the whole file arrived."""
+    consumed: list[int] = []
+
+    async def body() -> Any:
+        for i in range(1000):
+            consumed.append(i)
+            yield b"x" * 10
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, content=body()))
+    )
+    monkeypatch.setattr(rest, "_shared_client", lambda _trust_env: client)
+    result = await _drive(max_download_bytes=25).run(
+        {"action": "drive_files_download", "fileId": "stream"}
+    )
+    assert result.error_code == "DRIVE_CONTENT_TOO_LARGE"
+    assert len(consumed) < 10  # it read a few chunks, not all 1000
+
+
+async def test_download_uses_the_default_cap_when_the_setting_is_not_a_number(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(content=b"small", headers={"content-type": "text/plain"})
+    result = await _drive(max_download_bytes="lots").run(
+        {"action": "drive_files_download", "fileId": "f"}
+    )
+    assert result.success, result.message
+
+
+async def test_download_shows_drives_reason_when_the_file_cannot_be_downloaded(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(
+        status=403,
+        content=(
+            b'{"error": {"code": 403, "message": "Only files with binary content can be downloaded.",'
+            b' "errors": [{"reason": "fileNotDownloadable"}]}}'
+        ),
+        headers={"content-type": "application/json"},
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "doc1"})
+    assert not result.success
+    assert result.error_category == ErrorCategory.BUSINESS
+    assert "fileNotDownloadable" in result.message
+    assert "Only files with binary content" in result.message
+
+
+async def test_download_of_a_missing_file_is_a_business_error(drive: types.SimpleNamespace) -> None:
+    drive.state.update(status=404, content=b"not json", headers={"content-type": "text/plain"})
+    result = await _drive().run({"action": "drive_files_download", "fileId": "nope"})
+    assert not result.success
+    assert result.error_category == ErrorCategory.BUSINESS
+    assert "404" in result.message
+
+
+async def test_export_to_text_returns_the_text(drive: types.SimpleNamespace) -> None:
+    drive.state.update(
+        content=b"# Credit policy\n\nDSCR >= 1.25", headers={"content-type": "text/markdown"}
+    )
+    result = await _drive().run(
+        {"action": "drive_files_export", "fileId": "doc1", "mimeType": "text/markdown"}
+    )
+    assert result.success, result.message
+    assert result.data["encoding"] == "utf-8"
+    assert result.data["content"] == "# Credit policy\n\nDSCR >= 1.25"
+    request = drive.seen[-1]
+    assert request.url.path == "/drive/v3/files/doc1/export"
+    assert dict(request.url.params) == {"mimeType": "text/markdown"}  # no alt, no other parameter
+
+
+async def test_export_to_pdf_keeps_every_byte(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=PDF, headers={"content-type": "application/pdf"})
+    result = await _drive().run(
+        {"action": "drive_files_export", "fileId": "doc1", "mimeType": "application/pdf"}
+    )
+    assert result.success, result.message
+    assert result.data["encoding"] == "base64"
+    assert result.data["content_type"] == "application/pdf"
+    assert result.data["size"] == len(PDF)
+    assert base64.b64decode(result.data["content"]) == PDF  # it was corrupted into text before
+
+
+async def test_export_over_the_cap_is_refused(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=PDF * 10, headers={"content-type": "application/pdf"})
+    result = await _drive(max_download_bytes=20).run(
+        {"action": "drive_files_export", "fileId": "doc1", "mimeType": "application/pdf"}
+    )
+    assert result.error_code == "DRIVE_CONTENT_TOO_LARGE"
+
+
+async def test_export_shows_drives_reason_when_the_export_is_too_large(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(
+        status=403,
+        content=b'{"error": {"message": "This file is too large to be exported.", "errors": [{"reason": "exportSizeLimitExceeded"}]}}',
+        headers={"content-type": "application/json"},
+    )
+    result = await _drive().run(
+        {"action": "drive_files_export", "fileId": "doc1", "mimeType": "application/pdf"}
+    )
+    assert not result.success
+    assert "exportSizeLimitExceeded" in result.message
+
+
+async def test_export_quotes_the_file_id_into_the_path(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=b"x", headers={"content-type": "text/plain"})
+    await _drive().run({"action": "drive_files_export", "fileId": "a/b", "mimeType": "text/plain"})
+    assert drive.seen[-1].url.raw_path.split(b"?")[0] == b"/drive/v3/files/a%2Fb/export"
+
+
+async def test_the_metadata_get_is_unchanged_and_still_json_only(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(
+        content=b'{"id": "f1", "name": "Credit Policy"}',
+        headers={"content-type": "application/json"},
+    )
+    result = await _drive().run({"action": "drive_files_get", "fileid": "f1", "fields": "id,name"})
+    assert result.success, result.message
+    assert result.data["name"] == "Credit Policy"
+    refused = await _drive().run({"action": "drive_files_get", "fileid": "f1", "alt": "media"})
+    assert not refused.success  # content is only available through drive_files_download
+
+
+def test_the_lending_profile_is_only_what_the_prd_grants() -> None:
+    """PRD 5.8: read (list, metadata, download or export) and upload. No delete, trash or permissions."""
+    path = Path(__file__).resolve().parents[1] / "expose/google_drive/google-drive-lending.yaml"
+    actions = set(yaml.safe_load(path.read_text(encoding="utf-8"))["actions"])
+    assert actions == {
+        "drive_files_list",
+        "drive_files_get",
+        "drive_files_export",
+        "drive_files_download",
+        "drive_files_upload",
+    }
+    assert actions <= set(GoogleDriveConnector.nw_action_metas())
+
+
+async def test_download_error_without_a_drive_reason_still_fails_clearly(
+    drive: types.SimpleNamespace,
+) -> None:
+    drive.state.update(
+        status=500, content=b'{"error": {}}', headers={"content-type": "application/json"}
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "f"})
+    assert not result.success
+    assert "500" in result.message
+    assert "[" not in result.message  # nothing to add, so the message is the shared one

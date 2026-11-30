@@ -41,6 +41,8 @@ connectors:
   google_drive:
     enabled: true
     exposed_via: ["rest", "grpc", "mcp"]
+    # max_download_bytes: 5242880  # the most one drive_files_download or drive_files_export returns (default 5 MB)
+    # For the lending workflow run with NW_EXPOSE_PROFILE=google-drive-lending (expose/google_drive/)
     auth:
       provider: service_account
       sa_json_secret: GOOGLE_DRIVE_SA_JSON  # the service-account key: its JSON text, or a path to the file

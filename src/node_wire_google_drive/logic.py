@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
 import uuid
 from typing import ClassVar, Dict, Tuple, Type
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from pydantic import BaseModel
@@ -19,6 +20,8 @@ from node_wire_runtime.models import ErrorCategory
 from node_wire_runtime.tenant_persistence import declare_secret_shape
 
 from .schema import (
+    DriveFileContentOutput,
+    DriveFilesDownloadInput,
     DriveFilesUploadInput,
     DriveAboutGetInput,
     DriveAboutGetOutput,
@@ -121,6 +124,40 @@ from .schema import (
 
 logger = logging.getLogger("connectors.google_drive")
 
+_MAX_DOWNLOAD_BYTES = (
+    5 * 1024 * 1024
+)  # the default cap for one download or export (setting: max_download_bytes)
+_TEXT_TYPES = frozenset(
+    {"application/json", "application/xml", "application/javascript", "application/x-ndjson"}
+)
+
+
+class DriveContentTooLarge(ValueError):
+    """A download or export is bigger than the configured cap, so it was not returned."""
+
+
+def _is_text(content_type: str) -> bool:
+    main = content_type.split(";")[0].strip().lower()
+    return main.startswith("text/") or main in _TEXT_TYPES or main.endswith(("+json", "+xml"))
+
+
+def _drive_error(response: httpx.Response) -> httpx.HTTPStatusError:
+    """The shared status error with Drive's own reason added, for example cannotDownloadFile."""
+    error = _rest._status_error("GET", response)
+    try:
+        body = response.json()["error"]
+        reasons = ", ".join(
+            str(e["reason"])
+            for e in body.get("errors", [])[:3]
+            if isinstance(e, dict) and "reason" in e
+        )
+        detail = f"{reasons}: {str(body.get('message', ''))[:200]}".strip(": ")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return error
+    if not detail:
+        return error
+    return type(error)(f"{error} [{detail}]", request=error.request, response=error.response)
+
 
 class GoogleDriveConnector(RestConnector):
     """Generated OpenAPI connector ``google_drive``."""
@@ -140,6 +177,7 @@ class GoogleDriveConnector(RestConnector):
         httpx.ReadTimeout: (ErrorCategory.RETRYABLE, "HTTP_READ_TIMEOUT"),
         httpx.RequestError: (ErrorCategory.FATAL, "HTTP_REQUEST_ERROR"),
         httpx.HTTPStatusError: (ErrorCategory.BUSINESS, "HTTP_STATUS_ERROR"),
+        DriveContentTooLarge: (ErrorCategory.BUSINESS, "DRIVE_CONTENT_TOO_LARGE"),
     }
 
     @nw_action("drive_about_get")
@@ -381,6 +419,89 @@ class GoogleDriveConnector(RestConnector):
             body=answer,
         )
 
+    # Hand-written, not generated (see the note in schema.py): files.get with alt=media. The generated
+    # drive_files_get stays as it is for metadata: alt only allows json there and its answer must be JSON.
+    @nw_action("drive_files_download", http_method="GET", http_path="/files/{fileId}")
+    async def drive_files_download(
+        self, params: DriveFilesDownloadInput, *, trace_id: str
+    ) -> DriveFileContentOutput:
+        query = {
+            "alt": "media",
+            "supportsAllDrives": "true" if params.supports_all_drives else "false",
+        }
+        return await self._fetch_content(
+            f"/files/{quote(params.file_id, safe='')}", query, params.file_id, trace_id
+        )
+
+    def _download_limit(self) -> int:
+        configured = self.config.get("max_download_bytes")
+        return configured if isinstance(configured, int) and configured > 0 else _MAX_DOWNLOAD_BYTES
+
+    async def _fetch_content(
+        self, path: str, query: Dict[str, str], file_id: str, trace_id: str
+    ) -> DriveFileContentOutput:
+        """GET a file's bytes (a download or an export) and return them as text or Base64.
+
+        Simplified: the body is read in chunks and dropped as soon as it passes the cap, so a huge
+        file never sits in memory. acknowledgeAbuse is never sent: a file Drive flags as abusive fails.
+        Only sizes and types are logged, never names or content.
+        """
+        base = self.resolve_base_url().rstrip("/")
+        url = f"{base}{path}?{urlencode(query)}"
+        headers = {"Accept": "*/*"}
+        headers.update(self.resolve_static_headers())
+        for provider in self._auth_providers_for(None):
+            headers.update(await provider.get_headers())
+        limit = self._download_limit()
+        await _rest.assert_safe_destination(url)
+        data = bytearray()
+        client = _rest._shared_client(_rest.rest_trust_env())
+        async with client.stream(
+            "GET", url, headers=headers, timeout=float(os.getenv("NW_TIMEOUT", "30.0"))
+        ) as response:
+            if response.status_code >= 400:
+                await response.aread()
+                raise _drive_error(response)
+            declared = response.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > limit:
+                raise DriveContentTooLarge(
+                    f"The file is {declared} bytes, over the {limit} byte limit (setting max_download_bytes)"
+                )
+            async for chunk in response.aiter_bytes():
+                data += chunk
+                if len(data) > limit:
+                    raise DriveContentTooLarge(
+                        f"The file is over the {limit} byte limit (setting max_download_bytes)"
+                    )
+            content_type = (
+                (response.headers.get("content-type") or "application/octet-stream")
+                .split(";")[0]
+                .strip()
+            )
+        raw = bytes(data)
+        text = None
+        if _is_text(content_type):
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = None  # said to be text but is not valid UTF-8, so send it as binary
+        logger.info(
+            "Downloaded a file from Google Drive",
+            extra={
+                "trace_id": trace_id,
+                "connector_id": self.connector_id,
+                "bytes": len(raw),
+                "content_type": content_type,
+            },
+        )
+        return DriveFileContentOutput(
+            file_id=file_id,
+            content_type=content_type,
+            size=len(raw),
+            encoding="utf-8" if text is not None else "base64",
+            content=text if text is not None else base64.b64encode(raw).decode("ascii"),
+        )
+
     @nw_action("drive_files_generate_ids")
     async def drive_files_generate_ids(
         self, params: DriveFilesGenerateIdsInput, *, trace_id: str
@@ -573,16 +694,18 @@ class GoogleDriveConnector(RestConnector):
             trace_id=trace_id,
         )
 
+    # Hand-written, not generated (see the note in schema.py): the generated export answered with the
+    # body decoded as text, which corrupts a PDF. Only mimeType matters to Drive here; the standard
+    # system parameters on the input (alt, fields, ...) are ignored, since the answer is not JSON.
     @nw_action("drive_files_export")
     async def drive_files_export(
         self, params: DriveFilesExportInput, *, trace_id: str
     ) -> DriveFilesExportOutput:
-        return await self.execute_rest(
-            method="GET",
-            path_template="/files/{fileId}/export",
-            params=params,
-            output_model=DriveFilesExportOutput,
-            trace_id=trace_id,
+        return await self._fetch_content(
+            f"/files/{quote(params.fileid, safe='')}/export",
+            {"mimeType": params.mimetype},
+            params.fileid,
+            trace_id,
         )
 
     @nw_action("drive_files_list_labels")
