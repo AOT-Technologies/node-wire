@@ -27,11 +27,11 @@ export function ConfigurationTab({ id, detail, tenant, onShowDocs }: { id: strin
   }, [configs, selected]);
   const current = configs.find((c) => c.name === selected) ?? null;
   const [creatingFirst, setCreatingFirst] = useState(false);
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['connector', id] });
-    qc.invalidateQueries({ queryKey: ['connectors'] });
-    qc.invalidateQueries({ queryKey: ['tenants'] });
-  };
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['connector', id] }),
+    qc.invalidateQueries({ queryKey: ['connectors'] }),
+    qc.invalidateQueries({ queryKey: ['tenants'] }),
+  ]);
   if (!configs.length && selected !== NEW) setSelected(NEW);
   if (!configs.length && detail.editable && !creatingFirst) {
     return (
@@ -82,7 +82,9 @@ export function ConfigurationTab({ id, detail, tenant, onShowDocs }: { id: strin
           <EmptyState icon="settings" title="No config" body="Add this connector to config/connectors.yaml to configure it." />
         ) : (
           <ConfigForm key={selected} id={id} detail={detail} config={selected === NEW ? null : current} tenant={tenant}
-            onSaved={(name) => { setSelected(name); refresh(); }} onDeleted={() => { setSelected(NEW); refresh(); }} />
+            // Select a saved config only once the refetched list has it: selecting it first lets the
+            // effect above see a list without it and fall back to the first config.
+            onSaved={async (name) => { await refresh(); setSelected(name); }} onDeleted={() => { setSelected(NEW); void refresh(); }} />
         )}
       </Stack>
     </div>

@@ -308,7 +308,7 @@ class Engine:
                     )
                     continue
                 if sid == TRIGGER:
-                    rec = await self._settle(
+                    await self._settle(
                         run_id, records, sid, ord_, status="ok", output=mask(inputs), duration_ms=0
                     )
                     ctx["steps"][TRIGGER] = {"status": "ok", "output": inputs}

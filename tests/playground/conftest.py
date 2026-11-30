@@ -65,6 +65,8 @@ def server_env(data_dir: Path, **extra: str) -> dict[str, str]:
             "NW_CLAUDE_BIN": str(HERE / "stubs" / "claude_stub.py"),
             "NW_RATE_LIMIT_DISABLED": "true",
             "NW_PLAYGROUND_SECRETS_DIR": str(data_dir.parent / "secrets"),
+            # Not the checkout's config/tenants.yaml: every run starts with no saved configs.
+            "NW_TENANTS_PATH": str(data_dir.parent / "tenants.yaml"),
             "GROQ_API_KEY": "",
             "OPENAI_API_KEY": "",
             "ANTHROPIC_API_KEY": "",
@@ -75,15 +77,16 @@ def server_env(data_dir: Path, **extra: str) -> dict[str, str]:
 
 
 def start_server(env: dict[str, str], port: int) -> subprocess.Popen[bytes]:
-    log = open(Path(env["NW_PLAYGROUND_DATA_DIR"]).parent / f"server-{port}.log", "wb")  # noqa: SIM115
-    return subprocess.Popen(
-        ["uv", "run", "--no-sync", "nw", "playground", "--no-open", "--port", str(port)],
-        cwd=REPO,
-        env=env,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    # The server gets its own copy of the file descriptor, so ours can close right away.
+    with open(Path(env["NW_PLAYGROUND_DATA_DIR"]).parent / f"server-{port}.log", "wb") as log:
+        return subprocess.Popen(
+            ["uv", "run", "--no-sync", "nw", "playground", "--no-open", "--port", str(port)],
+            cwd=REPO,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 @pytest.fixture(scope="session")

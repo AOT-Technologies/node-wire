@@ -43,7 +43,8 @@ def test_try_it_runs_an_action(page_at: Any) -> None:
     page = page_at("/connectors/smtp?tab=docs")
     page.get_by_role("tab", name="Docs").click()
     page.get_by_label("Search actions").fill("validate_address")
-    page.get_by_text("validate_address_syntax").first.click()
+    # The Docs tab's code sample names the action too: click its row in the Actions list.
+    page.get_by_role("list", name="Actions").get_by_text("validate_address_syntax").click()
     page.get_by_label("Addresses").fill('["user@example.org"]')
     page.get_by_role("button", name="Run").click()
     page.get_by_text("Succeeded").wait_for()
