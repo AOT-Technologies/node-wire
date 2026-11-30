@@ -1,18 +1,16 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
-// Chat settings: the chat's model (from model connections the user adds here, keys encrypted by the
-// playground) and the connectors this chat may use.
+// Chat settings: the chat's model (from the shared AI models providers; the picker's last row opens
+// the AI models dialog) and the connectors this chat may use.
 import { Button, Dialog, Inline, LinkButton, Stack, Switch, Text, Tile } from '../../ui';
-import type { Models } from '../../lib/types';
 import type { ChatTool } from './chatQueries';
 import { connectorsOnLabel, transportLine } from './chatState';
-import { ModelConnections, ModelPicker } from './ModelPicker';
+import { ModelPicker } from '../models/ModelPicker';
 import css from './ChatPage.module.css';
 
 export interface ChatSettingsProps {
   open: boolean;
   onClose: () => void;
-  models: Models | undefined;
   model: string | null;
   onModel: (id: string) => void;
   tools: ChatTool[] | undefined;
@@ -21,7 +19,7 @@ export interface ChatSettingsProps {
   transport: string | null | undefined;
 }
 
-export function ChatSettings({ open, onClose, models, model, onModel, tools, tenant, onSwitch, transport }: ChatSettingsProps) {
+export function ChatSettings({ open, onClose, model, onModel, tools, tenant, onSwitch, transport }: ChatSettingsProps) {
   const on = (tools ?? []).filter((t) => t.enabled).length;
   return (
     <Dialog open={open} onClose={onClose} size="lg" title="Chat settings" description="Applies to this chat only."
@@ -34,8 +32,8 @@ export function ChatSettings({ open, onClose, models, model, onModel, tools, ten
       <Stack gap={8}>
         <Stack gap={4} as="section" aria-label="Model">
           <Text role="h3">Model</Text>
-          <ModelPicker models={models} model={model} onModel={onModel} />
-          <ModelConnections models={models} />
+          <ModelPicker kinds="connections" label="Model for this chat" value={model} onChange={onModel} />
+          <Text role="caption">Lists the models turned on in AI models.</Text>
         </Stack>
         <Stack gap={4} as="section" aria-label="Connectors the agent can use">
           <Inline gap={3} justify="between">

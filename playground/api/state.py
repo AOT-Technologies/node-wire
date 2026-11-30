@@ -162,10 +162,27 @@ class Playground:
         self.catalog = Catalog(factory_getter, exposure_getter)
         self.runs = DbRunStore(self.db)
         self.engine = Engine(
-            factory_getter, self.runs, self._emit_run, on_finished=self._run_finished
+            factory_getter,
+            self.runs,
+            self._emit_run,
+            on_finished=self._run_finished,
+            llm_resolver=self._llm_provider,
         )
         self.chat: Any = None  # playground.api.chat.ChatService, set in mount
         self.builds: Any = None  # playground.api.builds.BuildService, set in mount
+
+    async def _llm_provider(self, model_id: str) -> Any:
+        """A circuit LLM step's model from AI models: the provider behind ``local/<p>/<model>``;
+        for Claude Code (``claude/<model>``) only the check that the model is turned on."""
+        from playground.api.errors import validation
+        from playground.api.routes_models import check_model, resolve_provider
+
+        if model_id.startswith("local/"):
+            return await resolve_provider(self, model_id)
+        problem = await check_model(self, model_id, allow_claude=True)
+        if problem:
+            raise validation(problem)
+        return None
 
     def _emit_run(self, run_id: str, event: str, data: dict[str, Any]) -> None:
         self.hub.publish(f"run:{run_id}", event, data)

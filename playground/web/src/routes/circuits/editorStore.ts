@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Zustand holds only the live canvas; server data stays in TanStack Query. Autosave is a PUT
 // with the circuit's version (a stale version → 409 → the editor reloads).
+import { DEFAULT_LLM_MODEL } from '../../lib/aiModels';
 import { create } from 'zustand';
 import { addEdge, type Connection, type EdgeChangeset, type NodeChangeset, type XYPosition } from '@xyflow/react';
 import dagre from '@dagrejs/dagre';
@@ -114,7 +115,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     } else if (spec.kind === 'transform') {
       step = { id: newStepId('transform', ids), kind: 'transform', title: 'Transform', fields: { value: '' } };
     } else {
-      step = { id: newStepId('summarize', ids), kind: 'llm', action: 'summarize', model: 'sonnet', inputs: {}, on_error: 'stop' };
+      step = { id: newStepId('summarize', ids), kind: 'llm', action: 'summarize', model: DEFAULT_LLM_MODEL, inputs: {}, on_error: 'stop' };
     }
     const lowest = nodes.reduce((m, n) => Math.max(m, n.position.y), 0);
     const n: StepNode = { id: step.id, type: 'step', position: position ?? { x: 240, y: lowest + NODE_H + 60 }, data: { step }, selected: true };

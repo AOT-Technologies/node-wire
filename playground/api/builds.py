@@ -979,8 +979,14 @@ class BuildService:
         fields: dict[str, Any] = {}
         if "notes" in body:
             fields["notes"] = str(body["notes"] or "")[:8000]
-        if "model" in body and body["model"] in {m["id"] for m in claude_harness.MODELS}:
-            fields["model"] = body["model"]
+        if "model" in body:
+            from playground.api.routes_models import check_model
+
+            model = str(body["model"] or "").strip() or claude_harness.DEFAULT_MODEL
+            problem = await check_model(self.pg, model, allow_claude=True, anthropic_only=True)
+            if problem:
+                raise validation(problem)
+            fields["model"] = model
         return await self._patch_state(job_id, fields)
 
     async def review(self, job_id: str) -> dict[str, Any]:

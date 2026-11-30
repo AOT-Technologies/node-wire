@@ -46,6 +46,7 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.get("/status")
     async def status() -> dict[str, Any]:
+        from playground.api import models
         from playground.engine import llm
 
         proxy = os.environ.get("TOOLHIVE_MCP_URL", "").strip()
@@ -55,7 +56,7 @@ def build_router(pg: Playground) -> APIRouter:
             "default_tenant": "__default__",
             "mcp_transport": "proxy" if proxy else "in-process",
             "claude_available": llm.available(),
-            "llm_models": llm.MODELS,
+            "llm_models": [{"id": m["id"], "label": m["label"]} for m in models.CLAUDE_MODELS],
             "repo": "https://github.com/AOT-Technologies/node-wire",
         }
 

@@ -1,17 +1,23 @@
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-"""Chat model connections, managed in the playground (not from ``.env``).
+"""AI models: providers managed in the playground (not from ``.env``), shared by every agent.
 
-A connection is a provider (Groq, OpenAI or OpenAI-compatible, Anthropic, NVIDIA, OpenRouter or
-Ollama), a name, an endpoint and an API key. Adding one asks the provider for its model list with
-that key; every listed model (or a typed model id) can then be picked per chat. Keys are
-encrypted at rest (:mod:`playground.api.vault`) and never returned by the API.
+A provider (a ``local_models`` row) is a service (Groq, OpenAI or OpenAI-compatible, Anthropic,
+NVIDIA, OpenRouter or Ollama), a name, an endpoint and an API key. Saving one asks the service
+for what it serves (``catalog``); the user turns on the ``models`` that model pickers offer, and
+may add model ids the service didn't list. Keys are encrypted at rest
+(:mod:`playground.api.vault`) and never returned by the API.
 
-Chat model ids are ``local/<connection id>/<model>``.
+Model ids, the same in Chat, circuit LLM steps and Build with AI:
+
+* ``local/<provider id>/<model>``: a model turned on in a provider;
+* ``claude/<opus|sonnet|haiku>``: Claude Code on this server, with its own login (circuit LLM
+  steps and Build with AI only; Chat needs tool calling through a provider).
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping
 
 PROVIDERS: list[dict[str, Any]] = [
@@ -60,14 +66,102 @@ PROVIDERS: list[dict[str, Any]] = [
 ]
 KINDS = {p["kind"]: p for p in PROVIDERS}
 
+CLAUDE_MODELS = [
+    {"id": "claude/opus", "label": "Claude Opus", "cli": "opus"},
+    {"id": "claude/sonnet", "label": "Claude Sonnet", "cli": "sonnet"},
+    {"id": "claude/haiku", "label": "Claude Haiku", "cli": "haiku"},
+]
+CLAUDE_IDS = {m["id"] for m in CLAUDE_MODELS}
+PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+# Turned on when a provider is added, if the service lists them (else the first few it lists).
+RECOMMENDED = {
+    "anthropic": ("claude-sonnet-4-5", "claude-haiku-4-5"),
+    "openai": ("gpt-4o-mini", "gpt-4o"),
+    "groq": ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"),
+    "openrouter": ("openrouter/auto",),
+}
+ALL_ON_UP_TO = 5
 
-def options(rows: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Every model of every connection, as chat model options."""
+
+CLAUDE_CLI = "claude"
+CLAUDE_CATALOG = [m["cli"] for m in CLAUDE_MODELS]
+
+
+def claude_cli_model(model_id: str) -> str | None:
+    """``sonnet`` for ``claude/sonnet`` (any ``claude/<model>``, e.g. ``claude/claude-opus-4-1``),
+    and for a bare ``sonnet`` saved before model ids."""
+    if model_id.startswith("claude/"):
+        model = model_id.split("/", 1)[1]
+        return model if model and not any(ch.isspace() for ch in model) else None
+    if model_id in CLAUDE_CATALOG:
+        return model_id
+    return None
+
+
+def cli_view(
+    row: Mapping[str, Any] | None, *, binary: str | None, version: str | None
+) -> dict[str, Any]:
+    """The Claude Code connection for the browser (no row yet = every built-in model on)."""
     from playground.api.data import loads
 
+    on = loads(row["models"], []) if row else list(CLAUDE_CATALOG)
+    return {
+        "id": CLAUDE_CLI,
+        "label": "Claude Code",
+        "installed": binary is not None,
+        "binary": binary,
+        "version": version,
+        "models": on,
+        "catalog": list(CLAUDE_CATALOG),
+        "status": (row["status"] if row else None) or "untested",
+        "detail": row["detail"] if row else None,
+        "checked_at": row["checked_at"] if row else None,
+    }
+
+
+def claude_label(model: str) -> str:
+    known = next((m["label"] for m in CLAUDE_MODELS if m["cli"] == model), None)
+    return known or model
+
+
+def split_local(model_id: str) -> tuple[str, str] | None:
+    """``(provider id, model)`` for ``local/<provider>/<model>``, else None."""
+    parts = model_id.split("/", 2)
+    if len(parts) != 3 or parts[0] != "local" or not parts[1] or not parts[2]:
+        return None
+    return parts[1], parts[2]
+
+
+def provider_id_for(name: str, taken: set[str]) -> str:
+    """A unique provider id from its name (``Groq team`` → ``groq-team``)."""
+    base = re.sub(r"[^a-z0-9_-]+", "-", name.strip().lower()).strip("-_")[:36] or "provider"
+    if not base[0].isalnum():
+        base = "p" + base
+    pid, n = base, 2
+    while pid in taken:
+        pid, n = f"{base}-{n}", n + 1
+    return pid
+
+
+def default_enabled(kind: str, catalog: list[str]) -> list[str]:
+    """Which of a new provider's models start on: all of a short list, else the recommended."""
+    if len(catalog) <= ALL_ON_UP_TO:
+        return list(catalog)
+    rec = [m for m in RECOMMENDED.get(kind, ()) if m in catalog]
+    return rec or list(catalog[:3])
+
+
+def enabled_models(row: Mapping[str, Any]) -> list[str]:
+    from playground.api.data import loads
+
+    return [str(m) for m in loads(row["models"], [])]
+
+
+def options(rows: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Every model turned on in every provider, as model options."""
     out = []
     for row in rows:
-        for m in loads(row["models"], []):
+        for m in enabled_models(row):
             out.append(
                 {
                     "id": f"local/{row['id']}/{m}",
@@ -84,7 +178,7 @@ def options(rows: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 
 def connection_view(row: Mapping[str, Any]) -> dict[str, Any]:
-    """A connection for the browser: never the key, only whether one is saved."""
+    """A provider for the browser: never the key, only a hint of it and whether one is saved."""
     from playground.api.data import loads
 
     return {
@@ -92,18 +186,60 @@ def connection_view(row: Mapping[str, Any]) -> dict[str, Any]:
         "name": row["name"],
         "kind": row["kind"],
         "endpoint": row["endpoint"],
-        "models": loads(row["models"], []),
+        "models": enabled_models(row),
+        "catalog": loads(row["catalog"], []),
+        "status": row["status"] or "untested",
+        "checked_at": row["checked_at"],
         "has_key": bool(row["api_key_enc"]),
+        "key_hint": _key_hint(row["api_key_enc"]),
     }
 
 
-def check_model_id(model_id: str, connection_ids: set[str]) -> str | None:
-    """Why ``model_id`` can't be a chat's model, or None."""
-    parts = model_id.split("/", 2)
-    if len(parts) != 3 or parts[0] != "local" or not parts[2]:
-        return "Pick a model from a connection you've added in Chat settings."
-    if parts[1] not in connection_ids:
-        return "That model connection was removed; add it again in Chat settings."
+def _key_hint(enc: str | None) -> str | None:
+    """``••••8f2a``: the last four characters of the saved key, so the user can recognise it."""
+    if not enc:
+        return None
+    from playground.api import vault
+
+    try:
+        key = vault.decrypt(enc)
+    except ValueError:
+        return "saved"
+    return "••••" + key[-4:] if len(key) >= 12 else "saved"
+
+
+def check_model_id(
+    model_id: str,
+    providers: Mapping[str, Mapping[str, Any]],
+    *,
+    allow_claude: bool = False,
+    anthropic_only: bool = False,
+    claude_models: list[str] | None = None,
+) -> str | None:
+    """Why ``model_id`` can't be used, or None. ``providers`` maps provider id → row;
+    ``claude_models`` are the Claude Code models turned on (None = don't check)."""
+    cli = claude_cli_model(model_id)
+    if allow_claude and cli:
+        if claude_models is not None and cli not in claude_models:
+            return f"{claude_label(cli)} is turned off in Claude Code. Pick another model or turn it back on in AI models."
+        return None
+    local = split_local(model_id)
+    if local is None:
+        return (
+            "Pick a Claude Code model or a model turned on in AI models."
+            if allow_claude
+            else "Pick a model turned on in AI models."
+        )
+    pid, model = local
+    row = providers.get(pid)
+    if row is None:
+        return f"The provider {pid} was removed. Pick another model."
+    if anthropic_only and row["kind"] != "anthropic":
+        return "Only Claude models can run this agent: Claude Code or an Anthropic provider."
+    if model not in enabled_models(row):
+        return (
+            f"{model} is turned off in {pid}. Pick another model or turn it back on in AI models."
+        )
     return None
 
 

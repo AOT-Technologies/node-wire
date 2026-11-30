@@ -3,7 +3,9 @@
 // Inspector: the selected step's settings. Inputs are a literal or one ctx path ({ } binds a path).
 import { useId, useMemo, useState } from 'react';
 import { Button, Callout, Chip, Combobox, EmptyState, Field, IconButton, Inline, LinkButton, NativeSelect, Segmented, Select, Stack, StatusIcon, Switch, Text, TextArea, TextInput } from '../../ui';
-import { useConnector, useStatus } from '../../lib/queries';
+import { useConnector } from '../../lib/queries';
+import { DEFAULT_LLM_MODEL, normalizeModelId, splitLocal } from '../../lib/aiModels';
+import { ModelPicker } from '../models/ModelPicker';
 import type { CondOp, StepDef, StepRun, TriggerInput, Value } from '../../lib/types';
 import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
 import { useEditor } from './editorStore';
@@ -179,13 +181,15 @@ function OnError({ step }: { step: StepDef }) {
 }
 
 function LlmFields({ step }: { step: StepDef }) {
-  const models = useStatus().data?.llm_models ?? [{ id: 'sonnet', label: 'Claude Sonnet' }];
   const update = (patch: Partial<StepDef>) => useEditor.getState().updateStep(step.id, patch);
   const info = LLM_ACTIONS[step.action ?? 'summarize'];
   const lookup: ActionLookup = () => undefined;
   return (
     <>
-      <Select label="Model" value={step.model ?? 'sonnet'} onValueChange={(m) => update({ model: m })} items={models.map((m) => ({ value: m.id, label: m.label }))} />
+      <Stack gap={2}>
+        <Text role="label" as="span">Model</Text>
+        <ModelPicker kinds="all" label="Model for this LLM step" value={normalizeModelId(step.model) || DEFAULT_LLM_MODEL} onChange={(m) => update({ model: m })} />
+      </Stack>
       <Segmented label="Action" value={step.action ?? 'summarize'} onChange={(a) => update({ action: a, inputs: { text: step.inputs?.text ?? '' } })}
         options={[{ value: 'summarize', label: 'Summarize' }, { value: 'extract', label: 'Extract fields' }]} />
       {info.inputs.map((inp) => (
@@ -197,7 +201,9 @@ function LlmFields({ step }: { step: StepDef }) {
             : <ValueInput stepId={step.id} label={inp.key} value={step.inputs?.[inp.key]} type={inp.type} lookup={lookup} onChange={(v) => useEditor.getState().setInput(step.id, inp.key, v)} />}
         </Stack>
       ))}
-      <Callout kind="info">The step's text is sent to Anthropic through your Claude Code login (no tools, nothing else).</Callout>
+      <Callout kind="info">{splitLocal(step.model)
+        ? `The step's text is sent to ${splitLocal(step.model)?.provider}, a provider from AI models (no tools, nothing else).`
+        : 'The step\'s text is sent to Anthropic through the server\'s Claude Code login (no tools, nothing else).'}</Callout>
       <OnError step={step} />
     </>
   );

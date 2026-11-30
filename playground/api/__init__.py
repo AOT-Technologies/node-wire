@@ -34,7 +34,13 @@ def mount(
     app: FastAPI, *, factory_getter: Callable[[], Any], exposure_getter: Callable[[], Any]
 ) -> Any:
     global _current
-    from playground.api import routes_builds, routes_chat, routes_circuits, routes_connectors
+    from playground.api import (
+        routes_builds,
+        routes_chat,
+        routes_circuits,
+        routes_connectors,
+        routes_models,
+    )
     from playground.api.builds import BuildService
     from playground.api.chat import ChatService
     from playground.api.guard import SameOriginMiddleware
@@ -50,6 +56,7 @@ def mount(
     api = APIRouter(prefix=API_PREFIX, tags=["playground"], include_in_schema=True)
     api.include_router(routes_connectors.build_router(pg))
     api.include_router(routes_circuits.build_router(pg))
+    api.include_router(routes_models.build_router(pg))
     api.include_router(routes_chat.build_router(pg))
     api.include_router(routes_builds.build_router(pg))
     app.include_router(api)

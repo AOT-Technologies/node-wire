@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
 // The React Flow node: the library's StepCard plus handles (in; ok/error or true/false).
+import { modelShortName } from '../lib/aiModels';
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Icon } from '../ui';
@@ -40,7 +41,7 @@ function StepNodeView({ id, data, selected }: NodeProps<StepNodeT>) {
   else if (!step) sub = (data.inputs ?? []).map((i) => i.key).join(', ') || 'no run inputs';
   else if (step.kind === 'condition') sub = `${step.rules?.length ?? 0} rule${step.rules?.length === 1 ? '' : 's'} · ${step.match ?? 'all'}`;
   else if (step.kind === 'transform') sub = `${Object.keys(step.fields ?? {}).length} fields`;
-  else if (step.kind === 'llm') sub = step.model ?? 'sonnet';
+  else if (step.kind === 'llm') sub = modelShortName(step.model);
   else sub = `config: ${!step.config || step.config === TENANT_DEFAULT ? 'tenant default' : step.config}`;
   const badge = status === 'ok' && r?.result != null ? String(r.result) : undefined;
   const isCond = step?.kind === 'condition';

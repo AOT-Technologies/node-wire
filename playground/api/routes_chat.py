@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-"""Chat routes: chats, messages (+ SSE), stop, tool-call retry, and model connections."""
+"""Chat routes: chats, messages (+ SSE), stop, tool-call retry. Providers: routes_models."""
 
 from __future__ import annotations
 
@@ -10,9 +10,10 @@ from typing import Any
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import StreamingResponse
 
-from playground.api import models, sse, vault
+from playground.api import models, sse
 from playground.api.data import dumps, new_id, now
 from playground.api.errors import not_found, validation
+from playground.api.routes_models import check_model
 from playground.api.state import Playground, tenant_of
 
 
@@ -20,91 +21,9 @@ def build_router(pg: Playground) -> APIRouter:
     r = APIRouter()
     chat = pg.chat
 
-    async def connections() -> list[Any]:
-        return await pg.db.all("SELECT * FROM local_models ORDER BY name")
-
-    async def model_options() -> dict[str, Any]:
-        rows = await connections()
-        options = models.options(rows)
-        return {
-            "options": options,
-            "default": options[0]["id"] if options else None,
-            "kinds": models.PROVIDERS,
-            "local_models": [models.connection_view(x) for x in rows],
-        }
-
-    async def connection_ids() -> set[str]:
-        return {x["id"] for x in await pg.db.all("SELECT id FROM local_models")}
-
-    @r.get("/models")
-    async def list_models() -> dict[str, Any]:
-        return await model_options()
-
-    @r.post("/local-models/discover")
-    async def discover(body: dict = Body(...)) -> dict[str, Any]:
-        """Try a connection before saving it: the provider's model list for this key."""
-        return await models.discover(
-            str(body.get("kind") or "ollama"),
-            str(body.get("endpoint") or ""),
-            str(body.get("api_key") or ""),
-        )
-
-    @r.post("/local-models", status_code=201)
-    async def add_connection(body: dict = Body(...)) -> dict[str, Any]:
-        """Add a model connection. The API key is encrypted before it is stored."""
-        kind = str(body.get("kind") or "ollama")
-        name = str(body.get("name") or "").strip()
-        endpoint = str(body.get("endpoint") or "").strip()
-        api_key = str(body.get("api_key") or "")
-        if kind not in models.KINDS:
-            raise validation(f"Unknown provider {kind}")
-        if not name:
-            raise validation("name is required")
-        if kind == "ollama" and not endpoint:
-            raise validation("endpoint is required")
-        found = await models.discover(kind, endpoint, api_key)
-        if found["error"]:
-            raise validation(found["error"])
-        enc = vault.encrypt(api_key.strip()) if api_key.strip() else None
-        lm_id = new_id("lm")
-        try:
-            await pg.db.execute(
-                "INSERT INTO local_models (id, name, kind, endpoint, models, api_key_enc, created_at)"
-                " VALUES (?,?,?,?,?,?,?)",
-                (lm_id, name[:60], kind, found["base_url"], dumps(found["models"]), enc, now()),
-            )
-        except Exception:  # sqlite3.IntegrityError: name taken
-            raise validation(f"A model connection named {name} already exists") from None
-        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
-        return models.connection_view(row)
-
-    @r.post("/local-models/{lm_id}/refresh")
-    async def refresh_connection(lm_id: str, body: dict = Body(default={})) -> dict[str, Any]:
-        """Re-read the provider's model list; a new ``api_key`` replaces the saved one."""
-        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
-        if row is None:
-            raise not_found("model connection")
-        new_key = str(body.get("api_key") or "").strip()
-        try:
-            key = new_key or (vault.decrypt(row["api_key_enc"]) if row["api_key_enc"] else "")
-        except ValueError as exc:
-            raise validation(str(exc)) from None
-        found = await models.discover(row["kind"], row["endpoint"], key)
-        if found["error"]:
-            raise validation(found["error"])
-        enc = vault.encrypt(new_key) if new_key else row["api_key_enc"]
-        await pg.db.execute(
-            "UPDATE local_models SET models=?, api_key_enc=? WHERE id=?",
-            (dumps(found["models"]), enc, lm_id),
-        )
-        row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (lm_id,))
-        return models.connection_view(row)
-
-    @r.delete("/local-models/{lm_id}")
-    async def delete_local_model(lm_id: str) -> dict[str, Any]:
-        if not await pg.db.execute("DELETE FROM local_models WHERE id=?", (lm_id,)):
-            raise not_found("model connection")
-        return {"deleted": lm_id}
+    async def default_model() -> str | None:
+        options = models.options(await pg.db.all("SELECT * FROM local_models ORDER BY name"))
+        return options[0]["id"] if options else None
 
     @r.get("/chats")
     async def list_chats() -> dict[str, Any]:
@@ -115,10 +34,9 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.post("/chats", status_code=201)
     async def create_chat(body: dict = Body(default={})) -> dict[str, Any]:
-        opts = await model_options()
-        model = body.get("model") or opts["default"]
+        model = body.get("model") or await default_model()
         if body.get("model"):
-            problem = models.check_model_id(str(model), await connection_ids())
+            problem = await check_model(pg, str(model))
             if problem:
                 raise validation(problem)
         chat_id, stamp = new_id("chat"), now()
@@ -143,7 +61,7 @@ def build_router(pg: Playground) -> APIRouter:
             params.append(title[:80])
         if "model" in body:
             model_id = str(body["model"] or "").strip()
-            problem = models.check_model_id(model_id, await connection_ids())
+            problem = await check_model(pg, model_id)
             if problem:
                 raise validation(problem)
             sets.append("model=?")

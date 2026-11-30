@@ -539,10 +539,194 @@ def test_chat_model_must_come_from_a_connection(
     assert chat.status_code == 201
     cid = chat.json()["id"]
     other = model_id.rsplit("/", 1)[0] + "/any-typed-model"
+    # A model id the provider didn't list must be turned on in AI models first.
+    off = client.patch(f"/playground/api/chats/{cid}", json={"model": other})
+    assert off.status_code == 400 and "turned off" in off.json()["message"]
+    pid = model_id.split("/")[1]
+    on = client.get("/playground/api/models").json()["local_models"]
+    enabled = next(c for c in on if c["id"] == pid)["models"]
+    client.patch(
+        f"/playground/api/local-models/{pid}", json={"models": enabled + ["any-typed-model"]}
+    )
     ok = client.patch(f"/playground/api/chats/{cid}", json={"model": other})
     assert ok.status_code == 200 and ok.json()["model"] == other
     bad = client.patch(f"/playground/api/chats/{cid}", json={"model": "local/lm_missing/x"})
     assert bad.status_code == 400
+    # Chat needs tool calling through a provider: Claude Code models are for circuits and builds.
+    assert (
+        client.patch(f"/playground/api/chats/{cid}", json={"model": "claude/sonnet"}).status_code
+        == 400
+    )
+
+
+def test_ai_models_providers_turn_models_on_test_and_remove(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import models
+
+    catalog = [f"m-{i}" for i in range(8)] + ["gpt-4o-mini"]
+    answer: dict[str, Any] = {"error": None}
+
+    async def fake_discover(kind: str, endpoint: str, api_key: str) -> dict[str, Any]:
+        if answer["error"]:
+            return {"models": [], "base_url": None, "error": answer["error"]}
+        return {
+            "models": catalog,
+            "base_url": endpoint or "https://api.openai.com/v1",
+            "error": None,
+        }
+
+    monkeypatch.setattr(models, "discover", fake_discover)
+    made = client.post(
+        "/playground/api/local-models",
+        json={"kind": "openai", "name": "OpenAI Team", "api_key": "sk-test-0123456789abcd"},
+    )
+    assert made.status_code == 201
+    prov = made.json()
+    pid = prov["id"]
+    # A slug id from the name, a long catalog keeps only the recommended model on.
+    assert pid.startswith("openai-team") and prov["status"] == "ok"
+    assert prov["catalog"] == catalog and prov["models"] == ["gpt-4o-mini"]
+    assert prov["key_hint"] == "••••abcd" and "sk-test" not in made.text
+    dup = client.post(
+        "/playground/api/local-models",
+        json={"kind": "openai", "name": "OpenAI Team", "api_key": "sk-test-0123456789abcd"},
+    )
+    assert dup.status_code == 400
+
+    listing = client.get("/playground/api/models").json()
+    assert f"local/{pid}/gpt-4o-mini" in {o["id"] for o in listing["options"]}
+    assert f"local/{pid}/m-0" not in {o["id"] for o in listing["options"]}
+    assert {m["id"] for m in listing["claude"]} == {"claude/opus", "claude/sonnet", "claude/haiku"}
+
+    bad = client.patch(f"/playground/api/local-models/{pid}", json={"models": ["has space"]})
+    assert bad.status_code == 400
+    turned = client.patch(
+        f"/playground/api/local-models/{pid}", json={"models": ["m-1", "custom-x", "m-1"]}
+    )
+    assert turned.json()["models"] == ["m-1", "custom-x"]
+
+    # A failed test (no new credentials) is saved as the status, not an error.
+    answer["error"] = "The provider rejected the API key."
+    tested = client.post(f"/playground/api/local-models/{pid}/refresh", json={})
+    assert tested.status_code == 200
+    assert tested.json()["status"] == "fail" and tested.json()["error"] == answer["error"]
+    # Editing credentials that fail changes nothing.
+    edit = client.post(f"/playground/api/local-models/{pid}/refresh", json={"api_key": "sk-bad"})
+    assert edit.status_code == 400
+    answer["error"] = None
+    edit = client.post(
+        f"/playground/api/local-models/{pid}/refresh", json={"api_key": "sk-new-key-99998888"}
+    )
+    assert edit.json()["status"] == "ok" and edit.json()["key_hint"] == "••••8888"
+    assert edit.json()["models"] == ["m-1", "custom-x"]  # turned-on models survive a re-test
+
+    assert client.delete(f"/playground/api/local-models/{pid}").status_code == 200
+    gone = client.post("/playground/api/chats", json={"model": f"local/{pid}/m-1"})
+    assert gone.status_code == 400 and "was removed" in gone.json()["message"]
+
+
+def test_llm_step_runs_on_a_provider_model() -> None:
+    from playground.engine import llm
+
+    class Reply:
+        content = '```json\n{"name": "Ada"}\n```'
+        usage = None
+
+    class Provider:
+        def __init__(self) -> None:
+            self.seen: list[Any] = []
+
+        def chat_with_tools(self, messages: list[Any], tools: list[Any]) -> Reply:
+            self.seen.append((messages, tools))
+            return Reply()
+
+    provider = Provider()
+    asked: list[str] = []
+
+    async def resolve(model_id: str) -> Provider:
+        asked.append(model_id)
+        return provider
+
+    out = asyncio.run(
+        llm.run_llm(
+            "extract",
+            "local/groq/llama",
+            {"text": "Ada", "schema": {"type": "object"}},
+            resolve=resolve,
+        )
+    )
+    assert out["data"] == {"name": "Ada"} and out["model"] == "local/groq/llama"
+    assert asked == ["local/groq/llama"] and provider.seen[0][1] == []
+
+    async def refused(model_id: str) -> Provider:
+        raise ValueError("llama is turned off in groq.")
+
+    with pytest.raises(llm.LlmError) as err:
+        asyncio.run(llm.run_llm("summarize", "local/groq/llama", {"text": "x"}, resolve=refused))
+    assert err.value.code == "LLM_MODEL_UNAVAILABLE" and "turned off" in err.value.message
+
+
+def test_claude_code_connection_test_and_models(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.engine import llm
+
+    stub = Path(__file__).parent / "playground" / "stubs" / "claude_stub.py"
+    monkeypatch.setenv("NW_CLAUDE_BIN", str(stub))
+    listing = client.get("/playground/api/models").json()
+    cli = listing["cli"][0]
+    assert cli["id"] == "claude" and cli["installed"] and cli["version"] == "9.9.9"
+    assert cli["catalog"] == ["opus", "sonnet", "haiku"] and listing["claude_available"]
+
+    tested = client.post("/playground/api/cli/claude/test").json()
+    assert tested["status"] == "ok" and tested["error"] is None
+
+    async def logged_out(model: str = "haiku", timeout: float = 90.0) -> str:
+        return "Claude Code isn't logged in. Run `claude` once to log in."
+
+    monkeypatch.setattr(llm, "check_login", logged_out)
+    failed = client.post("/playground/api/cli/claude/test").json()
+    assert failed["status"] == "fail" and "logged in" in failed["detail"]
+
+    assert client.patch("/playground/api/cli/claude", json={"models": ["a b"]}).status_code == 400
+    on = client.patch(
+        "/playground/api/cli/claude", json={"models": ["haiku", "claude-opus-4-1"]}
+    ).json()
+    assert on["models"] == ["haiku", "claude-opus-4-1"]
+    assert [m["id"] for m in client.get("/playground/api/models").json()["claude"]] == [
+        "claude/haiku",
+        "claude/claude-opus-4-1",
+    ]
+
+    async def run(model: str) -> Any:
+        from playground.api import current
+
+        return await current()._llm_provider(model)
+
+    assert asyncio.run(run("claude/claude-opus-4-1")) is None
+    with pytest.raises(Exception, match="turned off in Claude Code"):
+        asyncio.run(run("claude/sonnet"))
+    with pytest.raises(Exception, match="turned off in Claude Code"):
+        asyncio.run(run("sonnet"))  # saved before model ids
+    client.patch("/playground/api/cli/claude", json={"models": ["opus", "sonnet", "haiku"]})
+
+
+def test_build_agent_model_is_claude_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import claude_harness, current
+
+    pg = current()
+    assert asyncio.run(claude_harness.agent_model(pg, "claude/opus")) == ("opus", {})
+    assert asyncio.run(claude_harness.agent_model(pg, "sonnet")) == (
+        "sonnet",
+        {},
+    )  # saved before ids
+    groq = _connection_model(client, monkeypatch, name="Groq for build")
+    with pytest.raises(Exception) as err:
+        asyncio.run(claude_harness.agent_model(pg, groq))
+    assert "Only Claude models" in str(err.value)
 
 
 def test_discover_lists_a_hosted_providers_models(monkeypatch: pytest.MonkeyPatch) -> None:

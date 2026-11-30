@@ -85,28 +85,64 @@ database.
 
 The tenant switcher in the header drives every screen.
 
-### Chat
+### AI models
 
-Chat models come from model connections you add in Chat settings (the settings chip in the
-message box). The playground does not read provider keys from `.env`.
+Every agent in the playground (Chat, circuit LLM steps and Build with AI) picks its model from
+one shared list, managed in **AI models** (the button in the header, or the last row of any model
+picker). The playground does not read provider keys from `.env`.
 
-To add a model connection, follow these steps:
+To add a provider, follow these steps:
 
-1. Select **Add model**.
-2. Pick the provider: Groq, OpenAI (or an OpenAI-compatible gateway), Anthropic, NVIDIA,
-   OpenRouter, or Ollama.
-3. Enter the API key (Ollama needs none) and, for OpenAI-compatible gateways, NVIDIA, OpenRouter
-   or Ollama, the endpoint URL if it isn't the default.
-4. Select **Discover models**. The server asks the provider for its model list with that key.
-5. Select **Save**.
+1. Select **AI models**, then **Add provider**.
+2. Pick the service: Anthropic, OpenAI (or an OpenAI-compatible gateway), Groq, OpenRouter,
+   NVIDIA, or Ollama.
+3. Name it (lowercase, for example `anthropic-team`; the name can't change later), enter the API
+   key (Ollama needs none) and, for OpenAI-compatible gateways or Ollama, the URL if it isn't the
+   default.
+4. Select **Test and save provider**. The server asks the service for its model list with those
+   credentials and saves the provider only if that works.
 
-Then pick any model the connection listed, or type a model id it didn't list. Each connection can
-refresh its model list, replace its key, or be removed.
+Then, in the provider's page, turn on the models the pickers should offer (a short list starts all
+on; a long one starts with a few recommended models), or add a model id the service didn't list.
+**Test connection** re-reads the list; **Edit** replaces the credentials; **Remove provider**
+deletes it and its key. The header button shows a dot when a provider failed its last test or has
+no model turned on.
+
+**Claude** can be connected two ways, and you can set up both. In **Add provider**, select
+**Claude**, then choose how to connect:
+
+- **API key**: an Anthropic API key, saved like any other provider (encrypted). Its models work in
+  Chat, circuit LLM steps and Build with AI.
+- **Claude Code CLI**: the `claude` CLI on the machine that runs the playground, with the account
+  signed in there; no key is stored. Its models work in circuit LLM steps and Build with AI (Chat
+  needs an API key, because it calls connector tools through the provider's API). To connect it,
+  sign in once on that machine (run `claude` and use `/login`), then select **Test connection** on
+  its page; the test sends one short prompt with Claude Haiku and no tools. On the same page, turn
+  the Claude models on or off, or add a full model id (for example `claude-opus-4-1`) to pin a
+  version. The playground finds the CLI as `claude` on `PATH`, or at `NW_CLAUDE_BIN`.
+
+Claude Code then stays at the top of AI models, under **CLI on this server**.
+
+Model ids are `local/<provider>/<model>` for provider models and `claude/<model>` for Claude Code
+(`opus`, `sonnet`, `haiku` or a full model id). What each picker lists:
+
+| Where | Lists |
+| --- | --- |
+| Chat | Provider models only (the chat agent calls tools through the provider) |
+| Circuit LLM step | Claude Code models and provider models |
+| Build with AI | Claude Code models, and the models of Anthropic providers (Claude Code then runs with that provider's API key) |
+
+A picker whose model was turned off (in a provider or in Claude Code), or whose provider was
+removed, says so and asks for another model; the server refuses to run it.
 
 The API key is encrypted with a key file in `~/.node-wire/playground` (`NW_PLAYGROUND_SECRETS_DIR`
-overrides) before it is stored in the playground database, and the API never returns it. A custom
-endpoint must be a public host. For Ollama, a non-public URL is allowed only for the local default
-or the server's `OLLAMA_BASE_URL`.
+overrides) before it is stored in the playground database, and the API never returns it (only its
+last four characters). A custom endpoint must be a public host. For Ollama, a non-public URL is
+allowed only for the local default or the server's `OLLAMA_BASE_URL`.
+
+### Chat
+
+A chat uses the model picked in Chat settings (the settings chip in the message box).
 
 Tools run through node-wire's MCP server in-process. Set `TOOLHIVE_MCP_URL` to go through the
 ToolHive proxy instead; if the proxy is unreachable you get an error, not a silent fallback. Write
@@ -122,8 +158,10 @@ in `playground/templates/`.
 - Retries happen only inside the runtime (retryable errors, up to 3 attempts). The engine adds none.
 - The error view shows the node-wire error code, category, message and trace id. It never shows a
   traceback or a raw vendor response.
-- An LLM step runs Claude Code headless (`claude -p`, no tools) with your own Claude login. Its
-  input text goes to Anthropic. The binary is `claude` on `PATH`, or `NW_CLAUDE_BIN`.
+- An LLM step runs on the model picked in the step: Claude Code headless (`claude -p`, no tools)
+  with your own Claude login, or a provider model from AI models (one completion, no tools). Its
+  input text goes to that model's service. The Claude binary is `claude` on `PATH`, or
+  `NW_CLAUDE_BIN`.
 
 ### Build a connector
 

@@ -24,12 +24,7 @@ from playground.engine.llm import claude_bin
 
 STAGE_TIMEOUT = 600.0
 TURN_CAP = 80
-MODELS = [
-    {"id": "sonnet", "label": "Claude Sonnet"},
-    {"id": "opus", "label": "Claude Opus"},
-    {"id": "haiku", "label": "Claude Haiku"},
-]
-DEFAULT_MODEL = "sonnet"
+DEFAULT_MODEL = "claude/sonnet"
 SKILL_DIR = REPO / "nw-connector-builder" / "skills" / "build-node-wire-connector"
 CHECKLIST = [
     {"id": "read", "label": "Read the resources"},
@@ -240,9 +235,8 @@ async def _run_stage(
     job["state"]["workdir"] = str(work)
     await svc.save(job)
     stream = _Stream(svc, job_id, stage)
-    argv = argv_for(
-        job["state"].get("model") or DEFAULT_MODEL, job.get("session_id") if resume else None
-    )
+    cli_model, key_env = await agent_model(svc.pg, job["state"].get("model") or DEFAULT_MODEL)
+    argv = argv_for(cli_model, job.get("session_id") if resume else None)
     env = {
         k: v
         for k, v in os.environ.items()
@@ -257,9 +251,33 @@ async def _run_stage(
         timeout=STAGE_TIMEOUT,
         stdin=prompt.encode(),
         on_stdout_line=stream.on_line,
-        env=_clean_env(env),
+        env={**_clean_env(env), **key_env},
     )
     return stream, code
+
+
+async def agent_model(pg: Any, model_id: str) -> tuple[str, dict[str, str]]:
+    """``(--model value, extra env)`` for the agent's model.
+
+    ``claude/<model>`` runs on the server's Claude Code login. ``local/<provider>/<model>`` must be
+    an Anthropic provider from AI models: Claude Code then runs with that provider's API key.
+    """
+    from playground.api import models, vault
+    from playground.api.errors import validation
+    from playground.api.routes_models import check_model
+
+    problem = await check_model(pg, model_id, allow_claude=True, anthropic_only=True)
+    if problem:
+        raise validation(problem)
+    cli = models.claude_cli_model(model_id)
+    if cli:
+        return cli, {}
+    pid, model = models.split_local(model_id) or ("", "")
+    row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (pid,))
+    key = vault.decrypt(row["api_key_enc"]) if row and row["api_key_enc"] else ""
+    if not key:
+        raise validation(f"{pid} has no API key saved. Add it in AI models.")
+    return model, {"ANTHROPIC_API_KEY": key}
 
 
 def _clean_env(env: dict[str, str]) -> dict[str, str]:

@@ -41,13 +41,15 @@ What it stores and sends:
   whatever the connector returned, so delete the folder when you are done with real data.
 - **Tenant secrets** go to node-wire's own secret store. When none is configured, `nw playground`
   uses the runtime's encrypted local secret file in `~/.node-wire/playground`.
-- **Chat model API keys** that you enter in Chat settings are encrypted (Fernet) before they are
+- **AI model provider API keys** that you enter in AI models are encrypted (Fernet) before they are
   stored in the playground database. The encryption key is a separate file, `chat-keys.key`, in
   `~/.node-wire/playground`, outside the repository. The API never returns a saved key.
 - **Chat** sends your prompts, attachments and the connectors' tool results to the model provider
   you pick (Groq, OpenAI, Anthropic, NVIDIA, OpenRouter or a local Ollama).
-- **Circuit LLM steps** and **Build with AI** run Claude Code with your own Claude login. The LLM
-  step's input text, and the resources and notes you give Build with AI, are sent to Anthropic.
+- **Circuit LLM steps** run on the model picked in the step: Claude Code with your own Claude login
+  (the input text goes to Anthropic) or a provider from AI models (it goes to that provider).
+- **Build with AI** runs Claude Code, with your own Claude login or an Anthropic provider's API
+  key from AI models. The resources and notes you give it are sent to Anthropic.
 
 Do not send PHI or other confidential data to a provider unless your agreement with it allows that.
 

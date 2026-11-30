@@ -119,8 +119,11 @@ class Engine:
         connector_timeout: float = CONNECTOR_TIMEOUT_SECONDS,
         llm_timeout: float = llm_step.LLM_TIMEOUT_SECONDS,
         on_finished: Callable[[str], Awaitable[None]] | None = None,
+        llm_resolver: llm_step.ProviderResolver | None = None,
     ) -> None:
         self._factory = factory_getter
+        # Turns ``local/<provider>/<model>`` into a provider (AI models); None = Claude Code only.
+        self.llm_resolver = llm_resolver
         self._store = store
         self._emit = emit
         self._active: dict[str, _Active] = {}  # circuit id → active run
@@ -480,6 +483,7 @@ class Engine:
                         str(step.get("model") or llm_step.DEFAULT_MODEL),
                         payload,
                         timeout=self.llm_timeout,
+                        resolve=self.llm_resolver,
                     ),
                     timeout=self.llm_timeout * llm_step.MAX_ATTEMPTS + 30,
                 )

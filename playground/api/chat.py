@@ -408,18 +408,9 @@ class ChatService:
         return out
 
     async def _provider(self, model_id: str) -> Any:
-        from playground.api import models
+        from playground.api.routes_models import resolve_provider
 
-        parts = model_id.split("/", 2)
-        if len(parts) != 3 or parts[0] != "local":
-            raise validation("Pick a model from a connection you've added in Chat settings.")
-        row = await self.pg.db.one("SELECT * FROM local_models WHERE id=?", (parts[1],))
-        if row is None:
-            raise validation("That model connection was removed; pick another model.")
-        try:
-            return models.build_provider(row, parts[2])
-        except ValueError as exc:
-            raise validation(str(exc)) from None
+        return await resolve_provider(self.pg, model_id)
 
     async def _turn(
         self, chat_id: str, reply_id: str, tenant: str, seed: list[dict[str, Any]] | None

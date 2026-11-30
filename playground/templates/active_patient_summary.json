@@ -42,7 +42,7 @@
       {
         "id": "summarize",
         "kind": "llm",
-        "model": "sonnet",
+        "model": "claude/sonnet",
         "action": "summarize",
         "inputs": {
           "text": {

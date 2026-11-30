@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
-// The app header (board 01) on every screen: logo, tenant switcher, nav, GitHub, theme toggle.
+// The app header (board 01) on every screen: logo, tenant switcher, AI models, nav, GitHub, theme
+// toggle. The AI models dialog is mounted here once, so it opens from every page and every picker.
 import { useEffect } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,6 +9,8 @@ import { IconButton, Inline, Select, Text, TextLink } from '../ui';
 import { useStatus, useTenants } from '../lib/queries';
 import { useTenant } from '../lib/tenant';
 import { useTheme } from '../lib/theme';
+import { AiModelsButton } from './models/AiModelsButton';
+import { AiModelsDialog } from './models/AiModelsDialog';
 import css from './AppShell.module.css';
 
 const NAV = [
@@ -72,6 +75,7 @@ export function AppShell() {
             <Text role="small" tone="muted" as="span">Playground</Text>
           </Link>
           <TenantSwitcher />
+          <AiModelsButton />
         </Inline>
         <Inline gap={2} align="center">
           <nav aria-label="Main">
@@ -94,6 +98,7 @@ export function AppShell() {
       <main id="main" className={css.main} tabIndex={-1}>
         <Outlet />
       </main>
+      <AiModelsDialog />
       {!fullBleed && (
         <footer className={css.footer}>
           <Inline gap={4} justify="between" wrap>

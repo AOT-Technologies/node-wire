@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Callout, Chip, EmptyState, LinkButton, StatusLine, Text } from '../../ui';
 import { post, patch } from '../../lib/api';
 import { keys, useConnectors, useEffectiveTenant, useModels, useStatus } from '../../lib/queries';
+import { openAiModels } from '../../lib/aiModels';
 import type { Chat, Models, ToolCall } from '../../lib/types';
 import { NoTenant } from '../shared/NoTenant';
 import { ChatRail } from './ChatRail';
@@ -67,8 +68,10 @@ function ChatFrame(props: {
         {props.error && <Callout kind="error">{props.error}</Callout>}
         {noProvider ? (
           <Callout kind="info" title="Connect a model to start chatting"
-            action={<Button size="sm" icon="plus" onClick={() => setSettings(true)}>Add model</Button>}>
-            <Text role="small">Add a model with your provider's API key (Groq, OpenAI, Anthropic, NVIDIA or OpenRouter) or a local Ollama. The playground keeps the key encrypted on this machine.</Text>
+            action={<Button size="sm" icon="plus" onClick={() => openAiModels(models.local_models.length ? '' : 'choose')}>{models.local_models.length ? 'Open AI models' : 'Add provider'}</Button>}>
+            <Text role="small">{models.local_models.length
+              ? 'Turn on a model in one of your providers in AI models.'
+              : 'Add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA) or a local Ollama. The playground keeps the key encrypted on this machine.'}</Text>
           </Callout>
         ) : (
           <Composer value={props.draft} onChange={props.setDraft} working={props.working} sending={props.sending}
@@ -76,7 +79,7 @@ function ChatFrame(props: {
             onSend={props.onSend} onStop={() => props.onStop?.()} stopping={!!props.stopping} />
         )}
       </div>
-      <ChatSettings open={settings} onClose={() => setSettings(false)} models={models} model={model} onModel={props.onModel}
+      <ChatSettings open={settings} onClose={() => setSettings(false)} model={model} onModel={props.onModel}
         tools={props.tools} tenant={tenant} onSwitch={props.onSwitch} transport={props.transport} />
     </section>
   );

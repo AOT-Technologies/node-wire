@@ -3,11 +3,13 @@
 // Build with AI (board 11): Resources (+ Review) → Build → Test → Publish, run by Claude Code headless.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Breadcrumb, Button, Callout, Card, Chip, DropZone, Field, IconButton, Inline, KeyValue, LinkButton, LiveLog, NativeSelect,
+  Breadcrumb, Button, Callout, Card, Chip, DropZone, Field, IconButton, Inline, KeyValue, LinkButton, LiveLog,
   Stack, StatusDot, StatusIcon, StatusLine, Stepper, Text, TextArea, TextInput, TextLink, type RunStatus,
 } from '../../ui';
 import { API, del, patch, post } from '../../lib/api';
 import { useStatus } from '../../lib/queries';
+import { DEFAULT_LLM_MODEL, normalizeModelId, openAiModels, splitLocal } from '../../lib/aiModels';
+import { ModelPicker } from '../models/ModelPicker';
 import { plural } from '../../lib/format';
 import {
   AI_RETRY_STEP, AI_STEPS, BUILD_MAX, MAX_LINKS, RESOURCE_MAX, aiStageIndex, allows, checklistState, connectorIdError, costText, fileToBase64, isRetryable, secondsText,
@@ -16,6 +18,9 @@ import {
 import { ChecksPanel, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, discardJob } from './BuildShared';
 import { useAct, useBuildJob } from './useBuildJob';
 import css from './Build.module.css';
+
+/** The agent stopped on its login or API key: the fix is in AI models (or `claude login`). */
+const authProblem = (error: string) => /log ?in|api key|x-api-key|401|authentication/i.test(error);
 
 const RES_ACCEPT = '.json,.txt,.http,.har,.pdf,.yaml,.yml,.md';
 const RES_STATUS: Record<string, RunStatus> = { waiting: 'waiting', reading: 'running', done: 'ok' };
@@ -95,14 +100,23 @@ export default function BuildAiPage() {
             <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'The agent stopped'}
               action={(isRetryable(job.error) || job.status === 'cancelled') && job.stage in AI_RETRY_STEP && allows(job, AI_RETRY_STEP[job.stage])
                 ? <Button size="sm" icon="rotate-ccw" onClick={retry} loading={act.busy === 'retry' || act.busy === 'answers'}>Retry</Button> : undefined}>
-              {job.error}
+              <Stack gap={2}>
+                <Text role="small">{job.error}</Text>
+                {authProblem(job.error) && (
+                  <Inline gap={3}>
+                    <Text role="caption" as="span">{splitLocal(job.model) ? 'Update the API key in AI models, or pick another model.' : 'Run claude login on the server, or pick a model from an Anthropic provider.'}</Text>
+                    <Button size="sm" variant="text" icon="sparkles" onClick={() => openAiModels(splitLocal(job.model) ? '' : 'claude-method')}>
+                      {splitLocal(job.model) ? 'Open AI models' : 'Connect Claude with an API key'}
+                    </Button>
+                  </Inline>
+                )}
+              </Stack>
             </Callout>
           )}
           {job?.status === 'discarded' ? (
             <DiscardedPanel job={job} onNew={startNew} />
           ) : shown === 0 && (!job || job.stage === 'resources' || editResources) ? (
             <ResourcesPanel job={job} cid={cid} setCid={setCid} act={act} ensure={ensure} setView={setView}
-              models={status?.llm_models ?? []}
               onReview={async () => {
                 const ok = await act.run('review', async () => {
                   const id = await ensure(cid);
@@ -150,13 +164,12 @@ const NEXT = [
   { title: 'Publish', text: 'Once every check that ran passes, nw gen-all writes the connector and you choose which tenants get it.' },
 ];
 
-function ResourcesPanel({ job, cid, setCid, act, ensure, setView, models, onReview }: {
+function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
   job: BuildView | undefined;
   cid: string; setCid: (v: string) => void;
   act: Act;
   ensure: (cid?: string) => Promise<string>;
   setView: (v: BuildView) => void;
-  models: { id: string; label: string }[];
   onReview: () => void;
 }) {
   const [notes, setNotes] = useState(job?.notes ?? '');
@@ -274,10 +287,12 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, models, onRevi
             <TextArea rows={3} value={notes} placeholder="For example: only read endpoints, skip anything that deletes data"
               onChange={(e) => setNotes(e.target.value)} onBlur={() => { if (job && notes !== (job.notes ?? '')) saveField({ notes }); }} />
           </Field>
-          {models.length > 0 && (
-            <NativeSelect label="Model" value={job?.model ?? models[0].id} options={models.map((m) => ({ value: m.id, label: m.label }))}
-              disabled={!job} onChange={(v) => saveField({ model: v })} />
-          )}
+          <Stack gap={2}>
+            <Text role="label" as="span">Agent model</Text>
+            <ModelPicker kinds="claude" label="Agent model" value={normalizeModelId(job?.model) || DEFAULT_LLM_MODEL} disabled={!job}
+              onChange={(v) => saveField({ model: v })} />
+            <Text role="caption">Only Claude models can run this agent: the server's Claude Code login, or an Anthropic provider's API key from AI models.</Text>
+          </Stack>
           <Inline gap={3}>
             <Button variant="primary" disabled={!!blocked || running} loading={act.busy === 'review'}
               onClick={async () => { if (job && notes !== (job.notes ?? '')) await saveField({ notes }); onReview(); }}>Review resources</Button>

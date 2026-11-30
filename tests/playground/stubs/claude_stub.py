@@ -18,6 +18,9 @@ from pathlib import Path
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "widgets-openapi.yaml"
 args = sys.argv[1:]
+if "--version" in args:
+    print("9.9.9 (Claude Code)")
+    sys.exit(0)
 prompt = sys.stdin.read()
 fmt = args[args.index("--output-format") + 1] if "--output-format" in args else "text"
 

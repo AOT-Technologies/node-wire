@@ -119,14 +119,36 @@ export interface Chat {
   created_at: string; updated_at: string; working: boolean; transport: string; messages: ChatMessage[];
 }
 export interface ModelOption { id: string; label: string; provider: string; model: string; note: string | null; source: string }
-/** A provider type a model connection can use (Groq, OpenAI, …, Ollama). */
+/** A provider type (Groq, OpenAI, …, Ollama). */
 export interface ModelKind { kind: string; label: string; endpoint: string; editable: boolean; needs_key: boolean }
-/** A model connection added in Chat settings. The API key is never sent back, only `has_key`. */
-export interface ModelConnection { id: string; name: string; kind: string; endpoint: string; models: string[]; has_key: boolean }
+export type ProviderStatus = 'ok' | 'fail' | 'untested';
+/**
+ * A provider saved in AI models. `catalog` is what the service lists; `models` the ones turned on
+ * for the pickers (may include ids it didn't list). The API key never comes back, only `key_hint`.
+ */
+export interface ModelConnection {
+  id: string; name: string; kind: string; endpoint: string;
+  models: string[]; catalog: string[];
+  status: ProviderStatus; checked_at: string | null;
+  has_key: boolean; key_hint: string | null;
+}
+/** A CLI on the playground server used with its own login (today Claude Code). Models are `claude/<model>`. */
+export interface CliConnection {
+  id: 'claude'; label: string;
+  installed: boolean; binary: string | null; version: string | null;
+  models: string[]; catalog: string[];
+  status: ProviderStatus; detail: string | null; checked_at: string | null;
+}
+/** The one read every model picker shares (`GET /models`). */
 export interface Models {
   options: ModelOption[]; default: string | null;
   kinds: ModelKind[];
   local_models: ModelConnection[];
+  /** Claude Code connection (status, models on). */
+  cli: CliConnection[];
+  /** The Claude Code models turned on (`claude/<model>`), run with the server's Claude Code login. */
+  claude: { id: string; label: string }[];
+  claude_available: boolean;
 }
 
 // ---- builds ----------------------------------------------------------------------------

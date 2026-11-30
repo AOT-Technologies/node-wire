@@ -44,7 +44,7 @@ Each connector reads its credentials from the following variables:
 | **n8n** | `N8N_API_KEY` (`instance_url` is set in `connectors.yaml`) | n8n public API and workflow webhooks |
 | **Stripe** | `STRIPE_BASIC_AUTH` | Stripe payments |
 | **Salesforce** | `SALESFORCE_INSTANCE_URL`, `SALESFORCE_TOKEN_URL`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `SALESFORCE_REFRESH_TOKEN` | Salesforce CRM integration |
-| **LLM / Agent** | `LLM_PROVIDER`, `GROQ_API_KEY` / `GROQ_MODEL`, `NVIDIA_API_KEY` / `NVIDIA_BASE_URL` / `NVIDIA_MODEL`, `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` / `OPENROUTER_MODEL` / `OPENROUTER_MODELS`, `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_API_KEY` (or other provider keys) | AI agent and ToolHive (Groq, NVIDIA, OpenRouter, local Ollama). The playground Chat does not read these: it uses model connections added in Chat settings. OpenRouter free models log prompts — do not send PHI/confidential data. |
+| **LLM / Agent** | `LLM_PROVIDER`, `GROQ_API_KEY` / `GROQ_MODEL`, `NVIDIA_API_KEY` / `NVIDIA_BASE_URL` / `NVIDIA_MODEL`, `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` / `OPENROUTER_MODEL` / `OPENROUTER_MODELS`, `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_API_KEY` (or other provider keys) | AI agent and ToolHive (Groq, NVIDIA, OpenRouter, local Ollama). The playground does not read these: its agents use the providers added in AI models. OpenRouter free models log prompts — do not send PHI/confidential data. |
 
 ### Transport & binding config
 
@@ -175,8 +175,8 @@ The playground server reads these variables. The mount itself is controlled by
 | `NW_PLAYGROUND_DATA_DIR` | Folder for the playground's SQLite database (`playground.db`) and build job folders (`jobs/<id>/`). Delete the folder to reset the playground | `playground/.data` |
 | `NW_PLAYGROUND_KEEP_RUNS` | Circuit runs kept per circuit. Older runs are pruned at startup and after each run | `50` |
 | `NW_PLAYGROUND_KEEP_JOB_DAYS` | Days a finished build job (row and folder) is kept | `30` |
-| `NW_PLAYGROUND_SECRETS_DIR` | Where `nw playground` keeps its encrypted local secret file (`secrets.enc`) and generated key (`secret.key`) when no secret store is configured (not used for that when `NW_SECRET_BACKEND` is not `env` or `NW_ALLOW_LOCAL_SECRET_FILE` is already set). Also holds `chat-keys.key`, the key that encrypts the API keys of chat model connections | `~/.node-wire/playground` |
-| `NW_CLAUDE_BIN` | Path to the Claude Code CLI used by circuit LLM steps and Build with AI | `claude` on `PATH` |
+| `NW_PLAYGROUND_SECRETS_DIR` | Where `nw playground` keeps its encrypted local secret file (`secrets.enc`) and generated key (`secret.key`) when no secret store is configured (not used for that when `NW_SECRET_BACKEND` is not `env` or `NW_ALLOW_LOCAL_SECRET_FILE` is already set). Also holds `chat-keys.key`, the key that encrypts the API keys of AI model providers | `~/.node-wire/playground` |
+| `NW_CLAUDE_BIN` | Path to the Claude Code CLI used by Build with AI and by circuit LLM steps on a `claude/…` model | `claude` on `PATH` |
 
 ---
 
