@@ -432,6 +432,98 @@ def test_session_map_is_bounded():
     assert overlay.selected_config_name == "prod"
 
 
+def _evict_s1(overlay: TenantSessionOverlay, current: List[Optional[str]]) -> None:
+    """Fill a max_sessions=2 overlay so session s1's selection is evicted."""
+    for sid in ("s2", "s3"):
+        current[0] = sid
+        overlay.select_tenant("acme")
+    current[0] = "s1"
+
+
+def test_evicted_tenant_selection_reports_expired_once():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {}, DEFAULT_TENANT: {}}, session=current, max_sessions=2)
+    overlay.select_tenant("acme")
+    _evict_s1(overlay, current)
+
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_tenant_id(resolve_from_request=lambda: "pinned")
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+    # Reported once; the retry falls back like a session that never selected.
+    assert overlay.effective_tenant_id(resolve_from_request=lambda: "pinned") == "pinned"
+
+
+def test_evicted_config_selection_reports_expired_once(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+    assert overlay.effective_config_name() is None
+
+
+def test_evicted_selection_not_reported_when_request_overrides(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    overlay.select_tenant("acme")
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+
+    # Explicit per-request values never used the lost selection, so no error.
+    assert overlay.effective_config_name(config_arg="dev") == "dev"
+    assert (
+        overlay.effective_tenant_id(
+            request_tenant_id="acme", resolve_from_request=lambda: "pinned"
+        )
+        == "acme"
+    )
+    # ...and the tombstone is still there for the call that would have used it.
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+
+
+def test_evicted_config_only_selection_does_not_fail_tenant_resolution():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+    assert overlay.effective_tenant_id(resolve_from_request=lambda: "pinned") == "pinned"
+
+
+def test_pinned_tenant_lookup_does_not_consume_expiry():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {}}, session=current, max_sessions=2)
+    overlay.select_tenant("acme")
+    _evict_s1(overlay, current)
+
+    assert overlay.pinned_tenant_id_or_none(resolve_from_request=lambda: "pinned") == "pinned"
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_tenant_id(resolve_from_request=lambda: "pinned")
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+
+
+def test_reselecting_after_eviction_clears_expiry():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {}, "globex": {}}, session=current, max_sessions=2)
+    overlay.select_tenant("acme")
+    _evict_s1(overlay, current)
+
+    overlay.select_tenant("globex")
+    assert overlay.effective_tenant_id(resolve_from_request=lambda: "pinned") == "globex"
+
+
+def test_stdio_scope_never_reports_expired():
+    overlay = _overlay(tenants={"acme": {}})
+    assert overlay.effective_tenant_id(resolve_from_request=lambda: "pinned") == "pinned"
+    assert overlay.effective_config_name() is None
+
+
 def test_selected_tenant_rechecked_on_read():
     tenants: Dict[str, Dict[str, List[str]]] = {"acme": {}}
     overlay = _overlay(tenants=tenants)

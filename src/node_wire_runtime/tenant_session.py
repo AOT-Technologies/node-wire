@@ -23,7 +23,10 @@ lives depends on the transport, through the injected ``session_key``:
   :class:`Selection` — the process has exactly one client.
 * HTTP (``session_key()`` returns the caller's session key): one
   :class:`Selection` per session in a bounded LRU map, so one caller's
-  ``nw_select_config`` never changes another caller's calls.
+  ``nw_select_config`` never changes another caller's calls. A session whose
+  selection is evicted from that map gets ``SELECTION_EXPIRED`` once on its
+  next tool call instead of silently running against the pinned or default
+  tenant/config.
 
 Split ToolHive images do not share it — run one MCP server with all
 connectors if session selection needs to be shared.
@@ -60,8 +63,15 @@ ConfigCoverage = Callable[[str, str], Tuple[List[str], List[str]]]
 # Key of the caller's session, or None for the process-wide (stdio) selection.
 SessionKey = Callable[[], Optional[Hashable]]
 
-#: Upper bound on remembered HTTP sessions; the least recently used is dropped.
+#: Upper bound on remembered HTTP sessions; the least recently used is dropped
+#: and its next tool call fails once with ``SELECTION_EXPIRED``.
 MAX_TRACKED_SESSIONS = 4096
+
+SELECTION_EXPIRED_MESSAGE = (
+    "The tenant/config selected for this session has expired (too many sessions). "
+    "Call nw_select_tenant / nw_select_config again, or retry to use the "
+    "pinned or default tenant and config."
+)
 
 
 @dataclass(frozen=True)
@@ -123,6 +133,9 @@ class TenantSessionOverlay:
         self._lock = threading.Lock()
         self._process_selection = NO_SELECTION
         self._sessions: OrderedDict[Hashable, Selection] = OrderedDict()
+        # Selections evicted from _sessions, kept (also bounded) so the session's
+        # next tool call is told instead of silently falling back to the default.
+        self._expired: OrderedDict[Hashable, Selection] = OrderedDict()
 
     # ---- stdio env pin ----------------------------------------------- #
 
@@ -168,10 +181,35 @@ class TenantSessionOverlay:
             self._process_selection = selection
             return
         with self._lock:
+            self._expired.pop(key, None)
             self._sessions[key] = selection
             self._sessions.move_to_end(key)
             while len(self._sessions) > self._max_sessions:
-                self._sessions.popitem(last=False)
+                evicted_key, evicted = self._sessions.popitem(last=False)
+                if evicted == NO_SELECTION:
+                    continue
+                self._expired[evicted_key] = evicted
+                while len(self._expired) > self._max_sessions:
+                    self._expired.popitem(last=False)
+
+    def _raise_if_expired(self, field: str) -> None:
+        """Raise ``SELECTION_EXPIRED`` once if this session's selection was evicted
+        while it had ``field`` (``"tenant_id"``/``"config_name"``) set.
+
+        The tombstone is consumed, so the retry falls back to the pinned or
+        default value, the same as a session that never selected anything.
+        """
+        key = self._session_key()
+        if key is None:
+            return
+        with self._lock:
+            if key in self._sessions:
+                return
+            evicted = self._expired.get(key)
+            if evicted is None or getattr(evicted, field) is None:
+                return
+            del self._expired[key]
+        raise NodeWireError(ErrorCode.SELECTION_EXPIRED, SELECTION_EXPIRED_MESSAGE)
 
     def _with_tenant(self, selection: Selection, tenant_id: Optional[str]) -> Selection:
         """``selection`` moved to ``tenant_id``, dropping a config that tenant lacks."""
@@ -279,6 +317,7 @@ class TenantSessionOverlay:
         tenant_arg: Optional[str] = None,
         request_tenant_id: Optional[str] = None,
         resolve_from_request: Callable[[], str],
+        report_expired: bool = True,
     ) -> str:
         """Resolve the tenant id for a tool call, in priority order:
         explicit ``tenant_arg`` > ``request_tenant_id`` (an already-resolved
@@ -300,6 +339,10 @@ class TenantSessionOverlay:
         module never touches transport-specific request state (HTTP
         headers/JWT/session context) directly — see ``server.py``'s
         ``_resolve_tool_tenant_id``.
+
+        With ``report_expired`` (the default), a session whose selected tenant
+        was evicted from the bounded HTTP session map gets ``SELECTION_EXPIRED``
+        once rather than silently landing on the pinned/default tenant.
         """
         if tenant_arg:
             self.assert_switch_allowed()
@@ -317,6 +360,8 @@ class TenantSessionOverlay:
                     "Call nw_list_tenants, then nw_select_tenant.",
                 )
             return selected
+        if report_expired:
+            self._raise_if_expired("tenant_id")
         try:
             return resolve_from_request()
         except ValueError:
@@ -341,6 +386,7 @@ class TenantSessionOverlay:
             return self.effective_tenant_id(
                 request_tenant_id=request_tenant_id,
                 resolve_from_request=resolve_from_request,
+                report_expired=False,
             )
         except ValueError:
             return None
@@ -358,7 +404,14 @@ class TenantSessionOverlay:
         session-selection outright, with no separate "live request" tier to
         thread through. In single-tenant mode both are ignored (delegates to
         :func:`node_wire_runtime.identity.resolve_config_name`).
+
+        A session whose selected config was evicted from the bounded HTTP
+        session map gets ``SELECTION_EXPIRED`` once instead of silently
+        running against the tenant default.
         """
         if config_arg:
             return resolve_config_name(config_arg)
-        return resolve_config_name(self.selection.config_name)
+        selected = self.selection.config_name
+        if selected is None:
+            self._raise_if_expired("config_name")
+        return resolve_config_name(selected)
