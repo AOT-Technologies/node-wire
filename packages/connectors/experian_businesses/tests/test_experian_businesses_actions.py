@@ -8,14 +8,17 @@ types), so one test covers all of them and a new spec operation is covered autom
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import types
 import typing
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import yaml
 
 from node_wire_experian_businesses.logic import ExperianBusinessesConnector
 from node_wire_runtime import rest
@@ -38,9 +41,16 @@ class Wire:
         self.requests: list[httpx.Request] = []
         self.status = 200
         self.json: Any = {"ok": True}
+        self.content: bytes | None = None
+        self.headers: dict[str, str] = {}
+        self.error: type[httpx.TimeoutException] | type[httpx.TransportError] | None = None
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.error:
+            raise self.error("simulated", request=request)
+        if self.content is not None:
+            return httpx.Response(self.status, content=self.content, headers=self.headers)
         return httpx.Response(self.status, json=self.json)
 
     @property
@@ -144,3 +154,84 @@ async def test_the_status_decides_the_error_category(
     result = await make().run({"action": "search", **required_fields("search")})
     assert not result.success
     assert result.error_category == category
+
+
+# ---- HTML and PDF reports: Experian wraps them in JSON, with the document in `results` -------
+
+DOCUMENT_ACTIONS = {
+    "premierprofileshtml": "html",
+    "premierprofilespdf": "pdf",
+    "intelliscoreplushtml": "html",
+    "intelliscorepluspdf": "pdf",
+    "bcihtml": "html",
+    "bcipdf": "pdf",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("name", "kind"), sorted(DOCUMENT_ACTIONS.items()))
+async def test_html_and_pdf_reports_come_back_in_the_results_field(
+    wire: Wire, name: str, kind: str
+) -> None:
+    """The spec says the HTML is "wrapped inside JSON" and the PDF is "Base64 encoded and wrapped
+    inside JSON": the document is the string in `results`, so a caller decodes it."""
+    document = b"%PDF-1.7 fake" if kind == "pdf" else b"<html><body>report</body></html>"
+    results = base64.b64encode(document).decode() if kind == "pdf" else document.decode()
+    wire.json = {"requestId": "r-1", "success": True, "comments": "", "results": results}
+    result = await make().run({"action": name, **required_fields(name)})
+    assert result.success, result.message
+    assert result.data["requestId"] == "r-1"
+    assert result.data["results"] == results
+    if kind == "pdf":
+        assert base64.b64decode(result.data["results"]) == document
+
+
+@pytest.mark.asyncio
+async def test_a_report_that_is_not_json_fails_clearly_instead_of_returning_garbage(
+    wire: Wire,
+) -> None:
+    wire.content = b"%PDF-1.7 raw bytes"
+    wire.headers = {"content-type": "application/pdf"}
+    result = await make().run(
+        {"action": "premierprofilespdf", **required_fields("premierprofilespdf")}
+    )
+    assert not result.success
+    assert "non-JSON body" in result.message
+
+
+# ---- retries: a write that timed out after it was sent may have run, and Experian bills per report
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.WriteTimeout])
+async def test_a_report_request_that_timed_out_after_it_was_sent_is_not_repeated(
+    wire: Wire, error: type[httpx.TimeoutException]
+) -> None:
+    wire.error = error
+    result = await make().run({"action": "premierprofiles", **required_fields("premierprofiles")})
+    assert not result.success
+    assert len(wire.requests) == 1  # a retry could buy the same report twice
+    assert result.error_category != ErrorCategory.RETRYABLE
+    assert "not retried" in result.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [httpx.ConnectTimeout, httpx.ConnectError, httpx.PoolTimeout])
+async def test_a_request_that_never_left_is_retried(
+    wire: Wire, error: type[httpx.TransportError]
+) -> None:
+    wire.error = error
+    result = await make().run({"action": "premierprofiles", **required_fields("premierprofiles")})
+    assert not result.success
+    assert len(wire.requests) > 1  # nothing was sent, so repeating is safe
+    assert result.error_category == ErrorCategory.RETRYABLE
+
+
+def test_the_lending_profile_is_only_the_credit_reads_the_prd_needs() -> None:
+    """PRD scope: search, scores, Premier Profile, liens, judgments and credit status. No HTML or
+    PDF documents, and nothing else that is billed."""
+    path = Path(__file__).resolve().parents[4] / "expose/experian_businesses/experian-lending.yaml"
+    actions = set(yaml.safe_load(path.read_text(encoding="utf-8"))["actions"])
+    assert actions == {"search", "scores", "premierprofiles", "liens", "judgments", "creditstatus"}
+    assert actions <= set(METAS)
+    assert not actions & set(DOCUMENT_ACTIONS)

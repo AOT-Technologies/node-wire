@@ -163,11 +163,10 @@ connectors:
     sslmode: disable
     mode: read_only           # read_only | read_write | admin (insert needs read_write)
   experian_businesses:
-    enabled: true
-    exposed_via:
-    - rest
-    - grpc
-    - mcp
+    enabled: false  # opt-in: returns credit-bureau data, and each report is billed in production
+    exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=experian-lending (expose/experian_businesses/)
+    # This is the SANDBOX address. Production is https://us-api.experian.com/businessinformation/businesses,
+    # which also needs NW_REST_ALLOWED_HOSTS=us-api.experian.com and production credentials from Experian.
     base_url: https://sandbox-us-api.experian.com/businessinformation/businesses
     auth:
       provider: static_token
