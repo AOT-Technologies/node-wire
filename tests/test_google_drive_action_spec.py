@@ -72,6 +72,17 @@ class _ClientContext:
         return False
 
 
+class _OneChunk(httpx.AsyncByteStream):
+    """A response body that has not been read yet, like a real network response (a body given as
+    content= is read at once, which streaming code cannot then read again)."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    async def __aiter__(self) -> Any:
+        yield self._data
+
+
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
     """Route the runtime's HTTP calls to ``client`` (pooled-client and per-call runtimes)."""
     monkeypatch.setattr(rest, "assert_safe_destination", AsyncMock(return_value=None))
@@ -143,7 +154,9 @@ async def test_files_export_sends_mime_type(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, content=b"%PDF-1.7", headers={"content-type": "application/pdf"})
+        return httpx.Response(
+            200, headers={"content-type": "application/pdf"}, stream=_OneChunk(b"%PDF-1.7")
+        )
 
     _install(monkeypatch, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     params = DriveFilesExportInput(fileId="fid-7", mimeType="application/pdf")

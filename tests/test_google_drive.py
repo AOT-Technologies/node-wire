@@ -11,6 +11,9 @@ mapped by ``error_map`` rather than googleapiclient exceptions.
 from __future__ import annotations
 
 import base64
+import gzip
+import logging
+import tracemalloc
 import types
 from pathlib import Path
 from typing import Any
@@ -38,6 +41,7 @@ from node_wire_google_drive.schema import (
 )
 from node_wire_runtime import SecretProvider
 from node_wire_runtime.auth import StaticTokenAuthProvider
+from node_wire_runtime.auth.apikey_query import ApiKeyQueryAuthProvider
 from node_wire_runtime.models import ErrorCategory
 
 
@@ -450,6 +454,17 @@ def test_the_hand_written_content_actions_are_present() -> None:
 PDF = b"%PDF-1.7\n\xe2\xe3\xcf\xd3 binary \xff\xfe\x00\x01 stream"
 
 
+class _OneChunk(httpx.AsyncByteStream):
+    """A response body that has not been read yet, like a real network response (a body given as
+    content= is read at once, which streaming code cannot then read again)."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    async def __aiter__(self) -> Any:
+        yield self._data
+
+
 @pytest.fixture
 def drive(monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
     """A mock Drive: `seen` are the requests, `state` is what it answers next."""
@@ -458,7 +473,8 @@ def drive(monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(state["status"], content=state["content"], headers=state["headers"])
+        headers = {"content-length": str(len(state["content"])), **state["headers"]}
+        return httpx.Response(state["status"], headers=headers, stream=_OneChunk(state["content"]))
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(rest, "_shared_client", lambda _trust_env: client)
@@ -700,3 +716,157 @@ async def test_download_error_without_a_drive_reason_still_fails_clearly(
     assert not result.success
     assert "500" in result.message
     assert "[" not in result.message  # nothing to add, so the message is the shared one
+
+
+# ---- review fixes: the limit setting, compression, and query-string auth -------------------------
+
+DEFAULT_CAP = 5 * 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (10485760, 10485760),
+        ("10485760", 10485760),  # a ${VAR} in connectors.yaml arrives as text
+        (" 10485760 ", 10485760),
+        (10485760.0, 10485760),
+        (None, DEFAULT_CAP),
+    ],
+)
+def test_max_download_bytes_accepts_a_whole_number_in_any_of_these_forms(
+    value: Any, expected: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = {} if value is None else {"max_download_bytes": value}
+    with caplog.at_level(logging.WARNING, logger="connectors.google_drive"):
+        assert _drive(**config)._download_limit() == expected
+    assert not caplog.records  # nothing to warn about
+
+
+@pytest.mark.parametrize("value", [True, False, 0, -5, "lots", "12.5", "", 12.5, [], {}])
+def test_max_download_bytes_that_is_not_usable_falls_back_and_says_so(
+    value: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="connectors.google_drive"):
+        assert _drive(max_download_bytes=value)._download_limit() == DEFAULT_CAP
+    assert "Ignoring max_download_bytes" in caplog.text
+
+
+async def test_a_string_limit_is_used_for_a_real_download(drive: types.SimpleNamespace) -> None:
+    drive.state.update(
+        content=b"x" * (6 * 1024 * 1024), headers={"content-type": "application/pdf"}
+    )
+    result = await _drive(max_download_bytes="10485760").run(
+        {"action": "drive_files_download", "fileId": "big"}
+    )
+    assert result.success, result.message
+    assert result.data["size"] == 6 * 1024 * 1024
+
+
+async def test_content_is_requested_uncompressed(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=b"x", headers={"content-type": "text/plain"})
+    await _drive().run({"action": "drive_files_download", "fileId": "f"})
+    await _drive().run({"action": "drive_files_export", "fileId": "f", "mimeType": "text/plain"})
+    assert [r.headers["accept-encoding"] for r in drive.seen] == ["identity", "identity"]
+
+
+async def test_the_size_message_says_what_was_announced(drive: types.SimpleNamespace) -> None:
+    drive.state.update(content=b"x" * 100, headers={"content-type": "application/pdf"})
+    result = await _drive(max_download_bytes=10).run(
+        {"action": "drive_files_download", "fileId": "f"}
+    )
+    assert "The response is 100 bytes" in result.message
+
+
+async def test_a_small_compressed_body_cannot_expand_past_the_cap_in_memory(
+    drive: types.SimpleNamespace,
+) -> None:
+    """57 KB of gzip that decodes to 60 MB used to be decoded whole (about 135 MB) before the check."""
+    decoded = b"A" * 60_000_000
+    packed = gzip.compress(decoded)
+    del decoded
+    drive.state.update(
+        content=packed, headers={"content-encoding": "gzip", "content-type": "text/plain"}
+    )
+    tracemalloc.start()
+    result = await _drive(max_download_bytes=1_000_000).run(
+        {"action": "drive_files_download", "fileId": "bomb"}
+    )
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert result.error_code == "DRIVE_CONTENT_TOO_LARGE"
+    assert peak < 15 * 1024 * 1024
+
+
+async def test_a_gzip_response_within_the_cap_is_decoded(drive: types.SimpleNamespace) -> None:
+    text = "Debt service coverage of at least 1.25 " * 50
+    drive.state.update(
+        content=gzip.compress(text.encode()),
+        headers={"content-encoding": "gzip", "content-type": "text/plain"},
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "f"})
+    assert result.success, result.message
+    assert result.data["content"] == text
+    assert result.data["size"] == len(text.encode())  # the decoded size, not the compressed one
+
+
+@pytest.mark.parametrize("encoding", ["br", "zstd", "gzip, br"])
+async def test_an_encoding_that_is_not_gzip_or_deflate_is_refused(
+    drive: types.SimpleNamespace, encoding: str
+) -> None:
+    drive.state.update(
+        content=b"x", headers={"content-encoding": encoding, "content-type": "text/plain"}
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "f"})
+    assert result.error_code == "DRIVE_CONTENT_UNREADABLE"
+    assert result.error_category == ErrorCategory.BUSINESS
+
+
+async def test_damaged_compressed_data_fails_clearly(drive: types.SimpleNamespace) -> None:
+    drive.state.update(
+        content=b"this is not gzip data at all",
+        headers={"content-encoding": "gzip", "content-type": "text/plain"},
+    )
+    result = await _drive().run({"action": "drive_files_download", "fileId": "f"})
+    assert result.error_code == "DRIVE_CONTENT_UNREADABLE"
+    assert "could not be decoded" in result.message
+
+
+def _query_auth_drive() -> GoogleDriveConnector:
+    secrets = MockSecretProvider()
+    return GoogleDriveConnector(
+        secret_provider=secrets,
+        auth_provider=ApiKeyQueryAuthProvider(
+            secret_provider=secrets, secret_key="GOOGLE_DRIVE_ACCESS_TOKEN", name="key"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"action": "drive_files_download", "fileId": "f"},
+        {"action": "drive_files_export", "fileId": "f", "mimeType": "text/plain"},
+        {"action": "drive_files_upload", "name": "a.txt", "mimeType": "text/plain", "content": "x"},
+        {"action": "drive_files_list"},  # the generated path, as the reference
+    ],
+    ids=["download", "export", "upload", "list"],
+)
+async def test_a_provider_that_authenticates_through_the_query_string_works_for_every_action(
+    drive: types.SimpleNamespace, payload: dict[str, Any]
+) -> None:
+    drive.state.update(content=b'{"id": "x"}', headers={"content-type": "application/json"})
+    result = await _query_auth_drive().run(payload)
+    assert result.success, result.message
+    request = drive.seen[-1]
+    assert request.url.params["key"] == "ya29.dummy"
+    assert "authorization" not in request.headers
+
+
+async def test_the_url_is_logged_without_its_query(
+    drive: types.SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    drive.state.update(content=b"x", headers={"content-type": "text/plain"})
+    with caplog.at_level(logging.INFO, logger="connectors.google_drive"):
+        await _query_auth_drive().run({"action": "drive_files_download", "fileId": "abc"})
+    urls = [r.url for r in caplog.records if getattr(r, "url", None)]
+    assert urls == ["https://www.googleapis.com/drive/v3/files/abc"]  # no alt, no key
