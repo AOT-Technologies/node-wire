@@ -96,7 +96,40 @@ def api_key_registry_configured() -> bool:
     return bool(os.environ.get(API_KEYS_FILE_ENV, "").strip())
 
 
-_SHA256_HEX = re.compile(r"[0-9a-fA-F]{64}")
+# Registry hashes are scrypt with a fixed, published salt, so a presented key maps to exactly one
+# hash and the lookup stays one dict probe (a per-entry salt would mean one scrypt per entry).
+# The keys are random 256-bit secrets, which a salt would not make any harder to guess.
+API_KEY_HASH_PREFIX = "scrypt$"
+_SCRYPT_SALT = b"node-wire/api-key-registry/v1"
+_SCRYPT_N, _SCRYPT_R, _SCRYPT_P, _SCRYPT_LEN = 2**14, 8, 1, 32
+_REGISTRY_HASH = re.compile(r"scrypt\$[0-9a-fA-F]{64}")
+
+
+def hash_api_key(key: str) -> str:
+    """The registry ``hash`` for ``key``: ``scrypt$`` + 64 hex characters.
+
+    ``python -c "from node_wire_runtime.caller_identity import hash_api_key; print(hash_api_key(input()))"``
+    reads a key on stdin and prints the value to store.
+    """
+    digest = hashlib.scrypt(
+        key.encode("utf-8"),
+        salt=_SCRYPT_SALT,
+        n=_SCRYPT_N,
+        r=_SCRYPT_R,
+        p=_SCRYPT_P,
+        dklen=_SCRYPT_LEN,
+    )
+    return API_KEY_HASH_PREFIX + digest.hex()
+
+
+@lru_cache(maxsize=1024)
+def _presented_key_hash(token: str) -> str:
+    """``hash_api_key`` for a presented token, remembered for recent tokens.
+
+    Every bearer token (registry key, shared key or JWT) is checked against the registry first,
+    and scrypt costs ~25 ms of CPU: a repeat caller pays one dict lookup instead.
+    """
+    return hash_api_key(token)
 
 
 def _registry_entry(index: int, entry: Any) -> dict[str, Any]:
@@ -109,15 +142,19 @@ def _registry_entry(index: int, entry: Any) -> dict[str, Any]:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{where} needs a non-empty string {field!r}")
     key_id, digest, tenant = (entry[field].strip() for field in ("key_id", "hash", "tenant"))
-    if not _SHA256_HEX.fullmatch(digest):
-        raise ValueError(f"{where} ({key_id!r}): 'hash' must be a SHA-256 hex digest")
+    if not _REGISTRY_HASH.fullmatch(digest):
+        raise ValueError(
+            f"{where} ({key_id!r}): 'hash' must be {API_KEY_HASH_PREFIX}<64 hex> "
+            "from hash_api_key() (plain SHA-256 hashes are no longer accepted)"
+        )
     # A blank tenant would make a tenant-less key, which can pick any tenant by header.
     if tenant == DEFAULT_TENANT:
         raise ValueError(f"{where} ({key_id!r}) cannot bind {DEFAULT_TENANT!r}")
     scopes = entry.get("scopes", [])
     if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
         raise ValueError(f"{where} ({key_id!r}): 'scopes' must be a list of strings")
-    return {"key_id": key_id, "hash": digest.lower(), "tenant": tenant, "scopes": scopes}
+    digest = API_KEY_HASH_PREFIX + digest[len(API_KEY_HASH_PREFIX) :].lower()
+    return {"key_id": key_id, "hash": digest, "tenant": tenant, "scopes": scopes}
 
 
 @lru_cache(maxsize=None)
@@ -142,11 +179,12 @@ def _read_api_key_registry(path: str) -> tuple[Mapping[str, Any], ...]:
 def load_api_key_registry() -> tuple[Mapping[str, Any], ...]:
     """Tenant-bound keys from ``NW_API_KEYS_FILE``: ``[{key_id, hash, tenant, scopes}]``.
 
-    Every entry is validated here (non-blank ``key_id`` / ``hash`` / ``tenant``, a SHA-256 hex
-    ``hash``, ``scopes`` a list, no ``__default__``, no duplicates) so a typo in the file fails
-    startup naming the entry, instead of becoming a tenant-less key or a ``KeyError`` per request.
+    Every entry is validated here (non-blank ``key_id`` / ``hash`` / ``tenant``, a
+    ``scrypt$<hex>`` ``hash``, ``scopes`` a list, no ``__default__``, no duplicates) so a typo in
+    the file fails startup naming the entry, instead of becoming a tenant-less key or a
+    ``KeyError`` per request.
 
-    ``hash`` is the hex SHA-256 of the key; the key itself is never stored. Simplified: read
+    ``hash`` is :func:`hash_api_key` of the key; the key itself is never stored. Simplified: read
     once per path and cached; changes need a restart.
     """
     return _read_api_key_registry(os.environ[API_KEYS_FILE_ENV].strip())
@@ -162,13 +200,9 @@ def api_key_registry_claims(token: str) -> dict[str, Any] | None:
     """JWT-style claims for a registry key matching ``token``, else ``None``."""
     if not api_key_registry_configured():
         return None
-    # Simplified: plain SHA-256, not a password KDF. Registry keys are machine-generated
-    # high-entropy secrets (``openssl rand -hex 32``), not human passwords, so there is nothing
-    # to brute-force; a slow KDF would only add ~300 ms of event-loop-blocking CPU to every
-    # request with a bad token. Same trade-off as GitHub/Stripe-style API-key storage.
-    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    digest = _presented_key_hash(token)
     # One dict probe instead of scanning every key: this runs first on every authenticated
-    # request. The probe key is a SHA-256 digest, so its timing reveals nothing usable.
+    # request. The probe key is a scrypt hash, so its timing reveals nothing usable.
     entry = _api_key_registry_index(os.environ[API_KEYS_FILE_ENV].strip()).get(digest)
     if entry is None or not hmac.compare_digest(digest, entry["hash"]):
         return None

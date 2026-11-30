@@ -90,18 +90,26 @@ Point `NW_API_KEYS_FILE` at a JSON array. It is used by REST, gRPC and MCP, and 
 startup (restart to change it):
 
 ```json
-[{"key_id": "acme-prod", "hash": "<sha256 hex of the key>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
+[{"key_id": "acme-prod", "hash": "scrypt$<64 hex>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
 ```
 
-Only the hash is stored. Generate the key with `openssl rand -hex 32` (keys must be random, not
-chosen: the hash is plain SHA-256, which is only safe for high-entropy secrets) and hash it with
-`printf %s "$KEY" | sha256sum`. A key is presented like any API
+Only the hash is stored. Generate the key with `openssl rand -hex 32` and hash it with the runtime's
+`hash_api_key` (scrypt):
+
+```bash
+printf '%s\n' "$KEY" | uv run python -c \
+  "from node_wire_runtime.caller_identity import hash_api_key; print(hash_api_key(input()))"
+```
+
+The server remembers the hash of each recently presented token, so scrypt (about 25 ms) runs once
+per distinct key, not on every request. A key is presented like any API
 key (`Authorization: Bearer` or `X-API-Key`) and its `scopes` apply to it alone;
 `NW_*_API_KEY_SCOPES` apply only to the shared key.
 
 The file is validated when the server starts, and a bad entry fails startup naming it (`entry 2`;
 the hash is never printed). Each entry needs a non-blank `key_id`, `hash` and `tenant`; `hash` must
-be 64 hex characters; `scopes`, if present, must be a list of strings; `tenant` cannot be
+be `scrypt$` followed by 64 hex characters (a plain SHA-256 hash from an older release fails
+startup: hash the key again); `scopes`, if present, must be a list of strings; `tenant` cannot be
 `__default__`; and no two entries may share a `hash` or a `key_id`. A blank tenant is refused
 because it would make a tenant-less key, which can pick any tenant by header when
 `NW_TRUSTED_TENANT_HEADER=true`.
@@ -115,6 +123,7 @@ To rotate, add a second entry for the same tenant, then remove the old one.
 | MCP streamable-http with no tenant is `400`, not `__default__` | Send a tenant header, or use a tenant-bound key. |
 | Multi-tenant + shared API key refuses to start | Set `NW_API_KEYS_FILE`, or `NW_TRUSTED_TENANT_HEADER=true` behind a gateway. |
 | A JWT with no tenant claim can no longer pick a tenant by header | Add a `tenant_id` claim, or set `NW_TRUSTED_TENANT_HEADER=true`. |
+| `NW_API_KEYS_FILE` hashes are scrypt (`scrypt$<hex>`), not SHA-256; an old entry fails startup | Re-hash each key with `hash_api_key` (above) and replace its `hash`. |
 
 ## The pin contract (hosts embedding the factory)
 

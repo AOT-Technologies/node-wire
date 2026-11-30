@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: `NW_API_KEYS_FILE` hashes are now scrypt.** Each entry's `hash` is `scrypt$` + 64 hex characters from
+  `node_wire_runtime.caller_identity.hash_api_key(key)`; a plain SHA-256 hash fails startup naming the entry. Re-hash existing
+  keys (the keys themselves do not change). The hash of each recently presented token is cached, so scrypt runs once per
+  distinct key. See [Tenancy](docs/architecture/tenancy.md#tenant-bound-api-keys).
 - **`node-wire-fhir-cerner` is rebuilt with 129 actions** (was 5): every R4 read, search, create, update, patch and delete that Oracle's
   Millennium FHIR R4 documentation lists, the CCD, `$docref`, health cards, charge item and batch operations, and the group and patient
   bulk exports. The five original actions keep their names, inputs and Cerner rules (CodeSet 72, charset, authenticator, context period).
