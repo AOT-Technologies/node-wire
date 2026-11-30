@@ -220,6 +220,9 @@ class PostgresConnector(BaseConnector):
         )
 
     # ---- schema discovery ---------------------------------------------------
+    # The f-strings below only join the fixed SQL fragments from policy.py (SYSTEM_SCHEMAS,
+    # IN_SCOPE, FOR_TABLE, COLUMNS); every caller value is a bound %(name)s parameter, so the
+    # "SQL built from strings" warnings (Bandit B608) are marked nosec.
 
     @nw_action("list_schemas")
     async def list_schemas(self, params: ListSchemasInput, *, trace_id: str) -> PostgresOutput:
@@ -227,7 +230,7 @@ class PostgresConnector(BaseConnector):
             self,
             trace_id,
             "SELECT n.nspname AS name, pg_get_userbyid(n.nspowner) AS owner FROM pg_namespace n "
-            f"WHERE {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1",
+            f"WHERE {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1",  # nosec B608
             sys=params.include_system,
         )
 
@@ -249,7 +252,7 @@ class PostgresConnector(BaseConnector):
             "pg_get_userbyid(c.relowner) AS owner, c.reltuples::bigint AS row_estimate "
             "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
             f"WHERE c.relkind::text = ANY(%(kinds)s) AND {FOR_TABLE} AND {SYSTEM_SCHEMAS} "
-            f"AND {IN_SCOPE} ORDER BY 1, 2",
+            f"AND {IN_SCOPE} ORDER BY 1, 2",  # nosec B608
             kinds=[relkind[k] for k in params.kinds],
             schema=params.schema_name,
             sys=params.include_system,
@@ -287,7 +290,7 @@ class PostgresConnector(BaseConnector):
             "x.indisprimary AS is_primary FROM pg_index x "
             "JOIN pg_class c ON c.oid = x.indrelid JOIN pg_class i ON i.oid = x.indexrelid "
             "JOIN pg_namespace n ON n.oid = c.relnamespace "
-            f"WHERE {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2, 3",
+            f"WHERE {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2, 3",  # nosec B608
             schema=params.schema_name,
             table=params.table,
         )
@@ -304,7 +307,7 @@ class PostgresConnector(BaseConnector):
             "WHEN 'u' THEN 'unique' WHEN 'c' THEN 'check' WHEN 'x' THEN 'exclusion' END AS type, "
             "pg_get_constraintdef(k.oid) AS definition FROM pg_constraint k "
             "JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-            f"WHERE {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2, 3",
+            f"WHERE {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2, 3",  # nosec B608
             schema=params.schema_name,
             table=params.table,
         )
@@ -321,7 +324,7 @@ class PostgresConnector(BaseConnector):
             "FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
             "JOIN pg_namespace n ON n.oid = c.relnamespace "
             f"WHERE k.contype = 'f' AND {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} "
-            "ORDER BY 1, 2, 3",
+            "ORDER BY 1, 2, 3",  # nosec B608
             schema=params.schema_name,
             table=params.table,
         )
@@ -337,7 +340,7 @@ class PostgresConnector(BaseConnector):
             "FROM pg_sequence q JOIN pg_class s ON s.oid = q.seqrelid "
             "JOIN pg_namespace n ON n.oid = s.relnamespace "
             f"WHERE (%(schema)s::text IS NULL OR n.nspname = %(schema)s) AND {SYSTEM_SCHEMAS} "
-            f"AND {IN_SCOPE} ORDER BY 1, 2",
+            f"AND {IN_SCOPE} ORDER BY 1, 2",  # nosec B608
             schema=params.schema_name,
         )
 
@@ -354,7 +357,8 @@ class PostgresConnector(BaseConnector):
             "JOIN pg_language l ON l.oid = p.prolang "
             "WHERE (%(schema)s::text IS NULL OR n.nspname = %(schema)s) "
             "AND (%(kind)s = 'all' OR p.prokind::text = CASE %(kind)s WHEN 'function' THEN 'f' ELSE 'p' END) "
-            f"AND p.prokind::text IN ('f', 'p') AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2",
+            "AND p.prokind::text IN ('f', 'p') "
+            f"AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} ORDER BY 1, 2",  # nosec B608
             schema=params.schema_name,
             kind=params.kind,
             sys=params.include_system,
@@ -385,7 +389,7 @@ class PostgresConnector(BaseConnector):
             "FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
             "JOIN pg_namespace n ON n.oid = c.relnamespace "
             f"WHERE NOT t.tgisinternal AND {FOR_TABLE} AND {SYSTEM_SCHEMAS} AND {IN_SCOPE} "
-            "ORDER BY 1, 2, 3",
+            "ORDER BY 1, 2, 3",  # nosec B608
             schema=params.schema_name,
             table=params.table,
         )
@@ -416,7 +420,7 @@ class PostgresConnector(BaseConnector):
             "WHERE t.typtype::text IN ('e', 'c', 'd', 'r') AND NOT (t.typtype::text = 'c' AND "
             "EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind::text <> 'c')) "
             f"AND (%(schema)s::text IS NULL OR n.nspname = %(schema)s) AND {SYSTEM_SCHEMAS} "
-            f"AND {IN_SCOPE} ORDER BY 1, 2",
+            f"AND {IN_SCOPE} ORDER BY 1, 2",  # nosec B608
             schema=params.schema_name,
         )
 

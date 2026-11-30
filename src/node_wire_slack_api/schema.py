@@ -60,7 +60,6 @@ class AdminAppsApproveInput(BaseModel):
 class AdminAppsApproveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminAppsApprovedListInput(BaseModel):
@@ -115,7 +114,6 @@ class AdminAppsApprovedListInput(BaseModel):
 class AdminAppsApprovedListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminAppsRequestsListInput(BaseModel):
@@ -160,7 +158,6 @@ class AdminAppsRequestsListInput(BaseModel):
 class AdminAppsRequestsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminAppsRestrictInput(BaseModel):
@@ -205,7 +202,6 @@ class AdminAppsRestrictInput(BaseModel):
 class AdminAppsRestrictOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminAppsRestrictedListInput(BaseModel):
@@ -260,7 +256,6 @@ class AdminAppsRestrictedListInput(BaseModel):
 class AdminAppsRestrictedListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsArchiveInput(BaseModel):
@@ -284,7 +279,6 @@ class AdminConversationsArchiveInput(BaseModel):
 class AdminConversationsArchiveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsConvertToPrivateInput(BaseModel):
@@ -310,7 +304,6 @@ class AdminConversationsConvertToPrivateInput(BaseModel):
 class AdminConversationsConvertToPrivateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsCreateInput(BaseModel):
@@ -378,7 +371,6 @@ class AdminConversationsCreateInput(BaseModel):
 class AdminConversationsCreateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsDeleteInput(BaseModel):
@@ -402,7 +394,6 @@ class AdminConversationsDeleteInput(BaseModel):
 class AdminConversationsDeleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsDisconnectSharedInput(BaseModel):
@@ -439,7 +430,6 @@ class AdminConversationsDisconnectSharedInput(BaseModel):
 class AdminConversationsDisconnectSharedOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsEkmListOriginalConnectedInput(BaseModel):
@@ -498,7 +488,6 @@ class AdminConversationsEkmListOriginalConnectedInput(BaseModel):
 class AdminConversationsEkmListOriginalConnectedOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsGetConversationPrefsInput(BaseModel):
@@ -524,7 +513,6 @@ class AdminConversationsGetConversationPrefsInput(BaseModel):
 class AdminConversationsGetConversationPrefsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsGetTeamsInput(BaseModel):
@@ -570,7 +558,6 @@ class AdminConversationsGetTeamsInput(BaseModel):
 class AdminConversationsGetTeamsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsInviteInput(BaseModel):
@@ -605,7 +592,6 @@ class AdminConversationsInviteInput(BaseModel):
 class AdminConversationsInviteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsRenameInput(BaseModel):
@@ -639,7 +625,6 @@ class AdminConversationsRenameInput(BaseModel):
 class AdminConversationsRenameOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsRestrictAccessAddGroupInput(BaseModel):
@@ -687,7 +672,6 @@ class AdminConversationsRestrictAccessAddGroupInput(BaseModel):
 class AdminConversationsRestrictAccessAddGroupOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsRestrictAccessListGroupsInput(BaseModel):
@@ -723,7 +707,6 @@ class AdminConversationsRestrictAccessListGroupsInput(BaseModel):
 class AdminConversationsRestrictAccessListGroupsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsRestrictAccessRemoveGroupInput(BaseModel):
@@ -771,7 +754,6 @@ class AdminConversationsRestrictAccessRemoveGroupInput(BaseModel):
 class AdminConversationsRestrictAccessRemoveGroupOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsSearchInput(BaseModel):
@@ -861,7 +843,6 @@ class AdminConversationsSearchInput(BaseModel):
 class AdminConversationsSearchOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsSetConversationPrefsInput(BaseModel):
@@ -898,7 +879,6 @@ class AdminConversationsSetConversationPrefsInput(BaseModel):
 class AdminConversationsSetConversationPrefsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsSetTeamsInput(BaseModel):
@@ -955,7 +935,6 @@ class AdminConversationsSetTeamsInput(BaseModel):
 class AdminConversationsSetTeamsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminConversationsUnarchiveInput(BaseModel):
@@ -979,7 +958,6 @@ class AdminConversationsUnarchiveInput(BaseModel):
 class AdminConversationsUnarchiveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminEmojiAddInput(BaseModel):
@@ -1014,7 +992,6 @@ class AdminEmojiAddInput(BaseModel):
 class AdminEmojiAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminEmojiAddAliasInput(BaseModel):
@@ -1049,7 +1026,6 @@ class AdminEmojiAddAliasInput(BaseModel):
 class AdminEmojiAddAliasOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminEmojiListInput(BaseModel):
@@ -1084,7 +1060,6 @@ class AdminEmojiListInput(BaseModel):
 class AdminEmojiListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminEmojiRemoveInput(BaseModel):
@@ -1108,7 +1083,6 @@ class AdminEmojiRemoveInput(BaseModel):
 class AdminEmojiRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminEmojiRenameInput(BaseModel):
@@ -1143,7 +1117,6 @@ class AdminEmojiRenameInput(BaseModel):
 class AdminEmojiRenameOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminInviteRequestsApproveInput(BaseModel):
@@ -1178,7 +1151,6 @@ class AdminInviteRequestsApproveInput(BaseModel):
 class AdminInviteRequestsApproveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminInviteRequestsApprovedListInput(BaseModel):
@@ -1224,7 +1196,6 @@ class AdminInviteRequestsApprovedListInput(BaseModel):
 class AdminInviteRequestsApprovedListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminInviteRequestsDeniedListInput(BaseModel):
@@ -1270,7 +1241,6 @@ class AdminInviteRequestsDeniedListInput(BaseModel):
 class AdminInviteRequestsDeniedListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminInviteRequestsDenyInput(BaseModel):
@@ -1305,7 +1275,6 @@ class AdminInviteRequestsDenyInput(BaseModel):
 class AdminInviteRequestsDenyOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminInviteRequestsListInput(BaseModel):
@@ -1351,7 +1320,6 @@ class AdminInviteRequestsListInput(BaseModel):
 class AdminInviteRequestsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsAdminsListInput(BaseModel):
@@ -1396,7 +1364,6 @@ class AdminTeamsAdminsListInput(BaseModel):
 class AdminTeamsAdminsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsCreateInput(BaseModel):
@@ -1453,7 +1420,6 @@ class AdminTeamsCreateInput(BaseModel):
 class AdminTeamsCreateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsListInput(BaseModel):
@@ -1488,7 +1454,6 @@ class AdminTeamsListInput(BaseModel):
 class AdminTeamsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsOwnersListInput(BaseModel):
@@ -1533,7 +1498,6 @@ class AdminTeamsOwnersListInput(BaseModel):
 class AdminTeamsOwnersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsInfoInput(BaseModel):
@@ -1556,7 +1520,6 @@ class AdminTeamsSettingsInfoInput(BaseModel):
 class AdminTeamsSettingsInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsSetDefaultChannelsInput(BaseModel):
@@ -1593,7 +1556,6 @@ class AdminTeamsSettingsSetDefaultChannelsInput(BaseModel):
 class AdminTeamsSettingsSetDefaultChannelsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsSetDescriptionInput(BaseModel):
@@ -1628,7 +1590,6 @@ class AdminTeamsSettingsSetDescriptionInput(BaseModel):
 class AdminTeamsSettingsSetDescriptionOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsSetDiscoverabilityInput(BaseModel):
@@ -1665,7 +1626,6 @@ class AdminTeamsSettingsSetDiscoverabilityInput(BaseModel):
 class AdminTeamsSettingsSetDiscoverabilityOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsSetIconInput(BaseModel):
@@ -1700,7 +1660,6 @@ class AdminTeamsSettingsSetIconInput(BaseModel):
 class AdminTeamsSettingsSetIconOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminTeamsSettingsSetNameInput(BaseModel):
@@ -1735,7 +1694,6 @@ class AdminTeamsSettingsSetNameInput(BaseModel):
 class AdminTeamsSettingsSetNameOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsergroupsAddChannelsInput(BaseModel):
@@ -1781,7 +1739,6 @@ class AdminUsergroupsAddChannelsInput(BaseModel):
 class AdminUsergroupsAddChannelsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsergroupsAddTeamsInput(BaseModel):
@@ -1827,7 +1784,6 @@ class AdminUsergroupsAddTeamsInput(BaseModel):
 class AdminUsergroupsAddTeamsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsergroupsListChannelsInput(BaseModel):
@@ -1873,7 +1829,6 @@ class AdminUsergroupsListChannelsInput(BaseModel):
 class AdminUsergroupsListChannelsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsergroupsRemoveChannelsInput(BaseModel):
@@ -1908,7 +1863,6 @@ class AdminUsergroupsRemoveChannelsInput(BaseModel):
 class AdminUsergroupsRemoveChannelsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersAssignInput(BaseModel):
@@ -1976,7 +1930,6 @@ class AdminUsersAssignInput(BaseModel):
 class AdminUsersAssignOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersInviteInput(BaseModel):
@@ -2088,7 +2041,6 @@ class AdminUsersInviteInput(BaseModel):
 class AdminUsersInviteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersListInput(BaseModel):
@@ -2134,7 +2086,6 @@ class AdminUsersListInput(BaseModel):
 class AdminUsersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersRemoveInput(BaseModel):
@@ -2169,7 +2120,6 @@ class AdminUsersRemoveInput(BaseModel):
 class AdminUsersRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSessionInvalidateInput(BaseModel):
@@ -2203,7 +2153,6 @@ class AdminUsersSessionInvalidateInput(BaseModel):
 class AdminUsersSessionInvalidateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSessionResetInput(BaseModel):
@@ -2249,7 +2198,6 @@ class AdminUsersSessionResetInput(BaseModel):
 class AdminUsersSessionResetOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSetAdminInput(BaseModel):
@@ -2284,7 +2232,6 @@ class AdminUsersSetAdminInput(BaseModel):
 class AdminUsersSetAdminOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSetExpirationInput(BaseModel):
@@ -2330,7 +2277,6 @@ class AdminUsersSetExpirationInput(BaseModel):
 class AdminUsersSetExpirationOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSetOwnerInput(BaseModel):
@@ -2365,7 +2311,6 @@ class AdminUsersSetOwnerInput(BaseModel):
 class AdminUsersSetOwnerOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AdminUsersSetRegularInput(BaseModel):
@@ -2400,7 +2345,6 @@ class AdminUsersSetRegularInput(BaseModel):
 class AdminUsersSetRegularOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ApiTestInput(BaseModel):
@@ -2435,7 +2379,6 @@ class ApiTestInput(BaseModel):
 class ApiTestOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsEventAuthorizationsListInput(BaseModel):
@@ -2478,7 +2421,6 @@ class AppsEventAuthorizationsListInput(BaseModel):
 class AppsEventAuthorizationsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsInfoInput(BaseModel):
@@ -2486,13 +2428,11 @@ class AppsPermissionsInfoInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["apps_permissions_info"] = "apps_permissions_info"
-    pass
 
 
 class AppsPermissionsInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsRequestInput(BaseModel):
@@ -2527,7 +2467,6 @@ class AppsPermissionsRequestInput(BaseModel):
 class AppsPermissionsRequestOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsResourcesListInput(BaseModel):
@@ -2562,7 +2501,6 @@ class AppsPermissionsResourcesListInput(BaseModel):
 class AppsPermissionsResourcesListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsScopesListInput(BaseModel):
@@ -2570,13 +2508,11 @@ class AppsPermissionsScopesListInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["apps_permissions_scopes_list"] = "apps_permissions_scopes_list"
-    pass
 
 
 class AppsPermissionsScopesListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsUsersListInput(BaseModel):
@@ -2611,7 +2547,6 @@ class AppsPermissionsUsersListInput(BaseModel):
 class AppsPermissionsUsersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsPermissionsUsersRequestInput(BaseModel):
@@ -2657,7 +2592,6 @@ class AppsPermissionsUsersRequestInput(BaseModel):
 class AppsPermissionsUsersRequestOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AppsUninstallInput(BaseModel):
@@ -2692,7 +2626,6 @@ class AppsUninstallInput(BaseModel):
 class AppsUninstallOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AuthRevokeInput(BaseModel):
@@ -2716,7 +2649,6 @@ class AuthRevokeInput(BaseModel):
 class AuthRevokeOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class AuthTestInput(BaseModel):
@@ -2724,13 +2656,11 @@ class AuthTestInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["auth_test"] = "auth_test"
-    pass
 
 
 class AuthTestOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class BotsInfoInput(BaseModel):
@@ -2754,7 +2684,6 @@ class BotsInfoInput(BaseModel):
 class BotsInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsAddInput(BaseModel):
@@ -2855,7 +2784,6 @@ class CallsAddInput(BaseModel):
 class CallsAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsEndInput(BaseModel):
@@ -2890,7 +2818,6 @@ class CallsEndInput(BaseModel):
 class CallsEndOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsInfoInput(BaseModel):
@@ -2914,7 +2841,6 @@ class CallsInfoInput(BaseModel):
 class CallsInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsParticipantsAddInput(BaseModel):
@@ -2949,7 +2875,6 @@ class CallsParticipantsAddInput(BaseModel):
 class CallsParticipantsAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsParticipantsRemoveInput(BaseModel):
@@ -2984,7 +2909,6 @@ class CallsParticipantsRemoveInput(BaseModel):
 class CallsParticipantsRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class CallsUpdateInput(BaseModel):
@@ -3041,7 +2965,6 @@ class CallsUpdateInput(BaseModel):
 class CallsUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatDeleteInput(BaseModel):
@@ -3087,7 +3010,6 @@ class ChatDeleteInput(BaseModel):
 class ChatDeleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatDeleteScheduledMessageInput(BaseModel):
@@ -3133,7 +3055,6 @@ class ChatDeleteScheduledMessageInput(BaseModel):
 class ChatDeleteScheduledMessageOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatGetPermalinkInput(BaseModel):
@@ -3168,7 +3089,6 @@ class ChatGetPermalinkInput(BaseModel):
 class ChatGetPermalinkOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatMeMessageInput(BaseModel):
@@ -3203,7 +3123,6 @@ class ChatMeMessageInput(BaseModel):
 class ChatMeMessageOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatPostEphemeralInput(BaseModel):
@@ -3348,7 +3267,6 @@ class ChatPostEphemeralInput(BaseModel):
 class ChatPostEphemeralOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatPostMessageInput(BaseModel):
@@ -3526,7 +3444,6 @@ class ChatPostMessageInput(BaseModel):
 class ChatPostMessageOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatScheduleMessageInput(BaseModel):
@@ -3671,7 +3588,6 @@ class ChatScheduleMessageInput(BaseModel):
 class ChatScheduleMessageOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatScheduledMessagesListInput(BaseModel):
@@ -3739,7 +3655,6 @@ class ChatScheduledMessagesListInput(BaseModel):
 class ChatScheduledMessagesListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatUnfurlInput(BaseModel):
@@ -3818,7 +3733,6 @@ class ChatUnfurlInput(BaseModel):
 class ChatUnfurlOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ChatUpdateInput(BaseModel):
@@ -3919,7 +3833,6 @@ class ChatUpdateInput(BaseModel):
 class ChatUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsArchiveInput(BaseModel):
@@ -3943,7 +3856,6 @@ class ConversationsArchiveInput(BaseModel):
 class ConversationsArchiveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsCloseInput(BaseModel):
@@ -3967,7 +3879,6 @@ class ConversationsCloseInput(BaseModel):
 class ConversationsCloseOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsCreateInput(BaseModel):
@@ -4002,7 +3913,6 @@ class ConversationsCreateInput(BaseModel):
 class ConversationsCreateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsHistoryInput(BaseModel):
@@ -4081,7 +3991,6 @@ class ConversationsHistoryInput(BaseModel):
 class ConversationsHistoryOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsInfoInput(BaseModel):
@@ -4127,7 +4036,6 @@ class ConversationsInfoInput(BaseModel):
 class ConversationsInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsInviteInput(BaseModel):
@@ -4162,7 +4070,6 @@ class ConversationsInviteInput(BaseModel):
 class ConversationsInviteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsJoinInput(BaseModel):
@@ -4186,7 +4093,6 @@ class ConversationsJoinInput(BaseModel):
 class ConversationsJoinOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsKickInput(BaseModel):
@@ -4221,7 +4127,6 @@ class ConversationsKickInput(BaseModel):
 class ConversationsKickOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsLeaveInput(BaseModel):
@@ -4245,7 +4150,6 @@ class ConversationsLeaveInput(BaseModel):
 class ConversationsLeaveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsListInput(BaseModel):
@@ -4302,7 +4206,6 @@ class ConversationsListInput(BaseModel):
 class ConversationsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsMarkInput(BaseModel):
@@ -4337,7 +4240,6 @@ class ConversationsMarkInput(BaseModel):
 class ConversationsMarkOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsMembersInput(BaseModel):
@@ -4383,7 +4285,6 @@ class ConversationsMembersInput(BaseModel):
 class ConversationsMembersOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsOpenInput(BaseModel):
@@ -4429,7 +4330,6 @@ class ConversationsOpenInput(BaseModel):
 class ConversationsOpenOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsRenameInput(BaseModel):
@@ -4464,7 +4364,6 @@ class ConversationsRenameInput(BaseModel):
 class ConversationsRenameOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsRepliesInput(BaseModel):
@@ -4554,7 +4453,6 @@ class ConversationsRepliesInput(BaseModel):
 class ConversationsRepliesOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsSetPurposeInput(BaseModel):
@@ -4589,7 +4487,6 @@ class ConversationsSetPurposeInput(BaseModel):
 class ConversationsSetPurposeOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsSetTopicInput(BaseModel):
@@ -4624,7 +4521,6 @@ class ConversationsSetTopicInput(BaseModel):
 class ConversationsSetTopicOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ConversationsUnarchiveInput(BaseModel):
@@ -4648,7 +4544,6 @@ class ConversationsUnarchiveInput(BaseModel):
 class ConversationsUnarchiveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DialogOpenInput(BaseModel):
@@ -4683,7 +4578,6 @@ class DialogOpenInput(BaseModel):
 class DialogOpenOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DndEndDndInput(BaseModel):
@@ -4691,13 +4585,11 @@ class DndEndDndInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["dnd_end_dnd"] = "dnd_end_dnd"
-    pass
 
 
 class DndEndDndOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DndEndSnoozeInput(BaseModel):
@@ -4705,13 +4597,11 @@ class DndEndSnoozeInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["dnd_end_snooze"] = "dnd_end_snooze"
-    pass
 
 
 class DndEndSnoozeOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DndInfoInput(BaseModel):
@@ -4735,7 +4625,6 @@ class DndInfoInput(BaseModel):
 class DndInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DndSetSnoozeInput(BaseModel):
@@ -4759,7 +4648,6 @@ class DndSetSnoozeInput(BaseModel):
 class DndSetSnoozeOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class DndTeamInfoInput(BaseModel):
@@ -4783,7 +4671,6 @@ class DndTeamInfoInput(BaseModel):
 class DndTeamInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class EmojiListInput(BaseModel):
@@ -4791,13 +4678,11 @@ class EmojiListInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["emoji_list"] = "emoji_list"
-    pass
 
 
 class EmojiListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesCommentsDeleteInput(BaseModel):
@@ -4832,7 +4717,6 @@ class FilesCommentsDeleteInput(BaseModel):
 class FilesCommentsDeleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesDeleteInput(BaseModel):
@@ -4856,7 +4740,6 @@ class FilesDeleteInput(BaseModel):
 class FilesDeleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesInfoInput(BaseModel):
@@ -4922,7 +4805,6 @@ class FilesInfoInput(BaseModel):
 class FilesInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesListInput(BaseModel):
@@ -5021,7 +4903,6 @@ class FilesListInput(BaseModel):
 class FilesListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteAddInput(BaseModel):
@@ -5100,7 +4981,6 @@ class FilesRemoteAddInput(BaseModel):
 class FilesRemoteAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteInfoInput(BaseModel):
@@ -5135,7 +5015,6 @@ class FilesRemoteInfoInput(BaseModel):
 class FilesRemoteInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteListInput(BaseModel):
@@ -5203,7 +5082,6 @@ class FilesRemoteListInput(BaseModel):
 class FilesRemoteListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteRemoveInput(BaseModel):
@@ -5238,7 +5116,6 @@ class FilesRemoteRemoveInput(BaseModel):
 class FilesRemoteRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteShareInput(BaseModel):
@@ -5284,7 +5161,6 @@ class FilesRemoteShareInput(BaseModel):
 class FilesRemoteShareOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRemoteUpdateInput(BaseModel):
@@ -5374,7 +5250,6 @@ class FilesRemoteUpdateInput(BaseModel):
 class FilesRemoteUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesRevokePublicUrlInput(BaseModel):
@@ -5398,7 +5273,6 @@ class FilesRevokePublicUrlInput(BaseModel):
 class FilesRevokePublicUrlOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesSharedPublicUrlInput(BaseModel):
@@ -5422,7 +5296,6 @@ class FilesSharedPublicUrlInput(BaseModel):
 class FilesSharedPublicUrlOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class FilesUploadInput(BaseModel):
@@ -5523,7 +5396,6 @@ class FilesUploadInput(BaseModel):
 class FilesUploadOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class MigrationExchangeInput(BaseModel):
@@ -5569,7 +5441,6 @@ class MigrationExchangeInput(BaseModel):
 class MigrationExchangeOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class OauthAccessInput(BaseModel):
@@ -5637,7 +5508,6 @@ class OauthAccessInput(BaseModel):
 class OauthAccessOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class OauthTokenInput(BaseModel):
@@ -5705,7 +5575,6 @@ class OauthTokenInput(BaseModel):
 class OauthTokenOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class OauthV2AccessInput(BaseModel):
@@ -5762,7 +5631,6 @@ class OauthV2AccessInput(BaseModel):
 class OauthV2AccessOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class PinsAddInput(BaseModel):
@@ -5797,7 +5665,6 @@ class PinsAddInput(BaseModel):
 class PinsAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class PinsListInput(BaseModel):
@@ -5853,7 +5720,6 @@ class PinsRemoveInput(BaseModel):
 class PinsRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ReactionsAddInput(BaseModel):
@@ -5899,7 +5765,6 @@ class ReactionsAddInput(BaseModel):
 class ReactionsAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ReactionsGetInput(BaseModel):
@@ -5967,7 +5832,6 @@ class ReactionsGetInput(BaseModel):
 class ReactionsGetOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ReactionsListInput(BaseModel):
@@ -6044,7 +5908,6 @@ class ReactionsListInput(BaseModel):
 class ReactionsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ReactionsRemoveInput(BaseModel):
@@ -6112,7 +5975,6 @@ class ReactionsRemoveInput(BaseModel):
 class ReactionsRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RemindersAddInput(BaseModel):
@@ -6158,7 +6020,6 @@ class RemindersAddInput(BaseModel):
 class RemindersAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RemindersCompleteInput(BaseModel):
@@ -6182,7 +6043,6 @@ class RemindersCompleteInput(BaseModel):
 class RemindersCompleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RemindersDeleteInput(BaseModel):
@@ -6206,7 +6066,6 @@ class RemindersDeleteInput(BaseModel):
 class RemindersDeleteOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RemindersInfoInput(BaseModel):
@@ -6230,7 +6089,6 @@ class RemindersInfoInput(BaseModel):
 class RemindersInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RemindersListInput(BaseModel):
@@ -6238,13 +6096,11 @@ class RemindersListInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["reminders_list"] = "reminders_list"
-    pass
 
 
 class RemindersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class RtmConnectInput(BaseModel):
@@ -6279,7 +6135,6 @@ class RtmConnectInput(BaseModel):
 class RtmConnectOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class SearchMessagesInput(BaseModel):
@@ -6357,7 +6212,6 @@ class SearchMessagesInput(BaseModel):
 class SearchMessagesOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class StarsAddInput(BaseModel):
@@ -6414,7 +6268,6 @@ class StarsAddInput(BaseModel):
 class StarsAddOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class StarsListInput(BaseModel):
@@ -6469,7 +6322,6 @@ class StarsListInput(BaseModel):
 class StarsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class StarsRemoveInput(BaseModel):
@@ -6526,7 +6378,6 @@ class StarsRemoveInput(BaseModel):
 class StarsRemoveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class TeamAccessLogsInput(BaseModel):
@@ -6570,7 +6421,6 @@ class TeamAccessLogsInput(BaseModel):
 class TeamAccessLogsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class TeamBillableInfoInput(BaseModel):
@@ -6594,7 +6444,6 @@ class TeamBillableInfoInput(BaseModel):
 class TeamBillableInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class TeamInfoInput(BaseModel):
@@ -6618,7 +6467,6 @@ class TeamInfoInput(BaseModel):
 class TeamInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class TeamIntegrationLogsInput(BaseModel):
@@ -6695,7 +6543,6 @@ class TeamIntegrationLogsInput(BaseModel):
 class TeamIntegrationLogsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class TeamProfileGetInput(BaseModel):
@@ -6719,7 +6566,6 @@ class TeamProfileGetInput(BaseModel):
 class TeamProfileGetOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsCreateInput(BaseModel):
@@ -6787,7 +6633,6 @@ class UsergroupsCreateInput(BaseModel):
 class UsergroupsCreateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsDisableInput(BaseModel):
@@ -6822,7 +6667,6 @@ class UsergroupsDisableInput(BaseModel):
 class UsergroupsDisableOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsEnableInput(BaseModel):
@@ -6857,7 +6701,6 @@ class UsergroupsEnableInput(BaseModel):
 class UsergroupsEnableOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsListInput(BaseModel):
@@ -6903,7 +6746,6 @@ class UsergroupsListInput(BaseModel):
 class UsergroupsListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsUpdateInput(BaseModel):
@@ -6982,7 +6824,6 @@ class UsergroupsUpdateInput(BaseModel):
 class UsergroupsUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsUsersListInput(BaseModel):
@@ -7017,7 +6858,6 @@ class UsergroupsUsersListInput(BaseModel):
 class UsergroupsUsersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsergroupsUsersUpdateInput(BaseModel):
@@ -7063,7 +6903,6 @@ class UsergroupsUsersUpdateInput(BaseModel):
 class UsergroupsUsersUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersConversationsInput(BaseModel):
@@ -7131,7 +6970,6 @@ class UsersConversationsInput(BaseModel):
 class UsersConversationsOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersDeletePhotoInput(BaseModel):
@@ -7139,13 +6977,11 @@ class UsersDeletePhotoInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["users_delete_photo"] = "users_delete_photo"
-    pass
 
 
 class UsersDeletePhotoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersGetPresenceInput(BaseModel):
@@ -7169,7 +7005,6 @@ class UsersGetPresenceInput(BaseModel):
 class UsersGetPresenceOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersIdentityInput(BaseModel):
@@ -7177,7 +7012,6 @@ class UsersIdentityInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["users_identity"] = "users_identity"
-    pass
 
 
 UsersIdentityOutput = RestResponseOutput
@@ -7215,7 +7049,6 @@ class UsersInfoInput(BaseModel):
 class UsersInfoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersListInput(BaseModel):
@@ -7261,7 +7094,6 @@ class UsersListInput(BaseModel):
 class UsersListOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersLookupByEmailInput(BaseModel):
@@ -7285,7 +7117,6 @@ class UsersLookupByEmailInput(BaseModel):
 class UsersLookupByEmailOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersProfileGetInput(BaseModel):
@@ -7320,7 +7151,6 @@ class UsersProfileGetInput(BaseModel):
 class UsersProfileGetOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersProfileSetInput(BaseModel):
@@ -7377,7 +7207,6 @@ class UsersProfileSetInput(BaseModel):
 class UsersProfileSetOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersSetActiveInput(BaseModel):
@@ -7385,13 +7214,11 @@ class UsersSetActiveInput(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
     action: Literal["users_set_active"] = "users_set_active"
-    pass
 
 
 class UsersSetActiveOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersSetPhotoInput(BaseModel):
@@ -7448,7 +7275,6 @@ class UsersSetPhotoInput(BaseModel):
 class UsersSetPhotoOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class UsersSetPresenceInput(BaseModel):
@@ -7472,7 +7298,6 @@ class UsersSetPresenceInput(BaseModel):
 class UsersSetPresenceOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ViewsOpenInput(BaseModel):
@@ -7507,7 +7332,6 @@ class ViewsOpenInput(BaseModel):
 class ViewsOpenOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ViewsPublishInput(BaseModel):
@@ -7553,7 +7377,6 @@ class ViewsPublishInput(BaseModel):
 class ViewsPublishOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ViewsPushInput(BaseModel):
@@ -7588,7 +7411,6 @@ class ViewsPushInput(BaseModel):
 class ViewsPushOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class ViewsUpdateInput(BaseModel):
@@ -7645,7 +7467,6 @@ class ViewsUpdateInput(BaseModel):
 class ViewsUpdateOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class WorkflowsStepCompletedInput(BaseModel):
@@ -7680,7 +7501,6 @@ class WorkflowsStepCompletedInput(BaseModel):
 class WorkflowsStepCompletedOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class WorkflowsStepFailedInput(BaseModel):
@@ -7715,7 +7535,6 @@ class WorkflowsStepFailedInput(BaseModel):
 class WorkflowsStepFailedOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
 
 
 class WorkflowsUpdateStepInput(BaseModel):
@@ -7783,4 +7602,3 @@ class WorkflowsUpdateStepInput(BaseModel):
 class WorkflowsUpdateStepOutput(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_drop_titles)
     # OpenAPI object success schema — permissive allow for nested props
-    pass
