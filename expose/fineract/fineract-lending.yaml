@@ -1,0 +1,21 @@
+# Edit select/exclude, then run: nw expose resolve. The runtime reads only `actions`.
+connector: fineract
+profile: fineract-lending
+select:
+- name:retrieve_all_clients
+- name:retrieve_one_client
+- name:retrieve_all_client_accounts
+- name:retrieve_all_savings_accounts
+- name:retrieve_savings_account
+- name:search_savings_account_transactions
+- name:retrieve_all_loans
+- name:retrieve_one_loan
+actions:
+- retrieve_all_client_accounts
+- retrieve_all_clients
+- retrieve_all_loans
+- retrieve_all_savings_accounts
+- retrieve_one_client
+- retrieve_one_loan
+- retrieve_savings_account
+- search_savings_account_transactions

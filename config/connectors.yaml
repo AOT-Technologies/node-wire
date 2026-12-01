@@ -181,6 +181,21 @@ connectors:
       header_name: Authorization
       prefix: Bearer
       host_supplied: true
+  fineract:
+    enabled: false  # opt-in: 971 actions, including loan approval, disbursement and deletes
+    exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=fineract-lending (expose/fineract/)
+    base_url: ${FINERACT_BASE_URL}  # required, no default: the credentials are sent to this host
+    auth_schemes:
+      basicAuth:
+        provider: static_token
+        secret_key: FINERACT_BASIC_AUTH
+        prefix: Basic
+        encoding: base64
+      tenantid:
+        provider: static_token
+        secret_key: FINERACT_API_KEY
+        header_name: fineract-platform-tenantid
+        prefix: ''
   opensanctions:
     enabled: false  # opt-in: includes POST /updatez (force_update_updatez_post); set NW_EXPOSE_PROFILE=opensanctions-lending to hide it
     exposed_via:

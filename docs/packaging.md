@@ -22,6 +22,7 @@ The following table lists every package the build script produces:
 | `node-wire-fhir-cerner` | `src/node_wire_fhir_cerner/` | `fhir_cerner` |
 | `node-wire-fhir-epic` | `src/node_wire_fhir_epic/` | `fhir_epic` |
 | `node-wire-experian-businesses` | `src/node_wire_experian_businesses/` | `experian_businesses` |
+| `node-wire-fineract` | `src/node_wire_fineract/` | `fineract` |
 | `node-wire-github` | `src/node_wire_github/` | `github` |
 | `node-wire-google-drive` | `src/node_wire_google_drive/` | `google_drive` |
 | `node-wire-http` | `src/node_wire_http_generic/` | `http_generic` |
