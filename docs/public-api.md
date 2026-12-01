@@ -20,6 +20,7 @@ Stable top-level exports (`node_wire_runtime.__all__`):
 - `RestResponseOutput` — shared output model for `RestConnector`-based connectors.
 - `RestEnvelopeError` — raised by `RestConnector` when a 2xx response's declared success flag (`envelope_ok_field`, for example, Slack's `ok`) reports failure.
 - `RestAuthError`, `RestRateLimited`, `RestUnavailable` — `httpx.HTTPStatusError` subclasses that `RestConnector` raises for a 401, a 429, and a 502, 503 or 504 on a read or delete. Generated connectors map them to auth, retryable and retryable; any other status stays a plain `HTTPStatusError` (business).
+- `RestOutcomeUnknown` — an `httpx.TransportError` that `RestConnector` raises when a write (anything but a read or delete) times out after the request was sent. The API may already have run it, so it is not retried. A connect or pool timeout, and any timeout on a read or delete, keep the plain `httpx` error and stay retryable.
 - `get_connector_registry()` — returns a copy of the connector-id → class registry.
 - `nw_action`, `sdk_action` — action decorators.
 - `SdkActionSpec`, `default_build_kwargs`, `default_resolve_method`, `default_invoke`, `execute_spec_in_thread`, `execute_spec_async`.

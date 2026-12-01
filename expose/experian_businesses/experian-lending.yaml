@@ -1,0 +1,17 @@
+# Edit select/exclude, then run: nw expose resolve. The runtime reads only `actions`.
+connector: experian_businesses
+profile: experian-lending
+select:
+- name:search
+- name:scores
+- name:premierprofiles
+- name:liens
+- name:judgments
+- name:creditstatus
+actions:
+- creditstatus
+- judgments
+- liens
+- premierprofiles
+- scores
+- search

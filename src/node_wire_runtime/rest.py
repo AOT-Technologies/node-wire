@@ -126,7 +126,27 @@ class RestUnavailable(httpx.HTTPStatusError):
     so writes keep the plain HTTPStatusError and are not retried."""
 
 
+class RestOutcomeUnknown(httpx.TransportError):
+    """A write timed out after it was sent, so the API may already have run it. It is never
+    retried: a repeat could run it twice, and on a billed API charge twice. It is a transport
+    error but not a ``TimeoutException``, so a connector's timeout mapping does not make it
+    retryable."""
+
+
 _SAFE_TO_REPEAT = frozenset({"GET", "HEAD", "DELETE", "OPTIONS"})
+
+
+def _timeout_error(method: str, exc: httpx.TimeoutException) -> Exception:
+    """The error for a timed-out call. A connect or pool timeout means nothing was sent, and a
+    read or a delete can be repeated, so those stay the plain (retryable) timeout. Any other
+    timeout on a write came after the request went out."""
+    if isinstance(exc, (httpx.ConnectTimeout, httpx.PoolTimeout)):
+        return exc
+    if method.upper() in _SAFE_TO_REPEAT:
+        return exc
+    return RestOutcomeUnknown(
+        f"{exc or type(exc).__name__}: the request may already have been processed, so it was not retried"
+    )
 
 
 def _status_error(method: str, response: httpx.Response) -> httpx.HTTPStatusError:
@@ -869,13 +889,19 @@ class RestConnector(BaseConnector):
 
         timeout = float(os.getenv("NW_TIMEOUT", "30.0"))
         trust_env = rest_trust_env()
-        response = await _shared_client(trust_env).request(
-            method=method.upper(),
-            url=url,
-            headers=headers,
-            timeout=timeout,
-            **body_kwargs,
-        )
+        try:
+            response = await _shared_client(trust_env).request(
+                method=method.upper(),
+                url=url,
+                headers=headers,
+                timeout=timeout,
+                **body_kwargs,
+            )
+        except httpx.TimeoutException as exc:
+            error = _timeout_error(method, exc)
+            if error is exc:
+                raise
+            raise error from exc
 
         if response.status_code >= 400:
             raise _status_error(method, response)
