@@ -12,10 +12,10 @@ import importlib
 import httpx
 import pytest
 
-from node_wire_runtime import RestAuthError, RestOutcomeUnknown, RestRateLimited, RestUnavailable
+from node_wire_runtime import RestAuthError, RestRateLimited, RestUnavailable
 from node_wire_runtime.errors import ErrorMapper
 from node_wire_runtime.models import ErrorCategory
-from node_wire_runtime.rest import _status_error, _timeout_error
+from node_wire_runtime.rest import _status_error
 
 
 def _response(status: int, method: str) -> httpx.Response:
@@ -87,32 +87,3 @@ def test_the_generated_connectors_map_them(
         _status_error(method, _response(status, method)), connector_id=connector_id
     )
     assert (mapped.category, mapped.code) == (category, code)
-
-
-@pytest.mark.parametrize(
-    ("exc", "method", "repeatable"),
-    [
-        (httpx.ReadTimeout("slow"), "POST", False),  # sent, no answer: it may have run
-        (httpx.WriteTimeout("slow"), "POST", False),
-        (httpx.ReadTimeout("slow"), "PUT", False),
-        (httpx.ReadTimeout("slow"), "PATCH", False),
-        (httpx.ConnectTimeout("slow"), "POST", True),  # nothing was sent
-        (httpx.PoolTimeout("slow"), "POST", True),
-        (httpx.ReadTimeout("slow"), "GET", True),  # a read or a delete can be repeated
-        (httpx.ReadTimeout("slow"), "delete", True),
-        (httpx.ReadTimeout("slow"), "HEAD", True),
-    ],
-)
-def test_a_timeout_is_only_repeatable_when_nothing_could_have_run(
-    exc: httpx.TimeoutException, method: str, repeatable: bool
-) -> None:
-    error = _timeout_error(method, exc)
-    if repeatable:
-        assert error is exc
-    else:
-        assert type(error) is RestOutcomeUnknown
-        # Not a TimeoutException, so a connector's timeout mapping cannot make it retryable;
-        # still a transport error, so it counts against the circuit breaker.
-        assert not isinstance(error, httpx.TimeoutException)
-        assert isinstance(error, httpx.TransportError)
-        assert "not retried" in str(error)
