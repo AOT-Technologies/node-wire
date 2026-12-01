@@ -13,7 +13,9 @@ from node_wire_runtime import RestResponseOutput
 
 # Hand-written, not generated: DriveFilesUploadInput; the name, mime_type, description and parents fields of
 # DriveFilesCreateInput and DriveFilesUpdateInput (the generated raw body could not carry them), and trashed on
-# update; and the True defaults of supportsalldrives and includeitemsfromalldrives, as the earlier connector had.
+# update; and the True defaults of supportsalldrives and includeitemsfromalldrives, as the earlier connector had;
+# and DriveFilesDownloadInput, DriveFileContentOutput, and DriveFilesExportOutput being DriveFileContentOutput
+# (the generated export answer could not carry bytes, so a PDF came back corrupted).
 # Regenerating this file drops them; tests/test_google_drive.py fails when they are missing.
 _MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # the most Drive takes in one multipart upload
 
@@ -24,6 +26,39 @@ def _drop_titles(schema: dict[str, Any]) -> None:
     for prop in (schema.get("properties") or {}).values():
         if isinstance(prop, dict):
             prop.pop("title", None)
+
+
+class DriveFilesDownloadInput(BaseModel):
+    "Downloads the content of a file that is not a Google Workspace document, such as a PDF, an image or an uploaded Word file: files.get with alt=media. Use drive_files_export for Docs, Sheets and Slides."
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid", json_schema_extra=_drop_titles)
+    action: Literal["drive_files_download"] = "drive_files_download"
+    file_id: str = Field(
+        ...,
+        alias="fileId",
+        pattern=r"^[A-Za-z0-9_-]{1,200}$",
+        description="The ID of the file to download",
+    )
+    supports_all_drives: bool = Field(
+        True,
+        alias="supportsAllDrives",
+        description="Whether the requesting application supports both My Drives and shared drives",
+    )
+
+
+class DriveFileContentOutput(BaseModel):
+    "The content of a file: the text itself when the file is text, otherwise Base64 (decode `content` to get the bytes)."
+
+    model_config = ConfigDict(json_schema_extra=_drop_titles)
+    file_id: str = Field(..., description="The ID of the file")
+    content_type: str = Field(
+        ..., description="The MIME type Drive answered with, for example application/pdf"
+    )
+    size: int = Field(..., description="The size of the content in bytes")
+    encoding: Literal["utf-8", "base64"] = Field(
+        ..., description="How `content` is written: utf-8 is the text itself, base64 is binary"
+    )
+    content: str = Field(..., description="The file content, written as `encoding` says")
 
 
 class DriveAboutGetInput(BaseModel):
@@ -6355,7 +6390,7 @@ class DriveFilesExportInput(BaseModel):
     )
 
 
-DriveFilesExportOutput = RestResponseOutput
+DriveFilesExportOutput = DriveFileContentOutput
 
 
 class DriveFilesListLabelsInput(BaseModel):
