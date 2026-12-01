@@ -179,3 +179,13 @@ connectors:
       header_name: Authorization
       prefix: Bearer
       host_supplied: true
+  opensanctions:
+    enabled: false  # opt-in: includes POST /updatez (force_update_updatez_post); set NW_EXPOSE_PROFILE=opensanctions-lending to hide it
+    exposed_via:
+    - rest
+    base_url: https://api.opensanctions.org
+    auth:
+      provider: static_token
+      secret_key: OPENSANCTIONS_API_KEY
+      header_name: Authorization
+      prefix: ApiKey

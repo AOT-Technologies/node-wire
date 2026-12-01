@@ -37,6 +37,7 @@ ALL_PACKAGES=(
   packages/connectors/github
   packages/connectors/slack_api
   packages/connectors/experian_businesses
+  packages/connectors/opensanctions
 )
 
 
