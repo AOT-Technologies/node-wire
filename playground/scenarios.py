@@ -4,7 +4,6 @@
 #
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import uuid
@@ -25,7 +24,6 @@ from node_wire_runtime.caller_identity import CallerIdentity
 from node_wire_runtime.errors import ErrorMapper
 from node_wire_runtime.http_safety import SsrfBlockedError, assert_safe_destination
 from node_wire_runtime.models import ErrorCategory
-from node_wire_runtime.policy import PolicyDenied
 from node_wire_runtime.config_store import DEFAULT_TENANT, ConfigNotFoundError
 from node_wire_runtime.identity import (
     MissingTenantError,
