@@ -113,7 +113,6 @@ def test_rows_cover_every_action() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.asyncio
 @pytest.mark.parametrize(("action", "inp", "method", "path"), ROWS, ids=[r[0] for r in ROWS])
 async def test_action_sends_the_documented_request(
     wire: Wire, action: str, inp: dict[str, Any], method: str, path: str
@@ -155,7 +154,6 @@ async def test_the_answer_is_returned_as_data(wire: Wire) -> None:
     assert result.success and result.data["status"] == "ok"
 
 
-@pytest.mark.asyncio
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("status", "category"),

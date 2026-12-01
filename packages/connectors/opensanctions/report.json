@@ -1,7 +1,7 @@
 {
   "summary": {
     "id": "opensanctions",
-    "spec_source": "G:\\SPACE\\node-wire\\opensanctions_fixed.json",
+    "spec_source": "https://api.opensanctions.org/openapi.json (patched: externalDocs removed)",
     "spec_version": "3.1.0",
     "generator_version": "1.1.2",
     "spec_content_hash": "05921d4d04c5c17c044caf5d1b42a4ffddd69ee3ac90f63da3a12a6224770b94",
