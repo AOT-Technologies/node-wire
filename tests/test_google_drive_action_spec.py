@@ -14,6 +14,7 @@ import json
 from typing import Any
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 import node_wire_runtime.rest as rest
@@ -71,6 +72,17 @@ class _ClientContext:
         return False
 
 
+class _OneChunk(httpx.AsyncByteStream):
+    """A response body that has not been read yet, like a real network response (a body given as
+    content= is read at once, which streaming code cannot then read again)."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    async def __aiter__(self) -> Any:
+        yield self._data
+
+
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
     """Route the runtime's HTTP calls to ``client`` (pooled-client and per-call runtimes)."""
     monkeypatch.setattr(rest, "assert_safe_destination", AsyncMock(return_value=None))
@@ -93,7 +105,8 @@ def _fake(monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]) -> _Client:
 def test_every_nw_action_is_a_drive_action():
     """The generated connector registers its Drive operations as @nw_action methods."""
     names = set(GoogleDriveConnector.nw_action_metas())
-    assert len(names) == 49  # the 48 generated ones and the hand-written drive_files_upload
+    # the 48 generated ones, plus the hand-written drive_files_upload and drive_files_download
+    assert len(names) == 50
     assert all(name.startswith("drive_") for name in names)
 
 
@@ -137,13 +150,21 @@ async def test_files_delete_is_a_delete_request(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_files_export_sends_mime_type(monkeypatch):
-    client = _fake(monkeypatch, {})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200, headers={"content-type": "application/pdf"}, stream=_OneChunk(b"%PDF-1.7")
+        )
+
+    _install(monkeypatch, httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     params = DriveFilesExportInput(fileId="fid-7", mimeType="application/pdf")
 
     await _connector().drive_files_export(params, trace_id="t")
 
-    assert client.calls[0]["url"].startswith(f"{BASE}/files/fid-7/export?")
-    assert "mimeType=application%2Fpdf" in client.calls[0]["url"]
+    assert str(seen[0].url).startswith(f"{BASE}/files/fid-7/export?")
+    assert "mimeType=application%2Fpdf" in str(seen[0].url)
 
 
 @pytest.mark.asyncio
