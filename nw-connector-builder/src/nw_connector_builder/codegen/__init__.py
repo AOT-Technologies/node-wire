@@ -118,6 +118,21 @@ def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+# Java's Integer.MAX_VALUE: how Java-based APIs (Fineract) spell "no maximum" for maxItems and
+# maxLength. As a Field bound it limits nothing, but a random-data generator such as
+# polyfactory then picks a length up to 2 billion and the generated model test never ends.
+_NO_MAXIMUM = 2**31 - 1
+
+
+def _size_bound(schema: dict, key: str) -> int | None:
+    value = schema.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    if key.startswith("max") and value >= _NO_MAXIMUM:
+        return None
+    return value
+
+
 def _constraint_kwargs(param) -> str:  # noqa: ANN001
     """Pydantic ``Field`` constraints from the parameter's schema (validated on every call).
 
@@ -142,12 +157,12 @@ def _constraint_kwargs(param) -> str:  # noqa: ANN001
             kwargs.append(f"multiple_of={schema['multipleOf']!r}")
     elif hint == "str":
         for key, kw in (("minLength", "min_length"), ("maxLength", "max_length")):
-            if isinstance(schema.get(key), int) and not isinstance(schema.get(key), bool):
-                kwargs.append(f"{kw}={schema[key]!r}")
+            if (bound := _size_bound(schema, key)) is not None:
+                kwargs.append(f"{kw}={bound!r}")
     elif hint.startswith("list["):
         for key, kw in (("minItems", "min_length"), ("maxItems", "max_length")):
-            if isinstance(schema.get(key), int) and not isinstance(schema.get(key), bool):
-                kwargs.append(f"{kw}={schema[key]!r}")
+            if (bound := _size_bound(schema, key)) is not None:
+                kwargs.append(f"{kw}={bound!r}")
     return "".join(f", {k}" for k in kwargs)
 
 

@@ -292,7 +292,10 @@ Declare an `error_map` class attribute on your connector to translate raised exc
 
 Generated REST connectors (GitHub, Slack API, Stripe) get this map written for them. A 401 is an auth
 error, a 429 is retryable, a 502, 503 or 504 is retryable on reads and deletes only (a gateway error on a
-write may already have run it), and any other status stays `BUSINESS`:
+write may already have run it), and any other status stays `BUSINESS`. A timeout works the same way: a connect or pool timeout
+(nothing was sent), or any timeout on a read or delete, stays retryable, but a read or write timeout on a write comes after the
+request went out, so `RestConnector` raises `RestOutcomeUnknown`. It is a transport error but not a `TimeoutException`, so the map
+below sends it to `httpx.RequestError` (`FATAL`) and it is never retried: a repeat could run the write twice, or buy a billed report twice.
 
 ```python
 from typing import ClassVar

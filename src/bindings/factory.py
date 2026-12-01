@@ -242,6 +242,10 @@ class _LogicalSecretProvider(SecretProvider):
         return self._inner.get_secret(key)
 
 
+class ConnectorNotLoadedError(RuntimeError):
+    """A connector has a config but is not registered (filtered out or not installed)."""
+
+
 @dataclass
 class ConnectorConfig:
     id: str
@@ -606,7 +610,7 @@ class ConnectorFactory:
         secrets and tokens resolve lazily on first :meth:`BaseConnector.run`."""
         connector_cls = get_connector_registry().get(record.connector_id)
         if connector_cls is None:
-            raise RuntimeError(
+            raise ConnectorNotLoadedError(
                 f"Connector {record.connector_id!r} has a config but is not registered "
                 "(filtered by NW_ALLOWED_CONNECTORS or not installed)"
             )
