@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any, Dict
 
@@ -36,7 +37,10 @@ class McpSession:
         )
         response.raise_for_status()
         self._sid = self._sid or response.headers.get("mcp-session-id")
-        data = [line for line in response.text.splitlines() if line.startswith("data:")]
+        # Simplified: split lines the way SSE does. str.splitlines() also breaks on U+2028, U+0085
+        # and others, which a tool result can contain unescaped, and that cuts the JSON in two.
+        lines = re.split(r"\r\n|\r|\n", response.text)
+        data = [line for line in lines if line.startswith("data:")]
         return json.loads(data[-1][5:] if data else response.text)
 
     def open(self) -> "McpSession":
