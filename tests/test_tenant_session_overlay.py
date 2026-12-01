@@ -477,9 +477,7 @@ def test_evicted_selection_not_reported_when_request_overrides(monkeypatch):
     # Explicit per-request values never used the lost selection, so no error.
     assert overlay.effective_config_name(config_arg="dev") == "dev"
     assert (
-        overlay.effective_tenant_id(
-            request_tenant_id="acme", resolve_from_request=lambda: "pinned"
-        )
+        overlay.effective_tenant_id(request_tenant_id="acme", resolve_from_request=lambda: "pinned")
         == "acme"
     )
     # ...and the tombstone is still there for the call that would have used it.
