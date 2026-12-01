@@ -1,0 +1,269 @@
+{
+  "summary": {
+    "id": "experian_businesses",
+    "spec_source": "C:\\Users\\AOT\\AppData\\Local\\Temp\\claude\\b26b006effdaa054\\84ac176a-d405-4ccb-a4fc-bf2c28ca2372\\scratchpad\\experian\\businesses_fixed.json",
+    "spec_version": "2.0",
+    "generator_version": "1.1.2",
+    "spec_content_hash": "b3a868dc7b5b690d1847e400d302092d91de0eca442afc110ab46bb78c31677e",
+    "error": null,
+    "total_operations": 36,
+    "generated": 36,
+    "soft_dropped": 0,
+    "deprecated": 0,
+    "coverage_warning": false,
+    "default_base_url": "https://sandbox-us-api.experian.com/businessinformation/businesses"
+  },
+  "generated_actions": [
+    {
+      "name": "search",
+      "method": "POST",
+      "path": "/v1/search",
+      "auth": true
+    },
+    {
+      "name": "quicksearch",
+      "method": "POST",
+      "path": "/v1/quicksearch",
+      "auth": true
+    },
+    {
+      "name": "headers",
+      "method": "POST",
+      "path": "/v1/headers",
+      "auth": true
+    },
+    {
+      "name": "scores",
+      "method": "POST",
+      "path": "/v1/scores",
+      "auth": true
+    },
+    {
+      "name": "scoressearch",
+      "method": "POST",
+      "path": "/v1/scores/search",
+      "auth": true
+    },
+    {
+      "name": "premierprofiles",
+      "method": "POST",
+      "path": "/v1/reports/premierprofiles",
+      "auth": true
+    },
+    {
+      "name": "premierprofileshtml",
+      "method": "POST",
+      "path": "/v1/reports/premierprofiles/html",
+      "auth": true
+    },
+    {
+      "name": "premierprofilespdf",
+      "method": "POST",
+      "path": "/v1/reports/premierprofiles/pdf",
+      "auth": true
+    },
+    {
+      "name": "intelliscoreplus",
+      "method": "POST",
+      "path": "/v1/reports/intelliscoreplus",
+      "auth": true
+    },
+    {
+      "name": "intelliscoreplushtml",
+      "method": "POST",
+      "path": "/v1/reports/intelliscoreplus/html",
+      "auth": true
+    },
+    {
+      "name": "intelliscorepluspdf",
+      "method": "POST",
+      "path": "/v1/reports/intelliscoreplus/pdf",
+      "auth": true
+    },
+    {
+      "name": "bci",
+      "method": "POST",
+      "path": "/v1/bci",
+      "auth": true
+    },
+    {
+      "name": "bcihtml",
+      "method": "POST",
+      "path": "/v1/bci/html",
+      "auth": true
+    },
+    {
+      "name": "bcipdf",
+      "method": "POST",
+      "path": "/v1/bci/pdf",
+      "auth": true
+    },
+    {
+      "name": "aggregates",
+      "method": "POST",
+      "path": "/v1/aggregates",
+      "auth": true
+    },
+    {
+      "name": "multisegments",
+      "method": "POST",
+      "path": "/v1/multisegments",
+      "auth": true
+    },
+    {
+      "name": "riskdashboards",
+      "method": "POST",
+      "path": "/v1/riskdashboards",
+      "auth": true
+    },
+    {
+      "name": "facts",
+      "method": "POST",
+      "path": "/v1/facts",
+      "auth": true
+    },
+    {
+      "name": "fraud_shields",
+      "method": "POST",
+      "path": "/v1/fraudshields",
+      "auth": true
+    },
+    {
+      "name": "creditstatus",
+      "method": "POST",
+      "path": "/v1/creditstatus",
+      "auth": true
+    },
+    {
+      "name": "legal_collection_summaries",
+      "method": "POST",
+      "path": "/v1/legalcollectionsummaries",
+      "auth": true
+    },
+    {
+      "name": "collections",
+      "method": "POST",
+      "path": "/v1/collections",
+      "auth": true
+    },
+    {
+      "name": "trades",
+      "method": "POST",
+      "path": "/v1/trades",
+      "auth": true
+    },
+    {
+      "name": "bankruptcies",
+      "method": "POST",
+      "path": "/v1/bankruptcies",
+      "auth": true
+    },
+    {
+      "name": "liens",
+      "method": "POST",
+      "path": "/v1/liens",
+      "auth": true
+    },
+    {
+      "name": "judgments",
+      "method": "POST",
+      "path": "/v1/judgments",
+      "auth": true
+    },
+    {
+      "name": "uccfilings",
+      "method": "POST",
+      "path": "/v1/uccfilings",
+      "auth": true
+    },
+    {
+      "name": "corporate_registration",
+      "method": "POST",
+      "path": "/v1/corporateregistrations",
+      "auth": true
+    },
+    {
+      "name": "corporate_linkage",
+      "method": "POST",
+      "path": "/v1/corporatelinkage",
+      "auth": true
+    },
+    {
+      "name": "businesscontacts",
+      "method": "POST",
+      "path": "/v1/businesscontacts",
+      "auth": true
+    },
+    {
+      "name": "reverseaddresses",
+      "method": "POST",
+      "path": "/v1/reverseaddresses",
+      "auth": true
+    },
+    {
+      "name": "reversephones",
+      "method": "POST",
+      "path": "/v1/reversephones",
+      "auth": true
+    },
+    {
+      "name": "reversetaxids",
+      "method": "POST",
+      "path": "/v1/reversetaxids",
+      "auth": true
+    },
+    {
+      "name": "governmentdetails",
+      "method": "POST",
+      "path": "/v1/governmentdetails",
+      "auth": true
+    },
+    {
+      "name": "istwatch",
+      "method": "POST",
+      "path": "/v1/istwatch",
+      "auth": true
+    },
+    {
+      "name": "cyberscore",
+      "method": "POST",
+      "path": "/v1/cyberscore",
+      "auth": true
+    }
+  ],
+  "skipped": [],
+  "auth": {
+    "scheme_name": "OauthSecurity",
+    "provider": "static_token",
+    "tier": "host_supplied",
+    "secret_key": "EXPERIAN_BUSINESSES_ACCESS_TOKEN",
+    "secret_keys": [
+      "EXPERIAN_BUSINESSES_ACCESS_TOKEN"
+    ],
+    "yaml": {
+      "provider": "static_token",
+      "secret_key": "EXPERIAN_BUSINESSES_ACCESS_TOKEN",
+      "header_name": "Authorization",
+      "prefix": "Bearer",
+      "host_supplied": true
+    },
+    "notes": [
+      "HOST-SUPPLIED CREDENTIAL: scheme 'OauthSecurity' declares oauth2 flow(s) ['password']. Node Wire never acquires this credential \u2014 the host application must obtain it (e.g. complete the provider's own auth flow) and set EXPERIAN_BUSINESSES_ACCESS_TOKEN itself. Node Wire will present whatever value is there as a Bearer token but performs no refresh and detects no expiry; a stale token surfaces as a plain 401 from the API, not a managed refresh cycle.",
+      "Host auth documentation: tokenUrl=https://sandbox-us-api.experian.com/oauth2/v1/token"
+    ]
+  },
+  "notes": [
+    "Header parameter(s) ignored as OpenAPI requires (Accept, Content-Type and Authorization come from the body media type and auth): search.Content-Type, quicksearch.Content-Type, headers.Content-Type, scores.Content-Type, scoressearch.Content-Type, premierprofiles.Content-Type, premierprofileshtml.Content-Type, premierprofilespdf.Content-Type, intelliscoreplus.Content-Type, intelliscoreplushtml.Content-Type, intelliscorepluspdf.Content-Type, bci.Content-Type, bcihtml.Content-Type, bcipdf.Content-Type, aggregates.Content-Type, multisegments.Content-Type, riskdashboards.Content-Type, facts.Content-Type, fraud_shields.Content-Type, creditstatus.Content-Type, legal_collection_summaries.Content-Type, collections.Content-Type, trades.Content-Type, bankruptcies.Content-Type, liens.Content-Type, judgments.Content-Type, uccfilings.Content-Type, corporate_registration.Content-Type, corporate_linkage.Content-Type, businesscontacts.Content-Type, reverseaddresses.Content-Type, reversephones.Content-Type, reversetaxids.Content-Type, governmentdetails.Content-Type, istwatch.Content-Type, cyberscore.Content-Type"
+  ],
+  "gate": {
+    "ok": true,
+    "import_ok": true,
+    "pytest_ok": true,
+    "message": "clean build",
+    "pytest_output": "....................................                                     [100%]\n36 passed in 2.34s\n"
+  },
+  "wire": {
+    "ok": true,
+    "wired": true
+  }
+}

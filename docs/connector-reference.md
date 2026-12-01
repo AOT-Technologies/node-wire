@@ -134,6 +134,7 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 | [`slack`](#slack) | `post_message`, `send_direct_message`, `upload_file` | `static_token` | [Slack](slack_connector.md) |
 | [`fhir_epic`](#fhir_epic) | 137 Epic R4 actions: `read_<resource>`, `search_<resource>`, `create_<resource>`, `update_<resource>` for Epic's public resources, `patient_match`, `patient_summary`, bulk export and more | `oauth2` (`private_key_jwt`) | — |
 | [`n8n`](#n8n) | 173 actions: every n8n 2.47.7 public API operation except 3 deprecated ones (workflows, executions, tags, variables, credentials, folders, data tables, evaluations, projects, roles, users, audit, insights, community packages, source control, instance settings, policies, promotions, n8n packages), plus `trigger_workflow` | `static_token` (`X-N8N-API-KEY`) | — |
+| [`experian_businesses`](#experian_businesses) | 36 Experian Businesses API actions (US commercial credit): `search`, `quicksearch`, `headers`, `scores`, `premierprofiles` (and `*html`, `*pdf`), `intelliscoreplus`, `liens`, `judgments`, `bankruptcies`, `trades`, `creditstatus` and more | `static_token` (host-supplied) | — |
 | [`fhir_cerner`](#fhir_cerner) | 129 actions: every R4 read, search, write and operation of Millennium, bulk export; the original five are `read_patient`, `search_patients`, `search_encounter`, `create_document_reference`, `search_document_reference` | `oauth2` (`private_key_jwt`) | — |
 
 ### `http_generic`
@@ -179,8 +180,9 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 - **Secrets / settings:** `STRIPE_BASIC_AUTH` (the Stripe secret key followed by a colon, `sk_test_...:`), sent as HTTP Basic in `Authorization` (`prefix: Basic`, `encoding: base64`).
 - **Errors:** the connector is generated, so it uses the shared REST error map: 401 is `HTTP_AUTH_ERROR` (auth), 429 is
   `HTTP_RATE_LIMITED` and 502, 503 and 504 on reads and deletes are `HTTP_UNAVAILABLE` (both retryable), and any other
-  status, including a declined card (402), is `HTTP_STATUS_ERROR` (business)
-  ([Build a connector](connectors-build.md#optional-error_map-for-errormapper)).
+  status, including a declined card (402), is `HTTP_STATUS_ERROR` (business). A charge that times out after it was sent is not
+  retried (it may have gone through, and no idempotency key is sent); a connection that never opened is
+  retried ([Build a connector](connectors-build.md#optional-error_map-for-errormapper)).
 - **Key format:** `STRIPE_BASIC_AUTH` must be `sk_test_…:`, `sk_live_…:` or an `rk_` restricted key, each followed by the colon. A tenant
   secret in any other form (no colon, or already base64) is refused when stored.
 
@@ -264,6 +266,25 @@ The following table lists the main read and search actions:
   profiles `n8n-readonly` and `n8n-workflows` are in `expose/n8n/`.
 - **Actions:** see `src/node_wire_n8n/README.md`. `trigger_workflow` calls a workflow's webhook without the API key, and only
   on the configured n8n host.
+
+### `experian_businesses`
+
+- **Package:** `node-wire-experian-businesses`, `src/node_wire_experian_businesses/`. Generated from Experian's Businesses API
+  Swagger file (v1.0.3) after repairing 47 example and default values that fail validation.
+- **Secrets / settings:** secret `EXPERIAN_BUSINESSES_ACCESS_TOKEN`, sent as `Authorization: Bearer` (`auth: static_token`,
+  `host_supplied: true`). **The token expires after about 30 minutes and Node Wire never renews it**: when calls return 401, get a new
+  token and restart the server. Experian's token call is not standard OAuth (a JSON body with `username`, `password`, `client_id`
+  and `client_secret`, plus a `Grant_type: password` header), which the runtime's OAuth2 provider does not support, so the host
+  fetches the token.
+- **Environment:** `base_url` in `connectors.yaml` is the **sandbox** (`https://sandbox-us-api.experian.com/businessinformation/businesses`),
+  which only has a few test businesses (valid BINs come from `search`). Production is `https://us-api.experian.com/businessinformation/businesses`
+  with production credentials, and needs `NW_REST_ALLOWED_HOSTS=us-api.experian.com` because its host differs from the sandbox.
+- **Cost:** in production every report call is billed. The connector never repeats a call that timed out after it was sent,
+  because the report may already have been bought. A failure before the request left (connect or pool timeout) is retried.
+- **Exposure:** disabled and REST-only in the shipped config. The profile `experian-lending` (`expose/experian_businesses/`) limits it
+  to `search`, `scores`, `premierprofiles`, `liens`, `judgments` and `creditstatus`.
+- **Reports:** all 36 actions are `POST` and return JSON. The `*html` and `*pdf` actions wrap the document in JSON as the string
+  `results`: the PDF is Base64 encoded, so decode `results` before saving it, and the HTML has its quotes escaped.
 
 ---
 

@@ -260,13 +260,29 @@ async def test_stripe_run_maps_connect_error_to_retryable(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_stripe_run_maps_timeout_to_retryable(monkeypatch):
-    _fake(monkeypatch, _Client(error=httpx.ReadTimeout("slow")))
+async def test_stripe_run_retries_a_timeout_that_never_connected(monkeypatch):
+    """Nothing reached Stripe, so repeating the charge is safe."""
+    client = _fake(monkeypatch, _Client(error=httpx.ConnectTimeout("slow")))
 
     result = await _connector().run(dict(_CHARGE))
 
     assert result.success is False
     assert result.error_category == ErrorCategory.RETRYABLE
+    assert len(client.calls) > 1
+
+
+@pytest.mark.asyncio
+async def test_stripe_run_does_not_repeat_a_charge_that_timed_out_after_it_was_sent(monkeypatch):
+    """The charge may already have gone through and this connector sends no idempotency key,
+    so a repeat could charge the card twice."""
+    client = _fake(monkeypatch, _Client(error=httpx.ReadTimeout("slow")))
+
+    result = await _connector().run(dict(_CHARGE))
+
+    assert result.success is False
+    assert result.error_category != ErrorCategory.RETRYABLE
+    assert "not retried" in result.message
+    assert len(client.calls) == 1
 
 
 # ---------------------------------------------------------------------------
