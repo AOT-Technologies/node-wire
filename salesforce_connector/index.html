@@ -3144,15 +3144,9 @@ Not included: the Tooling, UI, Connect, GraphQL, Metadata and Analytics APIs, wh
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="playground-interface">Playground interface<a class="headerlink" href="#playground-interface" title="Anchor link to this section">&para;</a></h2>
-<p>The Node Wire playground includes a <strong>CRM Synchronization</strong> panel specifically for Salesforce. This interface allows you to:</p>
-<ul>
-<li><strong>Toggle between Lead and Contact management</strong>: Use the action dropdown to switch contexts.</li>
-<li><strong>Execute full CRUD operations</strong>: The form dynamically adjusts based on whether you are creating, reading, updating, or deleting a record.</li>
-<li><strong>Real-time pipeline visualization</strong>: Watch the synchronization steps (Authentication → Fetch/Update → Verification) in real-time.</li>
-<li><strong>Instant record validation</strong>: See the exact Salesforce resource IDs and data returned by the API.</li>
-</ul>
-<p>Access the playground at <code>http://localhost:8000/playground/</code> (when running locally), then select <strong>Connectors</strong> → <strong>Salesforce</strong>:</p>
-<p><img alt="Playground CRM Synchronization panel for Salesforce leads, with the Smart Pipeline steps and Technical Audit log beside it" src="../images/playground-salesforce-crm.png" /></p>
+<p>When the connector is enabled, the Node Wire playground shows a <strong>Salesforce</strong> card that lists every action of the connector (150).
+Pick an action, fill its fields and run it. Open the playground at <code>http://localhost:8000/playground/</code> (when running locally), then select
+<strong>Connectors</strong> → <strong>Salesforce</strong>. Salesforce is off in the shipped config, so set <code>enabled: true</code> first (see below).</p>
 <h2 id="limiting-what-a-deployment-can-do">Limiting what a deployment can do<a class="headerlink" href="#limiting-what-a-deployment-can-do" title="Anchor link to this section">&para;</a></h2>
 <p>The connector has 150 actions, including password resets, bulk deletes and composite writes. The shipped <code>config/connectors.yaml</code> therefore
 has Salesforce <strong>disabled</strong> and on REST only. Before you turn on <code>grpc</code> or <code>mcp</code>, pick an <a href="../exposure/">exposure profile</a> with
