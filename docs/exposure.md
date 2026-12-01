@@ -93,7 +93,7 @@ There is no search selector. Keyword search ranks actions, and a ranking can shi
 
 ## In the build pipeline
 
-- `nw gen-all` re-expands the profiles of the connector it just regenerated (the **Exposure profiles** stage) and reports each file it updated.
+- `nw gen-all` re-expands the profiles of the connector it regenerated (the **Exposure profiles** stage) and reports each file it updated.
 - `nw gen-mcp` and `nw docker-build` refuse to build when a profile is stale and tell you to run `nw expose resolve <connector_id>`. `docker-build` also refuses a generated host whose copied profiles differ from `expose/<connector_id>/`; regenerate it with `nw gen-mcp --connector-id <id> --force-output`.
 - The generated MCP host and `nw gen-stacklok` servers copy `expose/<connector_id>/` to `/app/expose/` in the image. You still choose the profile at run time with `NW_EXPOSE_PROFILE`; the image default is every action.
 - CI runs `nw expose resolve --check`, so a connector upgrade that changes a selector's result fails the build until the profile is re-resolved and reviewed.

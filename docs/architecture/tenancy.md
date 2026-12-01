@@ -123,7 +123,7 @@ To rotate, add a second entry for the same tenant, then remove the old one.
 | MCP streamable-http with no tenant is `400`, not `__default__` | Send a tenant header, or use a tenant-bound key. |
 | Multi-tenant + shared API key refuses to start | Set `NW_API_KEYS_FILE`, or `NW_TRUSTED_TENANT_HEADER=true` behind a gateway. |
 | A JWT with no tenant claim can no longer pick a tenant by header | Add a `tenant_id` claim, or set `NW_TRUSTED_TENANT_HEADER=true`. |
-| `NW_API_KEYS_FILE` hashes are scrypt (`scrypt$<hex>`), not SHA-256; an old entry fails startup | Re-hash each key with `hash_api_key` (above) and replace its `hash`. |
+| `NW_API_KEYS_FILE` hashes are scrypt (`scrypt$<hex>`), not SHA-256; an old entry fails startup | Re-hash each key with `hash_api_key` (see [Tenant-bound API keys](#tenant-bound-api-keys)) and replace its `hash`. |
 
 ## The pin contract (hosts embedding the factory)
 

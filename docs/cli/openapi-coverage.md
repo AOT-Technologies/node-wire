@@ -11,7 +11,7 @@ OpenAPI 3.1.2 (2025-09-19) and OpenAPI 3.2.1 (2026-09-10), and says what `nw-con
 does with each one. Earlier patch releases of each line (3.0.0–3.0.3, 3.1.0–3.1.1, 3.2.0) have the
 same fields and are handled the same way. Swagger 2.0 documents are converted to OpenAPI 3.0 first,
 so their rows say how each 2.0 construct is converted. The **Status** column uses the five values in
-the legend below, and the last column says what happens or why it does not. The rules behind these
+the [legend](#legend), and the last column says what happens or why it does not. The rules behind these
 rows are in the [generator contract](nw-connector-builder-scope.md), and the reasons for specific
 generated shapes are in [codegen behaviour](nw-connector-builder-codegen.md). The conformance
 fixtures in `tests/nw_connector_builder/fixtures/coverage/` (`swagger20.yaml`, `oas30.yaml`,
@@ -584,7 +584,7 @@ it through a named entry under `auth_schemes:`
 
 | Field | Versions | Status | How it is handled / why |
 |---|---|---|---|
-| `type` | 2.0, 3.0+ | Partial | `apiKey`, `http`, `oauth2` and `openIdConnect` are supported (see the variants below). `mutualTLS` is not. |
+| `type` | 2.0, 3.0+ | Partial | `apiKey`, `http`, `oauth2` and `openIdConnect` are supported (see [Security scheme variants](#security-scheme-variants)). `mutualTLS` is not. |
 | `description` | 2.0, 3.0+ | Not needed | Documentation only. |
 | `name` | 2.0, 3.0+ | Covered | The header or query parameter name for an `apiKey`. A parameter that repeats the credential (`api_key`, `token`, and similar names) is removed from the action's arguments, and the report notes it. |
 | `in` | 2.0, 3.0+ | Partial | `header` and `query` are supported; `cookie` is not. |
@@ -611,7 +611,7 @@ it through a named entry under `auth_schemes:`
 | `http`, `scheme: basic` | 3.0+ | Covered | `static_token` provider sending `Authorization: Basic` with `<ID>_BASIC_AUTH`, base64-encoded. |
 | `http`, `scheme: bearer` | 3.0+ | Covered | `static_token` provider sending `Authorization: Bearer <ID>_TOKEN`. |
 | `http`, other schemes | 3.0+ | Skipped | `digest` and similar schemes are challenge-response exchanges, not a fixed header. Operations that only accept them are soft-dropped. Not planned. |
-| `oauth2` (single `flow`) | 2.0 | Converted | Becomes a `flows` object (see `flow` above). |
+| `oauth2` (single `flow`) | 2.0 | Converted | Becomes a `flows` object (see the `flow` row in [Security Scheme Object](#security-scheme-object)). |
 | `oauth2` (`flows`) | 3.0+ | Covered | Host-supplied bearer: `<ID>_ACCESS_TOKEN` is sent as `Authorization: Bearer`. Node Wire never obtains or refreshes it. |
 | `openIdConnect` | 3.0+ | Covered | Host-supplied bearer, as `oauth2`. |
 | `mutualTLS` | 3.1+ | Skipped | A client certificate is configured on the TLS connection, not sent as a header or parameter, and the runtime has no per-connector TLS client configuration. Operations that only accept it are soft-dropped. Candidate for later. |
@@ -715,7 +715,7 @@ the generated connector.
 
 ## Not covered, and why
 
-Every **Skipped** row above, grouped. "Candidate for later" means the gap could be closed without
+Every **Skipped** row in the preceding tables, grouped. "Candidate for later" means the gap could be closed without
 changing the generator's flat-contract or host-supplied-auth design.
 
 **Inbound traffic** (the API calls you; a connector only makes outbound calls)

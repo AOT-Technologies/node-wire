@@ -261,8 +261,8 @@ the connector never POSTs to a token endpoint.
 
 **A spec that declares no auth at all** (GitHub's REST description is one) would build an
 anonymous connector that never sends a credential. Pass `--auth bearer`, `--auth header:<name>`
-or `--auth query:<name>` to declare the scheme the API really uses; it then maps like the table
-above (`<ID>_TOKEN` or `<ID>_API_KEY`), and the report's `notes` say it came from `--auth`.
+or `--auth query:<name>` to declare the scheme the API really uses; it then maps like the preceding
+table (`<ID>_TOKEN` or `<ID>_API_KEY`), and the report's `notes` say it came from `--auth`.
 `--auth` is refused when the spec declares any scheme, so it can never contradict one.
 
 `oauth2` and `openIdConnect` become a **host-supplied** bearer: Node Wire presents

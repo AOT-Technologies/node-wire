@@ -145,7 +145,7 @@ has Salesforce **disabled** and on REST only. Before you turn on `grpc` or `mcp`
 |---|---|---|
 | `salesforce-readonly` | 101 | Every read (`GET`) plus five reads that use a request body, with no password actions. Nothing changes in the org |
 | `salesforce-records` | 37 | Create, read, update and delete records, query, search and describe, plus the 8 lead and contact actions. No bulk deletes, no passwords |
-| `salesforce-lending` | 10 | Query, read and describe any object, plus `create_record` and `update_record`. No deletes, no lead or contact actions. Use with `write_allow` (below) |
+| `salesforce-lending` | 10 | Query, read and describe any object, plus `create_record` and `update_record`. No deletes, no lead or contact actions. Use with `write_allow` (see [Commercial lending: `write_allow`](#commercial-lending-write_allow)) |
 | `salesforce-leads-contacts` | 8 | Only the original lead and contact actions |
 | `salesforce-bulk` | 17 | Only Bulk API 2.0 |
 
@@ -176,7 +176,7 @@ NW_EXPOSE_PROFILE=salesforce-lending
 
 With it set, a write to an unlisted object, a write that includes an unlisted field, and every delete are refused with `POLICY_DENIED` before any
 request reaches Salesforce. The lead and contact actions obey it too. Unset, nothing is limited. It covers the record actions only, so keep the
-other write actions (composite, bulk, upsert) hidden with the profile. It is a second lock: also set field-level security as below.
+other write actions (composite, bulk, upsert) hidden with the profile. It is a second lock: also set field-level security, as in **Salesforce org setup** (step 2).
 
 **Attach the memo** with two `create_record` calls: `ContentVersion` (`Title`, `PathOnClient`, base64 `VersionData`; about 37 MB at most), then
 `ContentDocumentLink` (`ContentDocumentId` from `SELECT ContentDocumentId FROM ContentVersion WHERE Id = '...'`, `LinkedEntityId` = the loan Id).

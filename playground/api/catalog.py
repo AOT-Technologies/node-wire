@@ -148,10 +148,14 @@ class Catalog:
             settings.insert(
                 0, {"key": "base_url", "label": "Base URL", "default": None, "required": False}
             )
+        auth_schemes = template.get("auth_schemes") or {}
         secrets: list[str] = []
-        for key, value in (template.get("auth") or {}).items():
-            if isinstance(value, str) and _SECRET_KEY.search(key) and value not in secrets:
-                secrets.append(value)
+        # The default `auth` block plus every named scheme (e.g. fineract's basicAuth + tenantid).
+        blocks = [template.get("auth") or {}, *(b for b in auth_schemes.values() if b)]
+        for block in blocks:
+            for key, value in block.items():
+                if isinstance(value, str) and _SECRET_KEY.search(key) and value not in secrets:
+                    secrets.append(value)
         for name in REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []:
             if name not in secrets:
                 secrets.append(name)
@@ -163,8 +167,9 @@ class Catalog:
                 for s in secrets
             ],
             "auth_provider": (template.get("auth") or {}).get("provider"),
-            # Secret *names* only (connectors.yaml holds no values): new configs copy this block.
+            # Secret *names* only (connectors.yaml holds no values): new configs copy these blocks.
             "auth_template": template.get("auth") or {},
+            "auth_schemes_template": auth_schemes,
         }
 
     # ---- actions -----------------------------------------------------------------------

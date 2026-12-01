@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { IconButton, Inline, Select, Text, TextLink } from '../ui';
+import { IconButton, Inline, Select, Text } from '../ui';
 import { useStatus, useTenants } from '../lib/queries';
 import { useTenant } from '../lib/tenant';
 import { useTheme } from '../lib/theme';
@@ -103,10 +103,6 @@ export function AppShell() {
         <footer className={css.footer}>
           <Inline gap={4} justify="between" wrap>
             <Text role="caption">node-wire {status?.version ?? ''} · local playground</Text>
-            <Inline gap={4}>
-              <TextLink to="/tenants" tone="muted">Tenants</TextLink>
-              <TextLink to="/kit" tone="muted">Component kit</TextLink>
-            </Inline>
           </Inline>
         </footer>
       )}

@@ -35,6 +35,7 @@ export interface ConfigFields {
   secrets: { key: string; label: string; required: boolean }[];
   auth_provider: string | null;
   auth_template: Record<string, unknown>;
+  auth_schemes_template: Record<string, Record<string, unknown>>;
 }
 export interface ConnectorDetail {
   connector: Omit<ConnectorSummary, 'status' | 'configs'>;

@@ -42,6 +42,12 @@ PROBES: Mapping[str, tuple[str, Mapping[str, Any]]] = {
     "postgres": ("ping", {}),
     "stripe": ("get_balance", {}),
     "salesforce": ("describe_global", {}),
+    "opensanctions": (
+        "search_search_dataset_get",
+        {"dataset": "default", "q": "nodewireprobe", "limit": 1},
+    ),
+    "fineract": ("retrieve_currencies", {}),
+    # experian_businesses: deliberately no probe — every action is a billed credit-report POST.
 }
 
 _READ_VERBS = frozenset({"GET", "HEAD"})

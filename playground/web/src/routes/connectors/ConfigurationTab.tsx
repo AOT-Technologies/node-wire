@@ -121,6 +121,12 @@ function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted }: {
       config: Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== '').map(([k, v]) => [k, /^\d+$/.test(v) ? Number(v) : v])),
       auth: config?.doc.auth ?? fields.auth_template,
     };
+    // Named extra schemes (e.g. fineract's basicAuth + tenantid): without them a multi-scheme
+    // connector's config has no credentials at all.
+    // An empty stored block (saved before schemes were carried) falls back to the template.
+    const stored = config?.doc.auth_schemes;
+    const schemes = stored && Object.keys(stored).length ? stored : fields.auth_schemes_template;
+    if (schemes && Object.keys(schemes).length) body.auth_schemes = schemes;
     const filled = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v.trim()));
     if (Object.keys(filled).length || !config) body.secrets = filled;
     try {

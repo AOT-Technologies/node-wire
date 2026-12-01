@@ -130,7 +130,7 @@ defines:
 | `querystring` (3.2) | — | The whole query string, from an object (form-encoded) or a string |
 
 Booleans are sent as `true` / `false`, nested values as compact JSON. A parameter declared with
-`content` instead of `schema` is sent as that media type's text, e.g. JSON (`nw_media_type`).
+`content` instead of `schema` is sent as that media type's text, for example JSON (`nw_media_type`).
 
 `Accept`, `Content-Type` and `Authorization` header parameters are ignored, as OpenAPI requires:
 the body media type and auth set those. An operation parameter overrides a path-level one with

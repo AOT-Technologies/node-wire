@@ -79,6 +79,24 @@ _META: dict[str, dict[str, str]] = {
         "monogram": "GH",
         "description": "Repositories, issues, pull requests and actions.",
     },
+    "experian_businesses": {
+        "name": "Experian Business",
+        "category": "Credit",
+        "monogram": "Ex",
+        "description": "Business credit reports, scores, bankruptcies and liens (billed per report).",
+    },
+    "fineract": {
+        "name": "Apache Fineract",
+        "category": "Lending",
+        "monogram": "Fi",
+        "description": "Core banking: clients, loans, savings, repayments and accounting.",
+    },
+    "opensanctions": {
+        "name": "OpenSanctions",
+        "category": "Compliance",
+        "monogram": "OS",
+        "description": "Screen people and companies against sanctions, PEP and watch lists.",
+    },
 }
 
 
