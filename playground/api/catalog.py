@@ -83,8 +83,10 @@ class Catalog:
         factory = self._factory()
         registry = get_connector_registry()
         ids: set[str] = set()
+        # Enabled connectors with no default config yet (an unset ${VAR}) are listed too,
+        # so they show as "not set up" and can be configured here.
         for protocol in ("rest", "mcp", "grpc"):
-            ids.update(c.connector_id for c in factory.list_for_protocol(protocol))
+            ids.update(factory.enabled_ids(protocol))
         return sorted(i for i in ids if i in registry)
 
     def connector_class(self, connector_id: str) -> Any:
@@ -133,7 +135,8 @@ class Catalog:
                 {
                     "key": key,
                     "label": connector_meta.humanise(key),
-                    "default": value,
+                    # An unset ${VAR} placeholder is not a usable default: leave the field empty.
+                    "default": None if isinstance(value, str) and "${" in value else value,
                     "required": key in ("base_url", "host"),
                 }
             )

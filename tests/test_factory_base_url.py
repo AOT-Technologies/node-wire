@@ -113,3 +113,76 @@ def test_yaml_base_url_off_the_allowlist_is_refused(
 
     with pytest.raises(ConfigStoreError, match="base_url host is not allowed"):
         ConnectorFactory(config).load()
+
+
+def _write_placeholder_config(tmp_path: Path) -> Path:
+    config = tmp_path / "connectors.yaml"
+    config.write_text(
+        "connectors:\n"
+        "  base_url_probe:\n"
+        "    enabled: true\n"
+        "    exposed_via: [rest]\n"
+        "    base_url: ${NW_TEST_PROBE_BASE_URL}\n",
+        encoding="utf-8",
+    )
+    return config
+
+
+def test_unset_required_env_var_skips_the_default_config_instead_of_failing_startup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression: an unset ``${VAR}`` base_url reached the allowlist check and broke every host."""
+    monkeypatch.delenv("NW_TEST_PROBE_BASE_URL", raising=False)
+    factory = ConnectorFactory(_write_placeholder_config(tmp_path))
+
+    with caplog.at_level("WARNING", logger="bindings.factory"):
+        factory.load()
+
+    assert factory.store.get("__default__", "base_url_probe", "default") is None
+    assert factory.list_for_protocol("rest") == []
+    assert factory.enabled_ids("rest") == ["base_url_probe"]
+    warning = next(r for r in caplog.records if "not bootstrapped" in r.getMessage())
+    assert getattr(warning, "missing_env_vars") == ["NW_TEST_PROBE_BASE_URL"]
+
+
+async def test_set_env_var_bootstraps_the_default_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NW_TEST_PROBE_BASE_URL", "https://override.example.test")
+    factory = ConnectorFactory(_write_placeholder_config(tmp_path))
+    factory.load()
+
+    connector = await factory.get("base_url_probe")
+
+    assert isinstance(connector, RestConnector)
+    assert connector.resolve_base_url() == "https://override.example.test"
+
+
+def test_set_env_var_with_a_disallowed_host_still_fails_loudly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NW_TEST_PROBE_BASE_URL", "https://evil.example.test")
+    factory = ConnectorFactory(_write_placeholder_config(tmp_path))
+
+    with pytest.raises(ConfigStoreError):
+        factory.load()
+
+
+def test_playground_lists_an_unconfigured_connector_with_an_empty_base_url_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The playground offers to set up a connector whose ``${VAR}`` base_url is unset."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from playground.api.catalog import Catalog
+
+    monkeypatch.delenv("NW_TEST_PROBE_BASE_URL", raising=False)
+    factory = ConnectorFactory(_write_placeholder_config(tmp_path))
+    factory.load()
+    catalog = Catalog(lambda: factory, lambda: None)
+
+    assert "base_url_probe" in catalog.connector_ids()
+    fields = catalog.config_fields("base_url_probe")
+    base_url = next(s for s in fields["settings"] if s["key"] == "base_url")
+    assert base_url["default"] is None

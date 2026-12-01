@@ -80,6 +80,9 @@ def _resolve_google_drive_auth(auth_cfg: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+_ENV_VAR_RE = r"\$\{([A-Za-z0-9_]+)(:(.*?))?\}"
+
+
 def _resolve_env_vars(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _resolve_env_vars(v) for k, v in data.items()}
@@ -96,8 +99,35 @@ def _resolve_env_vars(data: Any) -> Any:
                 return default
             return match.group(0)
 
-        return re.sub(r"\$\{([A-Za-z0-9_]+)(:(.*?))?\}", replacer, data)
+        return re.sub(_ENV_VAR_RE, replacer, data)
     return data
+
+
+def _unresolved_env_vars(data: Any) -> List[str]:
+    """Names of ``${VAR}`` placeholders left in ``data`` after :func:`_resolve_env_vars`."""
+    if isinstance(data, dict):
+        return [n for v in data.values() for n in _unresolved_env_vars(v)]
+    if isinstance(data, list):
+        return [n for v in data for n in _unresolved_env_vars(v)]
+    if isinstance(data, str):
+        return [m.group(1) for m in re.finditer(_ENV_VAR_RE, data)]
+    return []
+
+
+def _skip_unresolved_bootstrap(connector_id: str, cfg_raw: Dict[str, Any]) -> bool:
+    """True (and warn) when the YAML entry still holds an unset ``${VAR}``.
+
+    The connector stays enabled but gets no ``__default__`` config, so one unset variable
+    never stops the whole host; a config can still be added at runtime.
+    """
+    missing = sorted(set(_unresolved_env_vars(cfg_raw)))
+    if not missing:
+        return False
+    logger.warning(
+        "Connector default config not bootstrapped: environment variable(s) not set",
+        extra={"connector_id": connector_id, "missing_env_vars": missing},
+    )
+    return True
 
 
 def _resolve_config_path(explicit: str | Path | None) -> str:
@@ -355,7 +385,7 @@ class ConnectorFactory:
                 )
                 continue
 
-            if bootstrap_enabled:
+            if bootstrap_enabled and not _skip_unresolved_bootstrap(connector_id, cfg_raw):
                 doc: Dict[str, Any] = {
                     "name": "default",
                     "default": True,
@@ -752,7 +782,11 @@ class ConnectorFactory:
             raw=cfg_raw,
         )
         bootstrap = os.environ.get("NW_CONFIG_BOOTSTRAP_YAML", "true").strip().lower()
-        if self._configs[connector_id].enabled and bootstrap not in ("0", "false", "no"):
+        if (
+            self._configs[connector_id].enabled
+            and bootstrap not in ("0", "false", "no")
+            and not _skip_unresolved_bootstrap(connector_id, cfg_raw)
+        ):
             doc: Dict[str, Any] = {
                 "name": "default",
                 "default": True,
@@ -895,6 +929,19 @@ class ConnectorFactory:
         if protocol not in cfg.exposed_via:
             return None
         return self._default_instance(connector_id)
+
+    def enabled_ids(self, protocol: str) -> List[str]:
+        """Ids enabled in YAML, exposed on ``protocol`` and registered, configured or not.
+
+        Unlike :meth:`list_for_protocol` this includes connectors with no ``__default__``
+        config yet (e.g. a required ``${VAR}`` was unset), so a UI can offer to set one up.
+        """
+        registry = get_connector_registry()
+        return [
+            cid
+            for cid, cfg in self._configs.items()
+            if cfg.enabled and protocol in cfg.exposed_via and cid in registry
+        ]
 
     def list_for_protocol(self, protocol: str) -> List[BaseConnector]:
         result: List[BaseConnector] = []

@@ -184,7 +184,9 @@ connectors:
   fineract:
     enabled: true  # opt-in: 971 actions, including loan approval, disbursement and deletes
     exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=fineract-lending (expose/fineract/)
-    base_url: ${FINERACT_BASE_URL}  # required, no default: the credentials are sent to this host
+    # Required, no default: the credentials are sent to this host. While FINERACT_BASE_URL is unset
+    # the connector loads with no default config (a warning names the variable) instead of failing startup.
+    base_url: ${FINERACT_BASE_URL}
     auth_schemes:
       basicAuth:
         provider: static_token
