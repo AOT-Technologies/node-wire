@@ -1256,6 +1256,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#experian_businesses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        experian_businesses
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2887,6 +2898,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#experian_businesses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        experian_businesses
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3160,6 +3182,12 @@ Per-tenant secrets follow the <a href="../architecture/tenancy/#tenant-secrets">
 <td>—</td>
 </tr>
 <tr>
+<td><a href="#experian_businesses"><code>experian_businesses</code></a></td>
+<td>36 Experian Businesses API actions (US commercial credit): <code>search</code>, <code>quicksearch</code>, <code>headers</code>, <code>scores</code>, <code>premierprofiles</code> (and <code>*html</code>, <code>*pdf</code>), <code>intelliscoreplus</code>, <code>liens</code>, <code>judgments</code>, <code>bankruptcies</code>, <code>trades</code>, <code>creditstatus</code> and more</td>
+<td><code>static_token</code> (host-supplied)</td>
+<td>—</td>
+</tr>
+<tr>
 <td><a href="#fhir_cerner"><code>fhir_cerner</code></a></td>
 <td>129 actions: every R4 read, search, write and operation of Millennium, bulk export; the original five are <code>read_patient</code>, <code>search_patients</code>, <code>search_encounter</code>, <code>create_document_reference</code>, <code>search_document_reference</code></td>
 <td><code>oauth2</code> (<code>private_key_jwt</code>)</td>
@@ -3210,8 +3238,9 @@ Per-tenant secrets follow the <a href="../architecture/tenancy/#tenant-secrets">
 <li><strong>Secrets / settings:</strong> <code>STRIPE_BASIC_AUTH</code> (the Stripe secret key followed by a colon, <code>sk_test_...:</code>), sent as HTTP Basic in <code>Authorization</code> (<code>prefix: Basic</code>, <code>encoding: base64</code>).</li>
 <li><strong>Errors:</strong> the connector is generated, so it uses the shared REST error map: 401 is <code>HTTP_AUTH_ERROR</code> (auth), 429 is
   <code>HTTP_RATE_LIMITED</code> and 502, 503 and 504 on reads and deletes are <code>HTTP_UNAVAILABLE</code> (both retryable), and any other
-  status, including a declined card (402), is <code>HTTP_STATUS_ERROR</code> (business)
-  (<a href="../connectors-build/#optional-error_map-for-errormapper">Build a connector</a>).</li>
+  status, including a declined card (402), is <code>HTTP_STATUS_ERROR</code> (business). A charge that times out after it was sent is not
+  retried (it may have gone through, and no idempotency key is sent); a connection that never opened is
+  retried (<a href="../connectors-build/#optional-error_map-for-errormapper">Build a connector</a>).</li>
 <li><strong>Key format:</strong> <code>STRIPE_BASIC_AUTH</code> must be <code>sk_test_…:</code>, <code>sk_live_…:</code> or an <code>rk_</code> restricted key, each followed by the colon. A tenant
   secret in any other form (no colon, or already base64) is refused when stored.</li>
 </ul>
@@ -3314,6 +3343,25 @@ Per-tenant secrets follow the <a href="../architecture/tenancy/#tenant-secrets">
   profiles <code>n8n-readonly</code> and <code>n8n-workflows</code> are in <code>expose/n8n/</code>.</li>
 <li><strong>Actions:</strong> see <code>src/node_wire_n8n/README.md</code>. <code>trigger_workflow</code> calls a workflow's webhook without the API key, and only
   on the configured n8n host.</li>
+</ul>
+<h3 id="experian_businesses"><code>experian_businesses</code><a class="headerlink" href="#experian_businesses" title="Anchor link to this section">&para;</a></h3>
+<ul>
+<li><strong>Package:</strong> <code>node-wire-experian-businesses</code>, <code>src/node_wire_experian_businesses/</code>. Generated from Experian's Businesses API
+  Swagger file (v1.0.3) after repairing 47 example and default values that fail validation.</li>
+<li><strong>Secrets / settings:</strong> secret <code>EXPERIAN_BUSINESSES_ACCESS_TOKEN</code>, sent as <code>Authorization: Bearer</code> (<code>auth: static_token</code>,
+  <code>host_supplied: true</code>). <strong>The token expires after about 30 minutes and Node Wire never renews it</strong>: when calls return 401, get a new
+  token and restart the server. Experian's token call is not standard OAuth (a JSON body with <code>username</code>, <code>password</code>, <code>client_id</code>
+  and <code>client_secret</code>, plus a <code>Grant_type: password</code> header), which the runtime's OAuth2 provider does not support, so the host
+  fetches the token.</li>
+<li><strong>Environment:</strong> <code>base_url</code> in <code>connectors.yaml</code> is the <strong>sandbox</strong> (<code>https://sandbox-us-api.experian.com/businessinformation/businesses</code>),
+  which only has a few test businesses (valid BINs come from <code>search</code>). Production is <code>https://us-api.experian.com/businessinformation/businesses</code>
+  with production credentials, and needs <code>NW_REST_ALLOWED_HOSTS=us-api.experian.com</code> because its host differs from the sandbox.</li>
+<li><strong>Cost:</strong> in production every report call is billed. The connector never repeats a call that timed out after it was sent,
+  because the report may already have been bought. A failure before the request left (connect or pool timeout) is retried.</li>
+<li><strong>Exposure:</strong> disabled and REST-only in the shipped config. The profile <code>experian-lending</code> (<code>expose/experian_businesses/</code>) limits it
+  to <code>search</code>, <code>scores</code>, <code>premierprofiles</code>, <code>liens</code>, <code>judgments</code> and <code>creditstatus</code>.</li>
+<li><strong>Reports:</strong> all 36 actions are <code>POST</code> and return JSON. The <code>*html</code> and <code>*pdf</code> actions wrap the document in JSON as the string
+  <code>results</code>: the PDF is Base64 encoded, so decode <code>results</code> before saving it, and the HTML has its quotes escaped.</li>
 </ul>
 <hr />
 <h2 id="related-documentation">Related documentation<a class="headerlink" href="#related-documentation" title="Anchor link to this section">&para;</a></h2>
