@@ -1315,6 +1315,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#commercial-lending-write_allow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commercial lending: write_allow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-from-the-lead-and-contact-connector" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2813,6 +2824,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#commercial-lending-write_allow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commercial lending: write_allow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#upgrading-from-the-lead-and-contact-connector" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3171,6 +3193,11 @@ has Salesforce <strong>disabled</strong> and on REST only. Before you turn on <c
 <td>Create, read, update and delete records, query, search and describe, plus the 8 lead and contact actions. No bulk deletes, no passwords</td>
 </tr>
 <tr>
+<td><code>salesforce-lending</code></td>
+<td>10</td>
+<td>Query, read and describe any object, plus <code>create_record</code> and <code>update_record</code>. No deletes, no lead or contact actions. Use with <code>write_allow</code> (below)</td>
+</tr>
+<tr>
 <td><code>salesforce-leads-contacts</code></td>
 <td>8</td>
 <td>Only the original lead and contact actions</td>
@@ -3186,14 +3213,50 @@ has Salesforce <strong>disabled</strong> and on REST only. Before you turn on <c
 not just a comment. It is one name for the whole server: a loaded connector with no file of that name exposes nothing. See
 <a href="../exposure/">Action exposure profiles</a>.</p>
 <p>Also use a Salesforce user with only the permissions the deployment needs: the connector can do whatever that user can.</p>
-<h3 id="upgrading-from-the-lead-and-contact-connector">Upgrading from the lead and contact connector<a class="headerlink" href="#upgrading-from-the-lead-and-contact-connector" title="Anchor link to this section">&para;</a></h3>
-<p>The shipped <code>config/connectors.yaml</code> used to enable Salesforce on REST, gRPC and MCP. It is now off and REST-only. To keep using it
-over gRPC or MCP as before, set this in your own <code>connectors.yaml</code>, and limit it to the original 8 actions:</p>
+<h3 id="commercial-lending-write_allow">Commercial lending: <code>write_allow</code><a class="headerlink" href="#commercial-lending-write_allow" title="Anchor link to this section">&para;</a></h3>
+<p><code>create_record</code> and <code>update_record</code> accept any object and field, and a profile can only hide whole actions. To limit <em>what</em> they write, set
+<code>write_allow</code> in the connector's entry in <code>connectors.yaml</code> (a top-level key, like <code>api_version</code>). It maps an object to the field names that may be written (<code>"*"</code> allows any field):</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="w">  </span><span class="nt">salesforce</span><span class="p">:</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">exposed_via</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"rest"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"grpc"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"mcp"</span><span class="p p-Indicator">]</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">write_allow</span><span class="p">:</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">Loan__c</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"Recommendation__c"</span><span class="p p-Indicator">]</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">ContentVersion</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"*"</span><span class="p p-Indicator">]</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="nt">ContentDocumentLink</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"*"</span><span class="p p-Indicator">]</span>
 </span></code></pre></div>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">NW_EXPOSE_PROFILE</span><span class="o">=</span>salesforce-leads-contacts
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">NW_EXPOSE_PROFILE</span><span class="o">=</span>salesforce-lending
+</span></code></pre></div>
+<p>With it set, a write to an unlisted object, a write that includes an unlisted field, and every delete are refused with <code>POLICY_DENIED</code> before any
+request reaches Salesforce. The lead and contact actions obey it too. Unset, nothing is limited. It covers the record actions only, so keep the
+other write actions (composite, bulk, upsert) hidden with the profile. It is a second lock: also set field-level security as below.</p>
+<p><strong>Attach the memo</strong> with two <code>create_record</code> calls: <code>ContentVersion</code> (<code>Title</code>, <code>PathOnClient</code>, base64 <code>VersionData</code>; about 37 MB at most), then
+<code>ContentDocumentLink</code> (<code>ContentDocumentId</code> from <code>SELECT ContentDocumentId FROM ContentVersion WHERE Id = '...'</code>, <code>LinkedEntityId</code> = the loan Id).</p>
+<p><strong>Salesforce org setup</strong> (done in the org, not by the connector):</p>
+<ol>
+<li>Custom objects: <code>Loan__c</code> (<code>Amount__c</code>, <code>Purpose__c</code>, <code>Term_Months__c</code>, <code>Stage__c</code>, <code>Recommendation__c</code> text), <code>Guarantor__c</code> (lookup <code>Loan__c</code>,
+   <code>Ownership_Pct__c</code>) and <code>Collateral__c</code> (lookup <code>Loan__c</code>, <code>Type__c</code>, <code>Value__c</code>).</li>
+<li>A dedicated integration user with a permission set: read on the three objects, <strong>edit only on <code>Loan__c.Recommendation__c</code></strong>, create on
+   <code>ContentVersion</code> and <code>ContentDocumentLink</code>. No delete, no edit on <code>Stage__c</code>.</li>
+<li>A validation rule on <code>Loan__c</code> that blocks a change to <code>Stage__c</code> by the integration user.</li>
+<li>Seed the Northgate story (Developer Edition org, Anonymous Apex):</li>
+</ol>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Loan__c l = new Loan__c(Name='Northgate Cold Storage LLC', Amount__c=2500000, Purpose__c='Cold storage expansion',
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>                        Term_Months__c=60, Stage__c='Submitted');
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>insert l;
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>insert new List&lt;Guarantor__c&gt;{
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>  new Guarantor__c(Name='Guarantor A', Loan__c=l.Id, Ownership_Pct__c=60),
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>  new Guarantor__c(Name='Guarantor B', Loan__c=l.Id, Ownership_Pct__c=40)};
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>insert new Collateral__c(Name='Warehouse', Loan__c=l.Id, Type__c='Real estate', Value__c=3200000);
+</span></code></pre></div>
+<p>This script and the permission set have not been run against a live org from this repo: check them once in your Developer Edition org.</p>
+<h3 id="upgrading-from-the-lead-and-contact-connector">Upgrading from the lead and contact connector<a class="headerlink" href="#upgrading-from-the-lead-and-contact-connector" title="Anchor link to this section">&para;</a></h3>
+<p>The shipped <code>config/connectors.yaml</code> used to enable Salesforce on REST, gRPC and MCP. It is now off and REST-only. To keep using it
+over gRPC or MCP as before, set this in your own <code>connectors.yaml</code>, and limit it to the original 8 actions:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="w">  </span><span class="nt">salesforce</span><span class="p">:</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">exposed_via</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"rest"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"grpc"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"mcp"</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">NW_EXPOSE_PROFILE</span><span class="o">=</span>salesforce-leads-contacts
 </span></code></pre></div>
 <h2 id="errors">Errors<a class="headerlink" href="#errors" title="Anchor link to this section">&para;</a></h2>
 <table>
