@@ -710,6 +710,9 @@ class McpServer:
             store_has_tenant=self._store_has_tenant,
             config_coverage=self._config_coverage,
             session_key=_session_key_ctx.get,
+            # (principal, request tenant): one caller's session churn or fabricated
+            # Mcp-Session-Ids can only evict that caller's own selections.
+            session_owner=lambda key: key[:2],
         )
         try:
             from importlib.metadata import version as pkg_version

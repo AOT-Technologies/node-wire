@@ -23,10 +23,14 @@ lives depends on the transport, through the injected ``session_key``:
   :class:`Selection` — the process has exactly one client.
 * HTTP (``session_key()`` returns the caller's session key): one
   :class:`Selection` per session in a bounded LRU map, so one caller's
-  ``nw_select_config`` never changes another caller's calls. A session whose
-  selection is evicted from that map gets ``SELECTION_EXPIRED`` once on its
-  next tool call instead of silently running against the pinned or default
-  tenant/config.
+  ``nw_select_config`` never changes another caller's calls. Sessions are
+  grouped by owner (``session_owner``, the authenticated caller), and each
+  owner has its own cap and its own record of evicted sessions, so one
+  caller churning or fabricating session ids only ever evicts its own
+  selections. A session whose selected config is evicted gets
+  ``SELECTION_EXPIRED`` once on its next tool call instead of silently running
+  against the tenant default. (The tenant always comes from the request on
+  HTTP, so only the config can be lost.)
 
 Split ToolHive images do not share it — run one MCP server with all
 connectors if session selection needs to be shared.
@@ -42,7 +46,7 @@ import os
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, replace
-from typing import Callable, Hashable, List, Optional, Tuple
+from typing import Callable, Dict, Hashable, List, Optional, Tuple
 
 from node_wire_runtime.config_store import DEFAULT_TENANT
 from node_wire_runtime.errors import ErrorCode, NodeWireError
@@ -62,15 +66,19 @@ StoreHasTenant = Callable[[str], bool]
 ConfigCoverage = Callable[[str, str], Tuple[List[str], List[str]]]
 # Key of the caller's session, or None for the process-wide (stdio) selection.
 SessionKey = Callable[[], Optional[Hashable]]
+# Owner of a session key: the caller whose sessions share one per-owner cap.
+SessionOwner = Callable[[Hashable], Hashable]
 
-#: Upper bound on remembered HTTP sessions; the least recently used is dropped
-#: and its next tool call fails once with ``SELECTION_EXPIRED``.
+#: Upper bound on remembered HTTP sessions across all owners; the least recently
+#: used is dropped and its next tool call fails once with ``SELECTION_EXPIRED``.
 MAX_TRACKED_SESSIONS = 4096
+#: Upper bound on one owner's remembered sessions (and on its remembered
+#: evictions). Past it the owner's own least recently used session is dropped.
+MAX_SESSIONS_PER_OWNER = 64
 
 SELECTION_EXPIRED_MESSAGE = (
-    "The tenant/config selected for this session has expired (too many sessions). "
-    "Call nw_select_tenant / nw_select_config again, or retry to use the "
-    "pinned or default tenant and config."
+    "The config selected for this session has expired (too many sessions); "
+    "call nw_select_config again, or retry to use the tenant default."
 )
 
 
@@ -87,6 +95,10 @@ NO_SELECTION = Selection()
 
 def _process_scope() -> Optional[Hashable]:
     return None
+
+
+def _own_owner(key: Hashable) -> Hashable:
+    return key
 
 
 def pin_locked_from_env() -> bool:
@@ -121,21 +133,28 @@ class TenantSessionOverlay:
         pin_locked: Callable[[], bool] = pin_locked_from_env,
         allowed_tenants: Callable[[], Optional[frozenset[str]]] = allowed_tenants_from_env,
         session_key: SessionKey = _process_scope,
+        session_owner: SessionOwner = _own_owner,
         max_sessions: int = MAX_TRACKED_SESSIONS,
+        max_sessions_per_owner: int = MAX_SESSIONS_PER_OWNER,
     ) -> None:
         self._store_has_tenant = store_has_tenant
         self._config_coverage = config_coverage
         self._pin_locked = pin_locked
         self._allowed_tenants = allowed_tenants
         self._session_key = session_key
+        self._session_owner = session_owner
         self._max_sessions = max_sessions
+        self._max_sessions_per_owner = max_sessions_per_owner
         self._env_pin: Optional[str] = None
         self._lock = threading.Lock()
         self._process_selection = NO_SELECTION
+        # Live selections in global LRU order, plus each owner's keys in its own LRU order.
         self._sessions: OrderedDict[Hashable, Selection] = OrderedDict()
-        # Selections evicted from _sessions, kept (also bounded) so the session's
-        # next tool call is told instead of silently falling back to the default.
-        self._expired: OrderedDict[Hashable, Selection] = OrderedDict()
+        self._owner_sessions: Dict[Hashable, OrderedDict[Hashable, None]] = {}
+        # Evicted selections per owner, so the session's next tool call is told instead
+        # of silently falling back. Bounded per owner, and owners in LRU order, so one
+        # owner's evictions never push out another owner's records.
+        self._expired: OrderedDict[Hashable, OrderedDict[Hashable, Selection]] = OrderedDict()
 
     # ---- stdio env pin ----------------------------------------------- #
 
@@ -165,6 +184,7 @@ class TenantSessionOverlay:
             if found is None:
                 return NO_SELECTION
             self._sessions.move_to_end(key)
+            self._owner_sessions[self._session_owner(key)].move_to_end(key)
             return found
 
     @property
@@ -180,35 +200,63 @@ class TenantSessionOverlay:
         if key is None:
             self._process_selection = selection
             return
+        owner = self._session_owner(key)
         with self._lock:
-            self._expired.pop(key, None)
+            self._take_expired(owner, key)
             self._sessions[key] = selection
             self._sessions.move_to_end(key)
+            mine = self._owner_sessions.setdefault(owner, OrderedDict())
+            mine[key] = None
+            mine.move_to_end(key)
+            # The owner's own cap first: a caller past it only loses its own sessions.
+            while len(mine) > self._max_sessions_per_owner:
+                self._evict(next(iter(mine)))
             while len(self._sessions) > self._max_sessions:
-                evicted_key, evicted = self._sessions.popitem(last=False)
-                if evicted == NO_SELECTION:
-                    continue
-                self._expired[evicted_key] = evicted
-                while len(self._expired) > self._max_sessions:
-                    self._expired.popitem(last=False)
+                self._evict(next(iter(self._sessions)))
 
-    def _raise_if_expired(self, field: str) -> None:
-        """Raise ``SELECTION_EXPIRED`` once if this session's selection was evicted
-        while it had ``field`` (``"tenant_id"``/``"config_name"``) set.
+    def _evict(self, key: Hashable) -> None:
+        """Drop ``key``'s live selection, remembering it in its owner's evictions.
 
-        The tombstone is consumed, so the retry falls back to the pinned or
-        default value, the same as a session that never selected anything.
+        Caller holds ``self._lock``.
+        """
+        selection = self._sessions.pop(key)
+        owner = self._session_owner(key)
+        live = self._owner_sessions[owner]
+        del live[key]
+        if not live:
+            del self._owner_sessions[owner]
+        if selection.config_name is None:
+            return
+        evicted = self._expired.setdefault(owner, OrderedDict())
+        evicted[key] = selection
+        self._expired.move_to_end(owner)
+        while len(evicted) > self._max_sessions_per_owner:
+            evicted.popitem(last=False)
+        while len(self._expired) > self._max_sessions:
+            self._expired.popitem(last=False)
+
+    def _take_expired(self, owner: Hashable, key: Hashable) -> bool:
+        """Remove ``key``'s eviction record; True if there was one. Caller holds ``self._lock``."""
+        evicted = self._expired.get(owner)
+        if evicted is None or evicted.pop(key, None) is None:
+            return False
+        if not evicted:
+            del self._expired[owner]
+        return True
+
+    def _raise_if_config_expired(self) -> None:
+        """Raise ``SELECTION_EXPIRED`` once if this session's selected config was evicted.
+
+        The record is consumed, so the retry falls back to the tenant default,
+        the same as a session that never selected a config.
         """
         key = self._session_key()
         if key is None:
             return
+        owner = self._session_owner(key)
         with self._lock:
-            if key in self._sessions:
+            if key in self._sessions or not self._take_expired(owner, key):
                 return
-            evicted = self._expired.get(key)
-            if evicted is None or getattr(evicted, field) is None:
-                return
-            del self._expired[key]
         raise NodeWireError(ErrorCode.SELECTION_EXPIRED, SELECTION_EXPIRED_MESSAGE)
 
     def _with_tenant(self, selection: Selection, tenant_id: Optional[str]) -> Selection:
@@ -317,7 +365,6 @@ class TenantSessionOverlay:
         tenant_arg: Optional[str] = None,
         request_tenant_id: Optional[str] = None,
         resolve_from_request: Callable[[], str],
-        report_expired: bool = True,
     ) -> str:
         """Resolve the tenant id for a tool call, in priority order:
         explicit ``tenant_arg`` > ``request_tenant_id`` (an already-resolved
@@ -339,10 +386,6 @@ class TenantSessionOverlay:
         module never touches transport-specific request state (HTTP
         headers/JWT/session context) directly — see ``server.py``'s
         ``_resolve_tool_tenant_id``.
-
-        With ``report_expired`` (the default), a session whose selected tenant
-        was evicted from the bounded HTTP session map gets ``SELECTION_EXPIRED``
-        once rather than silently landing on the pinned/default tenant.
         """
         if tenant_arg:
             self.assert_switch_allowed()
@@ -360,8 +403,6 @@ class TenantSessionOverlay:
                     "Call nw_list_tenants, then nw_select_tenant.",
                 )
             return selected
-        if report_expired:
-            self._raise_if_expired("tenant_id")
         try:
             return resolve_from_request()
         except ValueError:
@@ -386,7 +427,6 @@ class TenantSessionOverlay:
             return self.effective_tenant_id(
                 request_tenant_id=request_tenant_id,
                 resolve_from_request=resolve_from_request,
-                report_expired=False,
             )
         except ValueError:
             return None
@@ -413,5 +453,5 @@ class TenantSessionOverlay:
             return resolve_config_name(config_arg)
         selected = self.selection.config_name
         if selected is None:
-            self._raise_if_expired("config_name")
+            self._raise_if_config_expired()
         return resolve_config_name(selected)

@@ -15,6 +15,7 @@ config/tenants.yaml
 config/tenants.yaml.tmp
 config/playground_tenants.yaml
 config/playground_tenants.yaml.tmp
+playground/.data/
 .DS_Store
 **/.DS_Store
 .coverage

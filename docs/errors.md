@@ -82,7 +82,7 @@ Codes shipped in 1.0.0 keep their name and category through 1.x.
 | `CONFIG_NAME_CONFLICT` | `BUSINESS` | Creating a config whose name already exists |
 | `CONFIG_DEFAULT_REQUIRED` | `BUSINESS` | Deleting the default config without naming a new one |
 | `CONFIG_INVALID` | `BUSINESS` | Any other config-store refusal |
-| `SELECTION_EXPIRED` | `BUSINESS` | HTTP MCP servers (including stacklok servers): the session's `nw_select_tenant` / `nw_select_config` choice was dropped because too many sessions were tracked. Reported once; select again, or retry to use the pinned or default tenant/config |
+| `SELECTION_EXPIRED` | `BUSINESS` | HTTP MCP servers: the session's `nw_select_config` choice was dropped because too many sessions were tracked. Reported once; select again, or retry to use the tenant default |
 | `POLICY_DENIED` | `AUTH` | The policy hook (for example, the MCP scope policy) refused the action |
 | `PROXY_AUTH_FAILED` | `AUTH` | stacklok servers: the request lacks the ToolHive tenant proxy's `X-NW-Proxy-Secret` |
 | `UPSTREAM_TOKEN_MISSING` | `AUTH` | stacklok servers: ToolHive forwarded no `Authorization: Bearer` credential |

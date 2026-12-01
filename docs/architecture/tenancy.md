@@ -195,10 +195,12 @@ Things that surprise people:
   the selection is process-wide. On streamable-http each caller session has its own selection,
   keyed by the caller (principal), the request tenant and the `Mcp-Session-Id` header if the
   client sends one. One caller's `nw_select_config` never changes another caller's calls. The
-  server keeps the 4096 most recently used HTTP selections. When an older one is dropped, that
-  session's next tool call that would have used it fails once with `SELECTION_EXPIRED` instead of
-  silently running against the pinned or default tenant/config. Later calls use the pinned or
-  default values until `nw_select_tenant` / `nw_select_config` is called again.
+  server keeps the 4096 most recently used HTTP selections, at most 64 per caller (principal and
+  request tenant), so one caller opening many sessions or sending made-up session ids only drops
+  its own selections. When a selection is dropped, that session's next tool call that would have
+  used it fails once with `SELECTION_EXPIRED` instead of silently running against the default
+  config. Later calls use the default until `nw_select_config` is called again. The tenant itself
+  always comes from the request on HTTP, so a dropped selection never changes the tenant.
 - **Selections are per process.** Two images (Drive, Epic) are two processes, and selecting on one
   does not change the other. Run one MCP server with both connectors (`agents.mcp_entrypoint`) when
   one selection should cover both.
