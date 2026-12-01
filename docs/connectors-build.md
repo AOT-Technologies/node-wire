@@ -292,10 +292,10 @@ Declare an `error_map` class attribute on your connector to translate raised exc
 
 Generated REST connectors (GitHub, Slack API, Stripe) get this map written for them. A 401 is an auth
 error, a 429 is retryable, a 502, 503 or 504 is retryable on reads and deletes only (a gateway error on a
-write may already have run it), and any other status stays `BUSINESS`. A timeout works the same way: a connect or pool timeout
-(nothing was sent), or any timeout on a read or delete, stays retryable, but a read or write timeout on a write comes after the
-request went out, so `RestConnector` raises `RestOutcomeUnknown`. It is a transport error but not a `TimeoutException`, so the map
-below sends it to `httpx.RequestError` (`FATAL`) and it is never retried: a repeat could run the write twice, or buy a billed report twice.
+write may already have run it), and any other status stays `BUSINESS`. A timeout maps to `RETRYABLE`, but `run()` retries a
+`POST` or `PATCH` that timed out only when it carries an `Idempotency-Key` or `If-None-Exist` header or its action is declared
+`idempotent=True`; otherwise it is reported as `OUTCOME_UNKNOWN` and not retried, because a repeat could run the write twice.
+See [Retries](errors.md#retries).
 
 ```python
 from typing import ClassVar
@@ -330,6 +330,17 @@ as the catch-all for any other status.
 Internally it calls the scoped `ErrorMapper.register(connector_id, exc_type, category, code)` (`src/node_wire_runtime/errors.py`) on your behalf; connector code never calls `register()` directly, precisely so a connector can't accidentally register an unscoped mapping that another connector's errors could later resolve to (for example, two connectors both raising `httpx.HTTPStatusError` with different intended codes — each connector's mapping only ever applies to that connector's own errors).
 
 The separate `ErrorMapper.register_global()` exists only for runtime-owned exceptions not tied to any connector (for example, `PolicyDenied`, `TenantMismatchError`) and is not meant for connector code either.
+
+### Optional: declare whether an action is idempotent
+
+A `RETRYABLE` failure is retried only when a retry can't apply a write twice. By default the runtime judges each failed HTTP request by its method and idempotency headers. If your action knows better, say so in the decorator:
+
+```python
+@nw_action("update_lead", idempotent=True)   # safe to repeat: retried after a timeout or 5xx
+@nw_action("create_lead", idempotent=False)  # never retried after a timeout or 5xx
+```
+
+An action that isn't retried for this reason fails with `OUTCOME_UNKNOWN`. The same argument exists on `@sdk_action` and on `action_specs` entries. The full rules are in [Errors — Retries](errors.md#retries).
 
 ---
 

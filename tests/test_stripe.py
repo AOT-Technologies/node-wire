@@ -275,7 +275,8 @@ async def test_stripe_run_retries_a_timeout_that_never_connected(monkeypatch):
 async def test_stripe_run_does_not_repeat_a_charge_that_timed_out_after_it_was_sent(monkeypatch):
     """The charge may already have gone through and this connector sends no idempotency key,
     so a repeat could charge the card twice."""
-    client = _fake(monkeypatch, _Client(error=httpx.ReadTimeout("slow")))
+    sent = httpx.Request("POST", "https://api.stripe.com/v1/charges")
+    client = _fake(monkeypatch, _Client(error=httpx.ReadTimeout("slow", request=sent)))
 
     result = await _connector().run(dict(_CHARGE))
 

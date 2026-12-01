@@ -15,10 +15,14 @@ from typing import Dict, List, Optional, Tuple
 
 import pytest
 
+import dataclasses
+
 from node_wire_runtime.config_store import DEFAULT_TENANT
+from node_wire_runtime.errors import ErrorCode
 from node_wire_runtime.tenant_session import (
     MISSING_TENANT_SELECT_MESSAGE,
     PIN_LOCKED_MESSAGE,
+    Selection,
     TenantSessionOverlay,
     allowed_tenants_from_env,
     pin_locked_from_env,
@@ -30,9 +34,14 @@ def _overlay(
     tenants: Optional[Dict[str, Dict[str, List[str]]]] = None,
     pin_locked: bool = False,
     allowed: Optional[frozenset[str]] = None,
+    session: Optional[List[Optional[str]]] = None,
+    max_sessions: int = 4096,
+    max_sessions_per_owner: int = 64,
+    owned: bool = False,
 ) -> TenantSessionOverlay:
     """Build an overlay over an in-memory fake store: tenants maps
-    tenant_id -> {config_name: [connector_ids with that config]}."""
+    tenant_id -> {config_name: [connector_ids with that config]}. With ``owned``,
+    session keys are ``"owner:session"`` strings grouped by the part before ':'."""
     tenants = tenants if tenants is not None else {}
 
     def store_has_tenant(tenant_id: str) -> bool:
@@ -49,6 +58,10 @@ def _overlay(
         config_coverage=config_coverage,
         pin_locked=lambda: pin_locked,
         allowed_tenants=lambda: allowed,
+        session_key=(lambda: session[0]) if session is not None else (lambda: None),
+        max_sessions=max_sessions,
+        max_sessions_per_owner=max_sessions_per_owner,
+        session_owner=(lambda key: key.split(":")[0]) if owned else (lambda key: key),
     )
 
 
@@ -168,13 +181,13 @@ def test_set_selected_tenant_bypasses_guardrails():
     assert overlay.selected_tenant_id == "acme"
 
 
-def test_set_selected_tenant_does_not_touch_config():
-    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}})
+def test_set_selected_tenant_drops_config_the_new_tenant_lacks():
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}, "globex": {}})
     overlay.select_tenant("acme")
     overlay.select_config("acme", "prod")
     overlay.set_selected_tenant("globex")
     assert overlay.selected_tenant_id == "globex"
-    assert overlay.selected_config_name == "prod"  # unlike select_tenant, no clearing
+    assert overlay.selected_config_name is None
 
 
 def test_set_selected_config_bypasses_coverage_check():
@@ -384,3 +397,167 @@ def test_effective_config_name_ignores_arg_when_multitenancy_disabled(monkeypatc
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "false")
     overlay = _overlay(tenants={"acme": {"prod": ["c1"]}})
     assert overlay.effective_config_name(config_arg="prod") is None
+
+
+# --------------------------------------------------------------------------- #
+# selection scope: process-wide (stdio) vs per session (HTTP)
+# --------------------------------------------------------------------------- #
+
+
+def test_selection_is_immutable():
+    overlay = _overlay(tenants={"acme": {}})
+    overlay.select_tenant("acme")
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        overlay.selection.tenant_id = "globex"  # type: ignore[misc]
+    assert overlay.selection == Selection(tenant_id="acme")
+
+
+def test_session_selections_are_independent():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"], "dev": ["c1"]}}, session=current)
+    overlay.select_config("acme", "prod")
+    current[0] = "s2"
+    assert overlay.selected_config_name is None
+    overlay.select_config("acme", "dev")
+    current[0] = "s1"
+    assert overlay.selected_config_name == "prod"
+    current[0] = None  # stdio / process scope is separate again
+    assert overlay.selected_config_name is None
+
+
+def test_session_map_is_bounded():
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    for sid in ("s1", "s2", "s3"):
+        current[0] = sid
+        overlay.select_config("acme", "prod")
+    current[0] = "s1"
+    assert overlay.selected_config_name is None
+    current[0] = "s3"
+    assert overlay.selected_config_name == "prod"
+
+
+def _evict_s1(overlay: TenantSessionOverlay, current: List[Optional[str]]) -> None:
+    """Fill a max_sessions=2 overlay so session s1's selection is evicted."""
+    for sid in ("s2", "s3"):
+        current[0] = sid
+        overlay.select_config("acme", "prod")
+    current[0] = "s1"
+
+
+def test_evicted_config_selection_reports_expired_once(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+    # Reported once; the retry falls back like a session that never selected.
+    assert overlay.effective_config_name() is None
+
+
+def test_evicted_config_not_reported_when_config_arg_given(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(tenants={"acme": {"prod": ["c1"]}}, session=current, max_sessions=2)
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+
+    # An explicit config never used the lost selection, so no error...
+    assert overlay.effective_config_name(config_arg="dev") == "dev"
+    # ...and the record is kept for the call that would have used it.
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+
+
+def test_reselecting_after_eviction_clears_expiry(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["s1"]
+    overlay = _overlay(
+        tenants={"acme": {"prod": ["c1"], "dev": ["c1"]}}, session=current, max_sessions=2
+    )
+    overlay.select_config("acme", "prod")
+    _evict_s1(overlay, current)
+
+    overlay.select_config("acme", "dev")
+    assert overlay.effective_config_name() == "dev"
+
+
+def test_one_owner_flooding_session_ids_never_evicts_another_owner(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["victim:s1"]
+    overlay = _overlay(
+        tenants={"acme": {"prod": ["c1"]}},
+        session=current,
+        max_sessions=8,
+        max_sessions_per_owner=3,
+        owned=True,
+    )
+    overlay.select_config("acme", "prod")
+    for n in range(1000):  # fabricated session ids, far past both caps
+        current[0] = f"attacker:{n}"
+        overlay.select_config("acme", "prod")
+
+    current[0] = "victim:s1"
+    assert overlay.effective_config_name() == "prod"
+
+
+def test_owner_past_its_cap_evicts_only_its_own_oldest_session(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["a:s1"]
+    overlay = _overlay(
+        tenants={"acme": {"prod": ["c1"]}},
+        session=current,
+        max_sessions_per_owner=2,
+        owned=True,
+    )
+    for key in ("a:s1", "b:s1", "a:s2", "a:s3"):
+        current[0] = key
+        overlay.select_config("acme", "prod")
+
+    current[0] = "b:s1"
+    assert overlay.effective_config_name() == "prod"
+    current[0] = "a:s1"
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+
+
+def test_other_owners_churn_never_erases_an_eviction_record(monkeypatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    current: List[Optional[str]] = ["victim:s1"]
+    overlay = _overlay(
+        tenants={"acme": {"prod": ["c1"]}},
+        session=current,
+        max_sessions=4,
+        max_sessions_per_owner=2,
+        owned=True,
+    )
+    overlay.select_config("acme", "prod")
+    # Two other owners fill the global cap, evicting the victim's selection...
+    for key in ("x:1", "x:2", "y:1", "y:2"):
+        current[0] = key
+        overlay.select_config("acme", "prod")
+    # ...then keep churning, which only recycles their own records.
+    for n in range(1000):
+        current[0] = f"x:{n}"
+        overlay.select_config("acme", "prod")
+
+    current[0] = "victim:s1"
+    with pytest.raises(ValueError) as exc:
+        overlay.effective_config_name()
+    assert exc.value.code == ErrorCode.SELECTION_EXPIRED
+
+
+def test_selected_tenant_rechecked_on_read():
+    tenants: Dict[str, Dict[str, List[str]]] = {"acme": {}}
+    overlay = _overlay(tenants=tenants)
+    overlay.select_tenant("acme")
+    del tenants["acme"]
+    with pytest.raises(ValueError, match="no longer exists") as exc:
+        overlay.effective_tenant_id(resolve_from_request=lambda: "fallback")
+    assert exc.value.code == ErrorCode.TENANT_NOT_ALLOWED
