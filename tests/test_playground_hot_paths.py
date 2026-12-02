@@ -142,6 +142,8 @@ async def test_generate_and_discard_file_work_leaves_the_loop_free(
 
 
 async def _ai_review(svc: BuildService, monkeypatch: pytest.MonkeyPatch) -> str:
+    # The runner is faked below, so the binary is never executed; CI has no `claude` on PATH.
+    monkeypatch.setattr(claude_harness, "claude_bin", lambda: "/usr/bin/claude")
     monkeypatch.setattr(claude_harness, "available", lambda: True)
 
     async def model(pg: Any, model_id: str) -> tuple[str, dict[str, str]]:

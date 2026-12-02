@@ -97,13 +97,13 @@ _RULES: list[tuple[str, str, str, re.Pattern[str]]] = [
         "hidden_text",
         "medium",
         "Contains bidirectional control characters",
-        re.compile("[‪-‮⁦-⁩]"),
+        re.compile("[\u202a-\u202e\u2066-\u2069]"),
     ),
     (
         "hidden_text",
         "medium",
         "Contains zero-width characters",
-        re.compile("[​⁠﻿]{2,}|[​⁠﻿](?=[A-Za-z])"),
+        re.compile("[\u200b\u2060\ufeff]{2,}|[\u200b\u2060\ufeff](?=[A-Za-z])"),
     ),
     # Active code: harmless as data, dangerous if it were ever rendered unsandboxed.
     (
@@ -142,7 +142,7 @@ _RULES: list[tuple[str, str, str, re.Pattern[str]]] = [
     ),
 ]
 
-_HIDDEN = re.compile("[\U000e0000-\U000e007f‪-‮⁦-⁩​⁠﻿]")
+_HIDDEN = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069\u200b\u2060\ufeff]")
 
 
 def _excerpt(text: str, start: int, end: int) -> str:
@@ -217,7 +217,9 @@ def fence(source: str, text: str, findings: list[dict[str, str]]) -> str:
     """Untrusted ``text`` as the model should read it: hidden characters stripped, inside a tag it
     can't close early, with a warning when the scan found something."""
     body = strip_hidden(text)
-    body = re.sub(r"</?untrusted_data", lambda m: m.group().replace("<", "<‌"), body, flags=re.I)
+    body = re.sub(
+        r"</?untrusted_data", lambda m: m.group().replace("<", "<\u200c"), body, flags=re.I
+    )
     out = f'<untrusted_data source="{source}">\n{body}\n</untrusted_data>'
     if findings:
         labels = "; ".join(f["label"] for f in findings)

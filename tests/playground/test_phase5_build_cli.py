@@ -31,8 +31,12 @@ def test_generate_expose_test_publish_discard(page_at: Any, seeded: dict[str, An
         page.get_by_role("button", name="Run nw gen-all").click()
         page.wait_for_url("**job=*")
         job_id = page.url.split("job=")[1].split("&")[0]
+        # The URL gets job= when the build is created (still "idle"), before generate starts it.
         wait_for(
-            lambda: api(b, "GET", f"/playground/api/builds/{job_id}")["status"] != "running",
+            lambda: (
+                api(b, "GET", f"/playground/api/builds/{job_id}")["status"]
+                in ("succeeded", "failed", "cancelled")
+            ),
             timeout=300,
         )
         assert api(b, "GET", f"/playground/api/builds/{job_id}")["status"] == "succeeded"

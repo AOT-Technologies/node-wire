@@ -38,7 +38,7 @@ if fmt == "json":
         # Chat: call the first listed tool once, then answer from its result.
         listing = re.search(r"Tools:\n(\[.*?\n\])", prompt, re.S)
         tools = json.loads(listing.group(1)) if listing else []
-        if tools and "\"tool_result\"" not in prompt:
+        if tools and '"tool_result"' not in prompt:
             reply = {"tool_calls": [{"name": tools[0]["name"], "arguments": {}}]}
         else:
             reply = {"answer": "Stub chat answer."}

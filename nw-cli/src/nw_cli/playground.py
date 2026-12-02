@@ -384,6 +384,7 @@ def _run_dev(
             ],
         )
     except KeyboardInterrupt:
+        # Ctrl+C is the normal way to stop the dev server; the finally block still stops Vite.
         pass
     finally:
         _stop_tree(vite)
