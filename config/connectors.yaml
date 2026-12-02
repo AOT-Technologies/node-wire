@@ -6,7 +6,7 @@
 # connectors.yaml — Node Wire connector configuration
 #
 # REST API auth (not stored here; set in environment):
-#   NW_REST_API_KEY — required for /connectors, /playground, /scenarios unless NW_REST_AUTH_DISABLED=true
+#   NW_REST_API_KEY — required for /connectors and /v1 unless NW_REST_AUTH_DISABLED=true (the opt-in /playground is public)
 #
 # SECURITY RULE: This file must never contain secrets.
 #   - Non-sensitive config (base_url, host, port) → safe in YAML
@@ -41,6 +41,8 @@ connectors:
   google_drive:
     enabled: true
     exposed_via: ["rest", "grpc", "mcp"]
+    # max_download_bytes: 5242880  # the most one drive_files_download or drive_files_export returns (default 5 MB)
+    # For the lending workflow run with NW_EXPOSE_PROFILE=google-drive-lending (expose/google_drive/)
     auth:
       provider: service_account
       sa_json_secret: GOOGLE_DRIVE_SA_JSON  # the service-account key: its JSON text, or a path to the file
@@ -92,6 +94,11 @@ connectors:
     enabled: false  # opt-in: 150 actions, including password resets and bulk deletes; see expose/salesforce/
     exposed_via: ["rest"]  # add grpc/mcp only together with an NW_EXPOSE_PROFILE
     # api_version: v68.0   # optional; v68.0 is the default
+    # Lending setup (docs/salesforce_connector.md): NW_EXPOSE_PROFILE=salesforce-lending plus a write guard:
+    # write_allow:
+    #   Loan__c: [Recommendation__c]
+    #   ContentVersion: ["*"]
+    #   ContentDocumentLink: ["*"]
     auth:
       provider: oauth2
       grant_method: refresh_token
@@ -162,3 +169,42 @@ connectors:
     database: nwdb
     sslmode: disable
     mode: read_only           # read_only | read_write | admin (insert needs read_write)
+  experian_businesses:
+    enabled: true  # opt-in: returns credit-bureau data, and each report is billed in production
+    exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=experian-lending (expose/experian_businesses/)
+    # This is the SANDBOX address. Production is https://us-api.experian.com/businessinformation/businesses,
+    # which also needs NW_REST_ALLOWED_HOSTS=us-api.experian.com and production credentials from Experian.
+    base_url: https://sandbox-us-api.experian.com/businessinformation/businesses
+    auth:
+      provider: static_token
+      secret_key: EXPERIAN_BUSINESSES_ACCESS_TOKEN
+      header_name: Authorization
+      prefix: Bearer
+      host_supplied: true
+  fineract:
+    enabled: true  # opt-in: 971 actions, including loan approval, disbursement and deletes
+    exposed_via: [rest]  # add grpc/mcp only together with NW_EXPOSE_PROFILE=fineract-lending (expose/fineract/)
+    # Required, no default: the credentials are sent to this host. While FINERACT_BASE_URL is unset
+    # the connector loads with no default config (a warning names the variable) instead of failing startup.
+    base_url: ${FINERACT_BASE_URL}
+    auth_schemes:
+      basicAuth:
+        provider: static_token
+        secret_key: FINERACT_BASIC_AUTH
+        prefix: Basic
+        encoding: base64
+      tenantid:
+        provider: static_token
+        secret_key: FINERACT_API_KEY
+        header_name: fineract-platform-tenantid
+        prefix: ''
+  opensanctions:
+    enabled: true  # opt-in: includes POST /updatez (force_update_updatez_post); set NW_EXPOSE_PROFILE=opensanctions-lending to hide it
+    exposed_via:
+    - rest
+    base_url: https://api.opensanctions.org
+    auth:
+      provider: static_token
+      secret_key: OPENSANCTIONS_API_KEY
+      header_name: Authorization
+      prefix: ApiKey

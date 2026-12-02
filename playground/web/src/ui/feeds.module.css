@@ -1,0 +1,78 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .log {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: var(--nw-hairline) solid var(--nw-line-2);
+    border-radius: var(--nw-radius-card);
+    background: var(--nw-raised);
+    overflow: hidden;
+  }
+  .logHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nw-space-3);
+    padding: var(--nw-space-3) var(--nw-space-4);
+    border-bottom: var(--nw-hairline) solid var(--nw-line);
+  }
+  .logLabel { font-family: var(--nw-font-mono); font-size: var(--nw-text-12); color: var(--nw-muted); }
+  .logStatus { font-size: var(--nw-text-12); color: var(--nw-fg); display: inline-flex; align-items: center; gap: var(--nw-space-2); }
+  .logBody {
+    padding: var(--nw-space-4);
+    font: var(--nw-role-code);
+    font-size: var(--nw-text-12);
+    color: var(--nw-fg);
+    overflow: auto;
+    min-height: var(--nw-size-log-sm);
+  }
+  .logBody[data-max="sm"] { max-height: var(--nw-size-log-sm); }
+  .logBody[data-max="md"] { max-height: var(--nw-size-log-md); }
+  .logBody[data-max="lg"] { max-height: var(--nw-size-log-lg); }
+  .logBody[data-min="md"] { min-height: var(--nw-size-log-md); }
+  .logBody[data-min="lg"] { min-height: var(--nw-size-log-lg); }
+  .logLine { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .logPlaceholder { color: var(--nw-fg-2); }
+
+  .dz { display: flex; flex-direction: column; gap: var(--nw-space-2); min-width: 0; }
+  .dzLabel { font-size: var(--nw-text-13); font-weight: 500; color: var(--nw-fg-2); }
+  .dzBox {
+    display: flex;
+    align-items: center;
+    gap: var(--nw-space-3);
+    padding: var(--nw-space-4);
+    border: var(--nw-control-border) dashed var(--nw-control);
+    border-radius: var(--nw-radius-control);
+    background: transparent;
+    min-height: var(--nw-size-tile);
+  }
+  .dzBox[data-over="true"] { border-color: var(--nw-fg); background: var(--nw-hover); }
+  .dzPrompt { display: inline-flex; align-items: center; gap: var(--nw-space-2); color: var(--nw-fg-2); font-size: var(--nw-text-13); flex: 1 1 auto; }
+  .dzFiles { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nw-space-2); min-width: 0; }
+  .dzFile { display: flex; align-items: center; gap: var(--nw-space-3); min-width: 0; }
+  .dzFileText { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .dzFileName { font-family: var(--nw-font-mono); font-size: var(--nw-text-13); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dzFileSize { font-size: var(--nw-text-12); color: var(--nw-muted); }
+  .dzBrowse, .dzAction {
+    flex-shrink: 0;
+    min-height: var(--nw-control-h-sm);
+    padding: 0 var(--nw-space-3);
+    border-radius: var(--nw-radius-pill);
+    border: var(--nw-control-border) solid var(--nw-control);
+    background: transparent;
+    color: var(--nw-fg);
+    font-size: var(--nw-text-13);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dzAction { width: var(--nw-control-h-sm); padding: 0; border-color: transparent; border-radius: var(--nw-radius-round); }
+  .dzHint { font: var(--nw-role-caption); color: var(--nw-muted); }
+  .dzBox[data-size="lg"]:not([data-has]) { justify-content: center; padding: var(--nw-space-8) var(--nw-space-6); }
+  .dzPromptLg { display: flex; flex-direction: column; align-items: center; gap: var(--nw-space-2); text-align: center; color: var(--nw-fg); }
+  .dzPromptTitle { font-size: var(--nw-text-14); font-weight: 600; }
+  .dzLink { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+}

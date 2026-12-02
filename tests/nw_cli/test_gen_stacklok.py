@@ -54,6 +54,9 @@ def fake_root(tmp_path: Path) -> Path:
 
 def _invoke(root: Path, args: list[str], calls: list[tuple[str, Any]]) -> Any:
     def fake_run_build(**kwargs: Any) -> int:
+        on_loaded = kwargs.pop("on_loaded")  # moves the display from "Load spec" to codegen
+        assert callable(on_loaded)
+        on_loaded()
         calls.append(("connector", kwargs))
         return 0
 

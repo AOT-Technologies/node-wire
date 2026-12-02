@@ -130,10 +130,16 @@ STDIO MCP transports use environment credentials only; this OAuth client does no
 
 ## ToolHive and playground integration
 
-`agents.toolhive` and `playground/scenarios.py` call `create_http_mcp_client()` for HTTP MCP URLs:
+`agents.toolhive` calls `create_http_mcp_client()` for HTTP MCP URLs:
 
 1. `TOOLHIVE_MCP_BEARER_TOKEN` / `TOOLHIVE_MCP_API_KEY` → legacy static Bearer (no OAuth).
 2. `NW_MCP_OAUTH_ENABLED=true` → `McpOAuthClient` with discovery, DCR, PKCE, token refresh.
+
+The playground's Chat calls node-wire's MCP server in-process by default, so no client auth is
+involved. When `TOOLHIVE_MCP_URL` is set, Chat uses `agents.toolhive.ToolHiveMcpClient` directly
+with the header tenant as `X-Tenant-ID`. That client sends only the static Bearer from
+`TOOLHIVE_MCP_BEARER_TOKEN` / `TOOLHIVE_MCP_API_KEY`; `NW_MCP_OAUTH_*` does not apply to it. If the
+proxy is unreachable, Chat shows an error; it does not fall back to in-process.
 
 ## Package layout
 
@@ -150,7 +156,7 @@ Implementation lives in `src/node_wire_runtime/mcp_client/`:
 | `storage.py` | Persisted DCR registrations per issuer |
 | `token_storage.py` | Persisted access/refresh tokens per issuer |
 | `token_manager.py` | `TokenManager` — caches and refreshes tokens ahead of expiry |
-| `client.py` | `McpOAuthClient` / `create_http_mcp_client()` — the client factory used by ToolHive/playground integration |
+| `client.py` | `McpOAuthClient` / `create_http_mcp_client()` — the client factory used by the ToolHive agent integration |
 | `challenges.py` | PKCE challenge/verifier generation |
 | `exceptions.py` | `McpOAuthConfigurationError` and related error types |
 

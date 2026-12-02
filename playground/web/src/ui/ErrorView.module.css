@@ -1,0 +1,37 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .view {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nw-space-3);
+    padding: var(--nw-space-4) var(--nw-space-5);
+    border: var(--nw-control-border) solid var(--nw-fail);
+    border-radius: var(--nw-radius-card);
+    background: var(--nw-raised);
+    color: var(--nw-fg);
+    min-width: 0;
+  }
+  .head { display: flex; align-items: center; gap: var(--nw-space-2); flex-wrap: wrap; }
+  .icon { display: inline-flex; color: var(--nw-fail); }
+  .code { font-family: var(--nw-font-mono); font-size: var(--nw-text-14); font-weight: 600; overflow-wrap: anywhere; }
+  .category { font-weight: 400; color: var(--nw-fg-2); }
+  .headActions { margin-left: auto; display: inline-flex; gap: var(--nw-space-2); }
+  .message {
+    font: var(--nw-role-code);
+    font-size: var(--nw-text-13);
+    padding: var(--nw-space-3) var(--nw-space-4);
+    border-radius: var(--nw-radius-control);
+    border: var(--nw-hairline) solid var(--nw-line);
+    background: var(--nw-surface);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .meta { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--nw-space-1) var(--nw-space-4); font-family: var(--nw-font-mono); font-size: var(--nw-text-12); }
+  .meta > div { display: contents; }
+  .meta dt { color: var(--nw-muted); }
+  .meta dd { margin: 0; color: var(--nw-fg); overflow-wrap: anywhere; }
+  .meta code { font-size: inherit; }
+  .hint { font-family: var(--nw-font-ui); color: var(--nw-muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--nw-space-2); }
+}

@@ -42,7 +42,9 @@ _SECRET_SUBSTRINGS = {
     "credential",
 }
 
-_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"<>]+")
+# The scheme is capped at 32 characters: unbounded, a long run of letters with no "://" made
+# the scan quadratic.
+_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,31}://[^\s'\"<>]+")
 _BEARER_RE = re.compile(r"\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
 
 _ALWAYS_REDACT_KEYS = frozenset(
@@ -109,6 +111,11 @@ def _is_secret_key(key: str) -> bool:
 def is_sensitive_key(key: str) -> bool:
     """Return True when an attribute/key should be fully redacted."""
     return _is_phi_key(key) or _is_secret_key(key)
+
+
+def single_line(value: str) -> str:
+    """``value`` with CR and LF turned into spaces, so a logged value can't start a fake line."""
+    return value.replace("\r", " ").replace("\n", " ")
 
 
 def redact_credentials(text: str) -> str:

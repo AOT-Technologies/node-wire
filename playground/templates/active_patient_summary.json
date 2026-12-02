@@ -1,0 +1,138 @@
+{
+  "name": "Active patient summary",
+  "description": "Read a patient from Epic; if the record is active, summarise it and post to the care team on Slack, otherwise email records.",
+  "definition": {
+    "trigger": {
+      "kind": "manual",
+      "inputs": [
+        {
+          "key": "patient_id",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "id": "read_patient",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "read_patient",
+        "config": "tenant_default",
+        "inputs": {
+          "resource_id": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "check_active",
+        "kind": "condition",
+        "title": "Patient active?",
+        "match": "all",
+        "rules": [
+          {
+            "left": "ctx.steps.read_patient.output.resource.active",
+            "op": "equals",
+            "right": "true"
+          }
+        ]
+      },
+      {
+        "id": "summarize",
+        "kind": "llm",
+        "model": "claude/sonnet",
+        "action": "summarize",
+        "inputs": {
+          "text": {
+            "$ref": "ctx.steps.read_patient.output.resource"
+          },
+          "max_lines": 3
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "notify_team",
+        "kind": "connector",
+        "connector_id": "slack",
+        "action": "post_message",
+        "config": "tenant_default",
+        "inputs": {
+          "channel": "#care-team",
+          "message": {
+            "$ref": "ctx.steps.summarize.output.summary"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "email_records",
+        "kind": "connector",
+        "connector_id": "smtp",
+        "action": "send_email",
+        "config": "tenant_default",
+        "inputs": {
+          "to": "records@example.org",
+          "subject": "Inactive patient record",
+          "body": "This patient's record is not active. Please review it."
+        },
+        "on_error": "stop"
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "port": "ok",
+        "to": "read_patient"
+      },
+      {
+        "from": "read_patient",
+        "port": "ok",
+        "to": "check_active"
+      },
+      {
+        "from": "check_active",
+        "port": "true",
+        "to": "summarize"
+      },
+      {
+        "from": "check_active",
+        "port": "false",
+        "to": "email_records"
+      },
+      {
+        "from": "summarize",
+        "port": "ok",
+        "to": "notify_team"
+      }
+    ],
+    "layout": {
+      "trigger": {
+        "x": 310,
+        "y": 24
+      },
+      "read_patient": {
+        "x": 310,
+        "y": 144
+      },
+      "check_active": {
+        "x": 310,
+        "y": 264
+      },
+      "summarize": {
+        "x": 150,
+        "y": 404
+      },
+      "notify_team": {
+        "x": 150,
+        "y": 524
+      },
+      "email_records": {
+        "x": 470,
+        "y": 404
+      }
+    }
+  },
+  "id": "active_patient_summary"
+}

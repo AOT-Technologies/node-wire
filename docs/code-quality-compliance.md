@@ -38,10 +38,18 @@ Run the full suite:
 uv run pytest tests/ -v
 ```
 
-`tests/playground/` (integration tests against real connector credentials) is excluded by default
-via `--ignore=tests/playground` in `pyproject.toml`'s pytest `addopts`. Run it explicitly with the
-relevant secret env vars set (see the `playground-integration` job in `.github/workflows/pytest.yml`):
-`uv run pytest tests/playground/ --no-cov -v`.
+`tests/playground/` holds the playground's end-to-end journeys (Playwright against a real
+`nw playground` server, a stub Claude Code binary and a fake local model; no credentials). It is
+excluded by default via `--ignore=tests/playground` in `pyproject.toml`'s pytest `addopts`. It needs
+Node 22+, pnpm and Chromium (`uv run python -m playwright install chromium`). Run it explicitly:
+
+```bash
+uv run pytest tests/playground --no-cov
+```
+
+The playground's backend unit tests (`tests/test_playground_*.py`) run with the normal suite. Its
+frontend tests run with `pnpm --dir playground/web test` (Vitest). See
+[`playground/README.md`](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md#tests).
 
 `tests/conftest.py` fixes the environment before imports so collection is deterministic:
 `NW_REST_LOAD_DOTENV=false`, `NW_CONFIG_PATH=tests/fixtures/connectors_for_tests.yaml`, and
@@ -49,9 +57,8 @@ relevant secret env vars set (see the `playground-integration` job in `.github/w
 during pytest collection.
 
 **Move your `.env` aside before running the suite.** `NW_REST_LOAD_DOTENV=false` only switches off
-the dotenv loads in the REST/MCP bindings. Importing `bindings.rest_api.app` also mounts the
-playground, and `playground/scenarios.py` calls `load_dotenv()` without checking that flag. So a
-repo-root `.env` still leaks into `os.environ` for every key that conftest or the test has not set
+the dotenv loads in the REST/MCP bindings. `agents.toolhive`, which several tests import, calls
+`load_dotenv()` without checking that flag. So a repo-root `.env` still leaks into `os.environ` for every key that conftest or the test has not set
 already. With a `.env` copied from `sample.env`, the leaked `NW_RATE_LIMIT_PER_IDENTITY_*` values
 (`MAX_REQUESTS=120`) take precedence over the legacy `NW_REST_RATE_LIMIT_MAX_REQUESTS=2` that
 `tests/test_rest_rate_limit_enforcement.py` sets. As a result

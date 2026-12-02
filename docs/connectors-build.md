@@ -292,7 +292,10 @@ Declare an `error_map` class attribute on your connector to translate raised exc
 
 Generated REST connectors (GitHub, Slack API, Stripe) get this map written for them. A 401 is an auth
 error, a 429 is retryable, a 502, 503 or 504 is retryable on reads and deletes only (a gateway error on a
-write may already have run it), and any other status stays `BUSINESS`:
+write may already have run it), and any other status stays `BUSINESS`. A timeout works the same way: a connect or pool timeout
+(nothing was sent), or any timeout on a read or delete, stays retryable, but a read or write timeout on a write comes after the
+request went out, so `RestConnector` raises `RestOutcomeUnknown`. It is a transport error but not a `TimeoutException`, so the following map
+sends it to `httpx.RequestError` (`FATAL`) and it is never retried: a repeat could run the write twice, or buy a billed report twice.
 
 ```python
 from typing import ClassVar
@@ -692,7 +695,7 @@ For local scripts and auth-disabled bindings, set **`NW_MCP_SCOPE_POLICY_DEFAULT
 
 **gRPC (`bindings.grpc_server`)** — Configure **`NW_GRPC_API_KEY_SCOPES`** (and optionally **`NW_MCP_ACTION_SCOPE_MAP_JSON`**) so authenticated gRPC calls use the same scope rules as MCP/REST. Caller identity is propagated from the auth interceptor into `connector.run`.
 
-**REST API (`bindings.rest_api`)** — `GET /health`, `/docs`, `/redoc`, `/openapi.json`, and `/playground/*` (static files, only when the playground is enabled) are unauthenticated; `/scenarios/*` is not. Every other path, including `/connectors/*`, `/scenarios/*`, `/v1/*` and `/ready`, requires auth, via **`NW_REST_API_KEY`** (`Authorization: Bearer <key>` or `X-API-Key: <key>`) or optional **`NW_REST_JWT_SECRET`** for HS256 JWTs (with **`NW_JWT_AUDIENCE`** / **`NW_JWT_ISSUER`** and required `exp`/`iat`/`aud`/`iss` claims). API key scopes use **`NW_REST_API_KEY_SCOPES`** (same format as MCP). Set **`NW_REST_AUTH_DISABLED=true`** only for local development. Production: set **`NW_REST_LOAD_DOTENV=false`** so secrets are not read from a `.env` file on disk.
+**REST API (`bindings.rest_api`)** — `GET /health`, `/docs`, `/redoc`, `/openapi.json`, and `/playground/*` (the local playground's UI, assets and API, mounted only when `NW_REST_PLAYGROUND_ENABLED=true`; with REST auth configured it mounts only with `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH=true`) are unauthenticated. Every other path, including `/connectors/*`, `/v1/*` and `/ready`, requires auth, via **`NW_REST_API_KEY`** (`Authorization: Bearer <key>` or `X-API-Key: <key>`) or optional **`NW_REST_JWT_SECRET`** for HS256 JWTs (with **`NW_JWT_AUDIENCE`** / **`NW_JWT_ISSUER`** and required `exp`/`iat`/`aud`/`iss` claims). API key scopes use **`NW_REST_API_KEY_SCOPES`** (same format as MCP). Set **`NW_REST_AUTH_DISABLED=true`** only for local development. Production: set **`NW_REST_LOAD_DOTENV=false`** so secrets are not read from a `.env` file on disk.
 
 **Connector egress policies** — the `http_generic` and `smtp` outbound rules are listed with each connector in the [catalog](connector-reference.md#connector-catalog).
 

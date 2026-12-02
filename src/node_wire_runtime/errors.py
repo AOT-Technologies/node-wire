@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple, Type
 
 from pydantic import ValidationError
 
-from .log_sanitization import redact_credentials
+from .log_sanitization import redact_credentials, single_line
 from .models import ConnectorResponse, ErrorCategory
 
 logger = logging.getLogger("runtime.errors")
@@ -240,13 +240,13 @@ def reject(
         "Call rejected before the connector ran",
         extra={
             "trace_id": trace_id,
-            "connector_id": connector_id,
-            "action": action,
-            "tenant_id": tenant_id,
+            "connector_id": single_line(connector_id),
+            "action": single_line(action),
+            "tenant_id": single_line(tenant_id),
             "error_code": mapped.code,
             "error_category": mapped.category.value,
             "error_type": type(exc).__name__,
-            "error_message": message,
+            "error_message": single_line(message),
             "audit": True,
             "audit_event": (
                 "invocation_validation_failure"

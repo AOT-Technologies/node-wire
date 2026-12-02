@@ -9,12 +9,16 @@ from __future__ import annotations
 import importlib
 import logging
 import os
-import subprocess  # nosec B404  # local build gate; call below uses an arg list, no shell=True
+import signal
+import subprocess  # nosec B404  # local build gate; calls below use an arg list, no shell=True
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+TIMEOUT_ENV = "NW_GATE_TIMEOUT_SECONDS"
+DEFAULT_TIMEOUT = 600.0
 
 
 @dataclass
@@ -78,20 +82,52 @@ def import_smoke(staging: Path, connector_id: str) -> tuple[bool, str]:
         sys.path[:] = old_path
 
 
+def _gate_timeout() -> float:
+    raw = os.environ.get(TIMEOUT_ENV, "").strip()
+    try:
+        return float(raw) if raw else DEFAULT_TIMEOUT
+    except ValueError:
+        return DEFAULT_TIMEOUT
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    # Simplified: on Windows a venv's python.exe is only a launcher that starts the real
+    # interpreter, so killing just that pid would leave the stuck pytest running. taskkill /T
+    # (and a process group elsewhere) takes the whole tree.
+    if sys.platform == "win32":
+        subprocess.run(  # nosec B603 B607  # fixed args, no shell
+            ["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False
+        )
+    else:
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
 def run_pytest_gate(staging: Path, connector_id: str) -> tuple[bool, str]:
     pkg_tests = staging / "packages" / "connectors" / connector_id / "tests"
     src = staging / "src"
     env = os.environ.copy()
     env["PYTHONPATH"] = str(src) + os.pathsep + env.get("PYTHONPATH", "")
-    proc = subprocess.run(  # nosec B603  # sys.executable + fixed args, no shell
+    timeout = _gate_timeout()
+    proc = subprocess.Popen(  # nosec B603  # sys.executable + fixed args, no shell
         [sys.executable, "-m", "pytest", str(pkg_tests), "-q", "--tb=short"],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         env=env,
         cwd=str(staging / "packages" / "connectors" / connector_id),
+        start_new_session=sys.platform != "win32",
     )
-    output = (proc.stdout or "") + (proc.stderr or "")
-    return proc.returncode == 0, output
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        stdout, stderr = proc.communicate()
+        tail = ((stdout or "") + (stderr or ""))[-1500:]
+        return False, (
+            f"pytest gate timed out after {timeout:.0f}s, so a generated test is stuck "
+            f"(raise {TIMEOUT_ENV} if the spec is simply large).\n{tail}"
+        )
+    return proc.returncode == 0, (stdout or "") + (stderr or "")
 
 
 def run_gate(staging: Path, connector_id: str) -> GateResult:

@@ -1,0 +1,89 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .card {
+    position: relative;
+    width: var(--nw-size-node-w);
+    height: var(--nw-size-node-h);
+    padding: 0 var(--nw-space-3);
+    border-radius: var(--nw-radius-card);
+    border: var(--nw-hairline) solid var(--nw-control);
+    background: var(--nw-raised);
+    color: var(--nw-fg);
+    box-shadow: var(--nw-shadow);
+    display: flex;
+    align-items: center;
+    gap: calc(var(--nw-space-2) + 1px * 2);
+    font-family: var(--nw-font-ui);
+    transition: opacity var(--nw-dur-base) var(--nw-ease);
+  }
+  .card[data-warn="hard"] { border: var(--nw-control-border) dashed var(--nw-fg-2); }
+  .card[data-status="running"] { border: var(--nw-control-border) solid var(--nw-run); }
+  .card[data-selected="true"] { border: var(--nw-focus-width) solid var(--nw-fg); }
+  .card[data-status="failed"] { border: var(--nw-focus-width) solid var(--nw-fail); background: var(--nw-sunken); }
+  .card[data-status="failed"][data-selected="true"] { outline: var(--nw-hairline) solid var(--nw-fg); outline-offset: var(--nw-focus-offset); }
+  /* Dimmed without opacity, so text keeps AA contrast: dashed hairline, muted text, sunken tile. */
+  .card[data-status="skipped"], .card[data-status="not_run"] { border-style: dashed; border-color: var(--nw-line-2); box-shadow: none; }
+  .card[data-status="skipped"] :is(.kind, .title, .sub, .subText, .badge),
+  .card[data-status="not_run"] :is(.kind, .title, .sub, .subText, .badge) { color: var(--nw-muted); }
+
+  .tile {
+    width: calc(var(--nw-size-tile) - var(--nw-space-2) - 1px * 2);
+    height: calc(var(--nw-size-tile) - var(--nw-space-2) - 1px * 2);
+    flex-shrink: 0;
+    border-radius: var(--nw-radius-control);
+    background: var(--nw-sunken);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--nw-font-mono);
+    font-size: var(--nw-text-11);
+    font-weight: 600;
+  }
+  .card[data-status="failed"] .tile { background: var(--nw-raised); }
+  .text { display: flex; flex-direction: column; gap: calc(var(--nw-space-1) / 2); min-width: 0; flex: 1 1 auto; }
+  .kind { font-family: var(--nw-font-mono); font-size: var(--nw-text-11); letter-spacing: 0.06em; color: var(--nw-muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .title { font-size: var(--nw-text-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { display: flex; align-items: center; gap: var(--nw-space-1); min-width: 0; font-family: var(--nw-font-mono); font-size: var(--nw-text-11); color: var(--nw-muted); }
+  .card[data-status="failed"] .sub { color: var(--nw-fg-2); }
+  .subText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .amber { display: inline-flex; color: var(--nw-run); }
+  .amber svg { width: var(--nw-text-12); height: var(--nw-text-12); }
+
+  .head { display: flex; align-items: center; gap: var(--nw-space-2); min-width: 0; }
+  .badge {
+    margin-left: auto;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--nw-space-1);
+    font-family: var(--nw-font-mono);
+    font-size: var(--nw-text-11);
+    color: var(--nw-fg);
+  }
+  .badge[data-status="failed"] { font-weight: 600; }
+  .badge svg { width: var(--nw-text-12); height: var(--nw-text-12); }
+  .dot { width: var(--nw-size-dot); height: var(--nw-size-dot); border-radius: var(--nw-radius-round); }
+  .dot[data-c="ok"] { background: var(--nw-ok); }
+  .dot[data-c="skip"] { background: var(--nw-skip); }
+  .failIcon { display: inline-flex; color: var(--nw-fail); }
+  .spin { display: inline-flex; color: var(--nw-run); }
+
+  .num {
+    position: absolute;
+    left: calc(var(--nw-space-2) * -1);
+    top: calc(var(--nw-space-2) * -1);
+    min-width: var(--nw-size-icon);
+    height: var(--nw-size-icon);
+    padding: 0 var(--nw-space-1);
+    border-radius: var(--nw-radius-pill);
+    background: var(--nw-inv-bg);
+    color: var(--nw-inv-fg);
+    font-family: var(--nw-font-mono);
+    font-size: var(--nw-text-11);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

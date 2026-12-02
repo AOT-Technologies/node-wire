@@ -309,6 +309,7 @@ class GenerateProgress:
     def __post_init__(self) -> None:
         if not self.stages:
             self.stages = [
+                Stage("spec", "Load spec"),
                 Stage("connector", "Connector codegen"),
                 Stage("wheel", "Wheel build"),
                 Stage("mcp", "MCP host build"),
@@ -534,31 +535,54 @@ class GenerateProgress:
         self._failed = True
         self._refresh(stage)
 
-    def run_stage(self, key: str, fn: Callable[[], Any]) -> Any:
-        """Mark stage running, call *fn*, mark done/failed. Re-raises on failure."""
-        stage = next(s for s in self.stages if s.key == key)
-        if stage.skipped:
-            return None
-
+    def _begin(self, stage: Stage) -> None:
         assert self._progress is not None and stage.task_id is not None
         stage.status = StageStatus.RUNNING
         self._tail.clear()
         self._progress.detail = ""
-        self._started[key] = time.monotonic()
+        self._started[stage.key] = time.monotonic()
         self._write_log(f"== {stage.label}")
         self._progress.start_task(stage.task_id)
         self._refresh(stage)
 
-        try:
-            result = fn()
-        except BaseException as exc:
-            self._fail(stage, exc)
-            raise
-
+    def _end(self, stage: Stage) -> None:
+        assert self._progress is not None
         stage.status = StageStatus.DONE
-        stage.elapsed = time.monotonic() - self._started[key]
+        stage.elapsed = time.monotonic() - self._started[stage.key]
         self._progress.detail = ""
         self._refresh(stage)
+
+    def run_stage(self, key: str, fn: Callable[[], Any]) -> Any:
+        """Mark stage running, call *fn*, mark done/failed. Re-raises on failure."""
+        return self.run_stages([key], lambda _advance: fn())
+
+    def run_stages(self, keys: list[str], fn: Callable[[Callable[[], None]], Any]) -> Any:
+        """One call that spans consecutive stages: *fn* gets ``advance()``, which finishes the
+        running stage and starts the next. A failure is reported on the stage that was running."""
+        order = [s for k in keys for s in self.stages if s.key == k and not s.skipped]
+        if not order:
+            return None
+        current = [0]
+        self._begin(order[0])
+
+        def advance() -> None:
+            if current[0] + 1 >= len(order):
+                return
+            self._end(order[current[0]])
+            current[0] += 1
+            self._begin(order[current[0]])
+
+        try:
+            result = fn(advance)
+        except BaseException as exc:
+            self._fail(order[current[0]], exc)
+            raise
+        while True:  # stages fn never advanced into still finish (nothing failed)
+            self._end(order[current[0]])
+            if current[0] + 1 >= len(order):
+                break
+            current[0] += 1
+            self._begin(order[current[0]])
         return result
 
     # -- summary --------------------------------------------------------------------------

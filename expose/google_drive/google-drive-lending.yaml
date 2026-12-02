@@ -1,0 +1,16 @@
+# Edit select/exclude, then run: nw expose resolve. The runtime reads only `actions`.
+connector: google_drive
+connector_version: 1.0.0
+profile: google-drive-lending
+select:
+- name:drive_files_list
+- name:drive_files_get
+- name:drive_files_export
+- name:drive_files_download
+- name:drive_files_upload
+actions:
+- drive_files_download
+- drive_files_export
+- drive_files_get
+- drive_files_list
+- drive_files_upload

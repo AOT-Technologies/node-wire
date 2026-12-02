@@ -1,0 +1,95 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .crumbList { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nw-space-2); font-size: var(--nw-text-13); }
+  .crumb { display: inline-flex; align-items: center; gap: var(--nw-space-2); }
+  .crumbLink { color: var(--nw-fg-2); text-decoration: none; border-radius: var(--nw-radius-control); }
+  .crumbLink:hover { color: var(--nw-fg); text-decoration: underline; }
+  .crumbCurrent { color: var(--nw-fg-2); }
+  .crumbCurrent[data-current="true"] { color: var(--nw-fg); font-weight: 500; }
+  .crumbSep { color: var(--nw-muted); }
+
+  .stepper { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nw-space-3); }
+  .stepper[data-orientation="vertical"] { flex-direction: column; align-items: flex-start; gap: var(--nw-space-3); }
+  .stepItem { display: flex; align-items: center; gap: var(--nw-space-3); }
+  .stepper[data-orientation="horizontal"] .stepItem + .stepItem::before {
+    content: "";
+    width: var(--nw-space-4);
+    height: var(--nw-hairline);
+    background: var(--nw-control);
+  }
+  .step {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nw-space-2);
+    min-height: calc(var(--nw-control-h) - var(--nw-space-1));
+    padding: 0 var(--nw-space-4) 0 var(--nw-space-2);
+    border-radius: var(--nw-radius-pill);
+    border: var(--nw-control-border) solid transparent;
+    background: transparent;
+    color: var(--nw-fg-2);
+    font-size: var(--nw-text-14);
+    font-weight: 500;
+    text-align: start;
+  }
+  .step[data-state="current"] { border-color: var(--nw-control); background: var(--nw-surface); color: var(--nw-fg); font-weight: 600; }
+  .stepNum {
+    width: var(--nw-size-control-xs);
+    height: var(--nw-size-control-xs);
+    flex-shrink: 0;
+    border-radius: var(--nw-radius-round);
+    border: var(--nw-hairline) solid currentColor;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--nw-font-mono);
+    font-size: var(--nw-text-12);
+    font-weight: 600;
+  }
+  .step[data-state="done"] .stepNum { background: var(--nw-inv-bg); color: var(--nw-inv-fg); border-color: var(--nw-inv-bg); }
+  .stepper[data-orientation="vertical"] .step { padding: 0; min-height: 0; border: 0; background: transparent; align-items: flex-start; }
+  .stepper[data-orientation="vertical"] .stepLabel { padding-top: calc(var(--nw-space-1) / 2); }
+
+  /* The hover tint is a rounded pill that bleeds past the content (--row-bleed), so the
+     text stays aligned with the list's edges. The divider is drawn inset to those edges and
+     hides next to the hovered row, so nothing cuts across the pill. */
+  .row {
+    --row-bleed: var(--nw-space-3);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--nw-space-6);
+    padding: var(--nw-space-5) calc(var(--nw-space-1) + var(--row-bleed));
+    margin-inline: calc(-1 * var(--row-bleed));
+    color: var(--nw-fg);
+    text-decoration: none;
+    border-radius: var(--nw-radius-control);
+    min-width: 0;
+    transition: box-shadow var(--nw-dur-fast) var(--nw-ease);
+  }
+  .row::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--row-bleed);
+    bottom: 0;
+    height: var(--nw-hairline);
+    background: var(--nw-line);
+    transition: opacity var(--nw-dur-fast) var(--nw-ease);
+    pointer-events: none;
+  }
+  .row:hover::after,
+  .row:focus-visible::after,
+  .row:has(+ .row:is(:hover, :focus-visible))::after,
+  :has(+ * > .row:is(:hover, :focus-visible)) > .row::after { opacity: 0; }
+  .rowTile { display: inline-flex; flex-shrink: 0; }
+  .rowMain { display: flex; flex-direction: column; gap: var(--nw-space-1); min-width: 0; flex: 1 1 auto; }
+  .rowTitle { font: var(--nw-role-h3); }
+  .rowDesc { font: var(--nw-role-small); font-size: var(--nw-text-14); color: var(--nw-muted); }
+  .rowMeta { flex: 0 0 calc(var(--nw-size-col-sm) + var(--nw-space-6)); font-size: var(--nw-text-13); color: var(--nw-fg-2); }
+  .rowStatus { flex: 0 0 calc(var(--nw-size-col-md) + var(--nw-space-6)); font-size: var(--nw-text-13); color: var(--nw-fg-2); white-space: nowrap; display: inline-flex; align-items: center; gap: var(--nw-space-2); }
+  .rowChevron { display: inline-flex; color: var(--nw-fg-2); flex-shrink: 0; }
+  @media (max-width: 48rem) {
+    .rowMeta { display: none; }
+    .rowStatus { flex-basis: auto; }
+  }
+}

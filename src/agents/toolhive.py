@@ -590,7 +590,7 @@ class StdioMcpClient:
 class InProcessMcpClient:
     """MCP client backed by an in-process :class:`McpServer` (shared factory/store).
 
-    Used by the playground agent so named-tenant configs created via REST are
+    Used by in-process embedders so named-tenant configs created via REST are
     visible to tool calls without spawning a separate stdio process.
     """
 

@@ -10,7 +10,7 @@ Environment:
   NW_REST_JWT_SECRET  — optional HS256 secret; if set, Bearer tokens with three segments are verified as JWTs.
   NW_REST_AUTH_DISABLED — if ``true``/``1``/``yes``, skip auth (local dev only; do not use in production).
 
-Public (unauthenticated): ``GET /health``, ``/docs``, ``/redoc``, ``/openapi.json``, ``/playground/*``, ``/scenarios/*``. Auth is required for ``/connectors/*`` only.
+Public (unauthenticated): ``GET /health``, ``/docs``, ``/redoc``, ``/openapi.json``, ``/playground/*`` (the opt-in playground UI, assets and API). Auth is required for ``/connectors/*`` and ``/v1/*``.
 
 After successful auth, normalized caller identity (principal / tenant_id / scopes) is stored on
 ``request.state.nw_rest_caller_identity`` and forwarded to ``connector.run`` for policy hooks.

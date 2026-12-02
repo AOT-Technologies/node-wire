@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": ["rgb", "rgba", "hsl", "hsla", "oklch"],
+    "declaration-property-value-disallowed-list": {
+      "/.*/": ["/(?<![\\w.-])(?!(?:0|1|1\\.5)px)\\d+(?:\\.\\d+)?px/"]
+    }
+  },
+  "overrides": [
+    {
+      "files": ["src/theme/**/*.css"],
+      "rules": {
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null,
+        "declaration-property-value-disallowed-list": null
+      }
+    }
+  ]
+}

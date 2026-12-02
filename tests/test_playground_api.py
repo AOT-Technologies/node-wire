@@ -1,0 +1,828 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-License-Identifier: Apache-2.0
+"""Playground backend: data module, same-origin guard, SSE, catalogue, read actions, jobs, chat."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+import bindings.rest_api.app as rest_app  # noqa: E402
+from playground.api import data as data_mod  # noqa: E402
+from playground.api.guard import origin_allowed  # noqa: E402
+
+H = {"X-Tenant-ID": "acme"}
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    with TestClient(rest_app.app) as c:
+        yield c
+
+
+# ---- data module ------------------------------------------------------------------------
+
+
+def test_migrations_version_and_refuse_newer(tmp_path: Path) -> None:
+    db = data_mod.Database(tmp_path)
+    db.open()
+    assert db.schema_version() == data_mod.code_schema_version() >= 1
+    tables = db.read_sync(
+        lambda c: {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    )
+    assert {
+        "circuits",
+        "runs",
+        "run_steps",
+        "chats",
+        "chat_messages",
+        "chat_tool_calls",
+        "local_models",
+        "build_jobs",
+        "config_tests",
+    } <= tables
+    db.write_sync(lambda c: c.execute("PRAGMA user_version = 99"))
+    db.close()
+    with pytest.raises(data_mod.DatabaseTooNew):
+        data_mod.Database(tmp_path).open()
+
+
+def test_retention_keeps_latest_runs_and_linked_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NW_PLAYGROUND_KEEP_RUNS", "2")
+    monkeypatch.setenv("NW_PLAYGROUND_KEEP_JOB_DAYS", "1")
+    db = data_mod.Database(tmp_path)
+    db.open()
+    stamp = data_mod.now()
+
+    def seed(c: Any) -> None:
+        c.execute("INSERT INTO circuits VALUES ('c','n','{}',1,?,?)", (stamp, stamp))
+        for n in range(1, 6):
+            retry_of = "r1" if n == 5 else None
+            c.execute(
+                "INSERT INTO runs (id, circuit_id, number, status, tenant, definition, retry_of, started_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (f"r{n}", "c", n, "failed", "t", "{}", retry_of, stamp),
+            )
+            c.execute(
+                "INSERT INTO run_steps (run_id, step_id, ord, status) VALUES (?,?,?,?)",
+                (f"r{n}", "s", 0, "ok"),
+            )
+        c.execute(
+            "INSERT INTO build_jobs (id, kind, connector_id, stage, status, folder, created_at, updated_at,"
+            " finished_at) VALUES ('old','cli','x','done','published','f','2000-01-01','2000-01-01','2000-01-01')"
+        )
+        c.execute(
+            "INSERT INTO runs (id, circuit_id, number, status, tenant, definition, started_at) VALUES"
+            " ('live','c',6,'running','t','{}',?)",
+            (stamp,),
+        )
+
+    db.write_sync(seed)
+    (db.job_folder("old")).mkdir(parents=True)
+    out = db.prune()
+    kept = db.read_sync(lambda c: sorted(r[0] for r in c.execute("SELECT id FROM runs")))
+    assert kept == ["live", "r1", "r5"]  # 2 latest finished… plus r1, which kept retry r5 links to
+    assert (
+        db.read_sync(
+            lambda c: c.execute("SELECT COUNT(*) FROM run_steps WHERE run_id='r2'").fetchone()[0]
+        )
+        == 0
+    )
+    assert out["jobs"] == 1 and not db.job_folder("old").exists()
+    assert db.mark_interrupted() == 1
+    assert (
+        db.read_sync(lambda c: c.execute("SELECT message FROM runs WHERE id='live'").fetchone()[0])
+        == "interrupted: the server stopped"
+    )
+    db.close()
+
+
+# ---- guard, SSE, errors -----------------------------------------------------------------
+
+
+def test_same_origin_guard_rules() -> None:
+    host = "127.0.0.1:8000"
+    assert origin_allowed("GET", {"origin": "https://evil.example"}, host)
+    assert origin_allowed("POST", {}, host)
+    assert origin_allowed(
+        "POST", {"origin": "http://127.0.0.1:8000", "sec-fetch-site": "same-origin"}, host
+    )
+    assert not origin_allowed("POST", {"origin": "https://evil.example"}, host)
+    assert not origin_allowed("DELETE", {"sec-fetch-site": "cross-site"}, host)
+    assert not origin_allowed("POST", {"origin": "null"}, host)
+
+
+def test_cross_site_writes_are_refused(client: TestClient) -> None:
+    r = client.post(
+        "/playground/api/circuits",
+        json={},
+        headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+    )
+    assert r.status_code == 403
+    assert r.json()["error_code"] == "PLAYGROUND_ORIGIN_REJECTED"
+    missing = client.get("/playground/api/circuits/nope")
+    assert missing.status_code == 404 and missing.json()["error_code"] == "PLAYGROUND_NOT_FOUND"
+    assert set(missing.json()) >= {
+        "success",
+        "error_code",
+        "error_category",
+        "message",
+        "trace_id",
+        "details",
+    }
+
+
+def test_sse_sends_a_snapshot_then_events_and_closes() -> None:
+    from playground.api.sse import Hub, format_event
+
+    assert format_event("snapshot", {"a": 1}) == 'event: snapshot\ndata: {"a":1}\n\n'
+    hub = Hub()
+    q = hub.subscribe("run:x")
+    hub.publish("run:x", "step_finished", {"step_id": "s"})
+    hub.publish("other", "ignored", {})
+    assert q.get_nowait() == ("step_finished", {"step_id": "s"})
+    assert q.empty()
+    hub.unsubscribe("run:x", q)
+    assert hub.subscribers("run:x") == 0
+
+
+def test_run_events_stream_snapshot_and_finish(client: TestClient) -> None:
+    c = client.post("/playground/api/circuits", json={"from": "blank", "name": "SSE"}).json()
+    definition = {
+        "trigger": {"kind": "manual", "inputs": []},
+        "steps": [{"id": "t", "kind": "transform", "fields": {"x": 1}}],
+        "edges": [{"from": "trigger", "port": "ok", "to": "t"}],
+        "layout": {},
+    }
+    saved = client.put(
+        f"/playground/api/circuits/{c['id']}",
+        json={"definition": definition, "version": c["version"]},
+    ).json()
+    stale = client.put(
+        f"/playground/api/circuits/{c['id']}", json={"name": "x", "version": c["version"]}
+    )
+    assert stale.status_code == 409 and stale.json()["error_code"] == "PLAYGROUND_VERSION_CONFLICT"
+    run = client.post(f"/playground/api/circuits/{c['id']}/runs", json={}, headers=H).json()
+    for _ in range(100):
+        if client.get(f"/playground/api/runs/{run['id']}").json()["status"] != "running":
+            break
+        time.sleep(0.02)
+    with client.stream("GET", f"/playground/api/runs/{run['id']}/events") as resp:
+        assert resp.headers["content-type"].startswith("text/event-stream")
+        body = "".join(resp.iter_text())
+    assert body.startswith("event: snapshot")
+    snap = json.loads(body.split("data: ", 1)[1].split("\n", 1)[0])
+    assert snap["status"] == "succeeded" and snap["steps"][1]["output"] == {"x": 1}
+    assert saved["version"] == c["version"] + 1
+
+
+# ---- catalogue --------------------------------------------------------------------------
+
+
+def test_connector_summaries_etag_and_budgets(client: TestClient) -> None:
+    r = client.get("/playground/api/connectors", headers=H)
+    assert r.status_code == 200 and len(r.content) < 20_000
+    assert r.headers["cache-control"] == "no-cache"
+    assert (
+        client.get(
+            "/playground/api/connectors", headers={**H, "If-None-Match": r.headers["etag"]}
+        ).status_code
+        == 304
+    )
+    ids = [i["id"] for i in r.json()["items"]]
+    assert "stripe" in ids
+    for cid in ids:
+        detail = client.get(f"/playground/api/connectors/{cid}", headers=H)
+        assert detail.status_code == 200 and len(detail.content) < 50_000, cid
+    stripe = client.get("/playground/api/connectors/stripe", headers=H).json()
+    assert stripe["actions"]["total"] > 200 and len(stripe["actions"]["items"]) == 200
+    found = client.get("/playground/api/connectors/stripe?q=balance", headers=H).json()["actions"][
+        "items"
+    ]
+    assert found and all("balance" in (a["name"] + a["summary"]).lower() for a in found)
+
+
+def test_action_schema_is_built_on_demand_and_memoised(client: TestClient) -> None:
+    pg = rest_app.app.state.playground
+    pg.catalog.clear()
+    s1 = client.get("/playground/api/connectors/slack/actions/post_message").json()
+    assert (
+        "action" not in s1["input_schema"]["properties"]
+        and "channel" in s1["input_schema"]["properties"]
+    )
+    assert ("slack", "post_message") in pg.catalog._schemas
+    pg.catalog.clear("slack")
+    assert ("slack", "post_message") not in pg.catalog._schemas
+
+
+def test_try_it_reports_missing_config_as_an_error_view(client: TestClient) -> None:
+    r = client.post(
+        "/playground/api/connectors/slack/actions/post_message/run",
+        json={"input": {"channel": "#x", "message": "hi"}},
+        headers={"X-Tenant-ID": "nobody"},
+    ).json()
+    assert r["response"]["success"] is False
+    assert r["error"]["code"] == "CONFIG_NOT_FOUND" and r["error"]["attempts"] == 1
+
+
+def test_read_action_list_names_real_actions() -> None:
+    from node_wire_runtime import get_connector_registry
+    from node_wire_runtime.connector_registry import auto_register
+
+    from playground.api.read_actions import PROBES, READ_ACTIONS
+
+    auto_register()
+    registry = get_connector_registry()
+    for cid, names in READ_ACTIONS.items():
+        if cid not in registry:
+            continue
+        missing = set(names) - set(registry[cid].sdk_action_metas())
+        assert not missing, f"{cid}: {missing}"
+    for cid, (action, payload) in PROBES.items():
+        if cid not in registry:
+            continue
+        meta = registry[cid].sdk_action_meta(action)
+        assert meta is not None, f"{cid}.{action}"
+        meta.input_model.model_validate({"action": action, **payload})
+
+
+def test_templates_validate() -> None:
+    from playground.api.routes_circuits import load_templates
+    from playground.engine import validate
+
+    templates = load_templates()
+    assert len(templates) == 5
+    for t in templates:
+        assert not [i for i in validate(t["definition"]) if i.blocking], t["id"]
+        steps = t["definition"]["steps"]
+        for s in steps:
+            if s["kind"] == "connector":
+                assert s["config"] == "tenant_default"
+                assert not any(
+                    isinstance(v, dict) and "$template" in v for v in s["inputs"].values()
+                )
+
+
+# ---- jobs -------------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="jobs run in their own POSIX process group")
+async def test_job_runner_streams_lines_cancels_and_refuses_a_second_build(tmp_path: Path) -> None:
+    from playground.api.jobs import Busy, JobRunner
+
+    runner = JobRunner()
+    lines: list[str] = []
+    code = await runner.run(
+        "j1",
+        [sys.executable, "-c", "print('\\x1b[32mgreen\\x1b[0m'); print('two')"],
+        cwd=tmp_path,
+        log_file=tmp_path / "log.txt",
+        on_line=lines.append,
+    )
+    assert code == 0 and lines == ["green", "two"]
+    slow = asyncio.create_task(
+        runner.run(
+            "j2",
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            cwd=tmp_path,
+            log_file=tmp_path / "log2.txt",
+            on_line=lines.append,
+        )
+    )
+    await asyncio.sleep(0.3)
+    with pytest.raises(Busy):
+        await runner.run(
+            "j3",
+            [sys.executable, "-c", "pass"],
+            cwd=tmp_path,
+            log_file=tmp_path / "x",
+            on_line=print,
+        )
+    assert runner.cancel("j2")
+    assert await asyncio.wait_for(slow, 10) == -1
+
+
+def test_discard_reverts_only_recorded_edits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import jobs
+
+    monkeypatch.setattr(jobs, "REPO", tmp_path)
+    (tmp_path / "a.txt").write_text("orig")
+    (tmp_path / "b.txt").write_text("orig")
+    log = jobs.EditLog()
+    jobs.snapshot_before(log, tmp_path / ".bk", ["a.txt", "b.txt"], ["pkg"], replace=False)
+    (tmp_path / "a.txt").write_text("generated")
+    (tmp_path / "b.txt").write_text("generated")
+    (tmp_path / "pkg").mkdir()
+    jobs.snapshot_after(log)
+    assert log.touched() == ["a.txt", "b.txt", "pkg/"]
+    (tmp_path / "b.txt").write_text("edited by hand since")
+    result = jobs.revert(log)
+    assert (tmp_path / "a.txt").read_text() == "orig"
+    assert (tmp_path / "b.txt").read_text() == "edited by hand since"
+    assert not (tmp_path / "pkg").exists()
+    assert result["skipped"] and "b.txt" in result["skipped"][0]
+
+
+def test_gen_all_argv_is_fixed_and_shown_as_a_command() -> None:
+    from playground.api.builds import BuildService, display_command
+
+    argv = BuildService(None).gen_all_argv(
+        "my_api", "/tmp/spec.yaml", {"wiring": True, "mcp": False, "wheels": False, "replace": True}
+    )
+    assert (
+        argv[-6:]
+        == ["--connector-id", "my_api", "--path", "/tmp/spec.yaml", "--no-wheel", "--no-mcp"][:6]
+        or "--force" in argv
+    )
+    shown = display_command(argv)
+    assert shown.startswith("uv run nw gen-all --connector-id my_api") and "--force" in shown
+
+
+# ---- chat -------------------------------------------------------------------------------
+
+
+class _Provider:
+    def __init__(self) -> None:
+        self.seen_tools: list[str] = []
+        self.calls = 0
+
+    def chat_with_tools(self, messages: list[Any], tools: list[dict[str, Any]]) -> Any:
+        from agents.llm_base import LLMResponse, TokenUsage, ToolCall
+
+        self.calls += 1
+        self.seen_tools = [t["name"] for t in tools]
+        if self.calls == 1:
+            name = next(t for t in self.seen_tools if "post_message" in t)
+            return LLMResponse(
+                content=None,
+                tool_calls=[
+                    ToolCall(id="1", name=name, arguments={"channel": "#c", "message": "hi"})
+                ],
+            )
+        return LLMResponse(content="Posted.", usage=TokenUsage(total_tokens=42))
+
+
+def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    from playground.api import models
+
+    provider = _Provider()
+    monkeypatch.delenv(
+        "TOOLHIVE_MCP_URL", raising=False
+    )  # in-process MCP, whatever other tests set
+    monkeypatch.setattr(models, "build_provider", lambda row, model: provider)
+    model_id = _connection_model(client, monkeypatch)
+    # Give tenant "acme" a Slack config so its tools are offered.
+    client.post(
+        "/v1/connectors/slack/configs",
+        json={
+            "name": "default",
+            "default": True,
+            "config": {},
+            "secrets": {
+                "SLACK_BOT_TOKEN": "xoxb-test-000000000000-000000000000-abcdefabcdefabcdefabcdef"
+            },
+        },
+        headers=H,
+    )
+    chat = client.post("/playground/api/chats", json={"model": model_id}).json()
+    sent = client.post(
+        f"/playground/api/chats/{chat['id']}/messages", json={"text": "post hi"}, headers=H
+    )
+    assert sent.status_code == 201
+    for _ in range(200):
+        view = client.get(f"/playground/api/chats/{chat['id']}").json()
+        if not view["working"]:
+            break
+        time.sleep(0.02)
+    reply = view["messages"][-1]
+    assert reply["role"] == "assistant" and reply["text"] == "Posted." and reply["tokens"] == 42
+    call = reply["tool_calls"][0]
+    assert (
+        call["tenant"] == "acme" and call["config"] == "default" and call["connector_id"] == "slack"
+    )
+    assert call["status"] in ("ok", "failed")
+    assert not {"nw_list_tenants", "nw_select_tenant", "nw_select_config"} & set(
+        provider.seen_tools
+    )
+    assert view["title"] == "post hi"
+    # Switching tenant mid-chat posts a notice; switched-off connectors offer no tools.
+    client.patch(
+        f"/playground/api/chats/{chat['id']}", json={"connector_switches": {"slack": False}}
+    )
+    client.post(
+        f"/playground/api/chats/{chat['id']}/messages",
+        json={"text": "again"},
+        headers={"X-Tenant-ID": "beta"},
+    )
+    for _ in range(200):
+        view = client.get(f"/playground/api/chats/{chat['id']}").json()
+        if not view["working"]:
+            break
+        time.sleep(0.02)
+    assert any(
+        m["role"] == "system" and m["text"].startswith("Switched to beta") for m in view["messages"]
+    )
+    assert not any("slack" in t for t in provider.seen_tools)
+
+
+def test_chat_attachments_are_text_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat = client.post(
+        "/playground/api/chats", json={"model": _connection_model(client, monkeypatch)}
+    ).json()
+    r = client.post(
+        f"/playground/api/chats/{chat['id']}/messages",
+        json={"text": "x", "attachments": [{"name": "scan.png", "content": "…"}]},
+        headers=H,
+    )
+    assert r.status_code == 400 and "text files only" in r.json()["message"]
+
+
+def test_register_connector_hot_loads_a_connector(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bindings.factory import ConnectorFactory
+
+    cfg = tmp_path / "connectors.yaml"
+    cfg.write_text("connectors:\n  http_generic:\n    enabled: true\n    exposed_via: [rest]\n")
+    monkeypatch.setenv("NW_ALLOWED_CONNECTORS", "http_generic")
+    factory = ConnectorFactory(config_path=cfg)
+    factory.load()
+    assert "smtp" not in {c.connector_id for c in factory.list_for_protocol("rest")}
+    cfg.write_text(cfg.read_text() + "  smtp:\n    enabled: true\n    exposed_via: [rest, mcp]\n")
+    factory.register_connector("smtp")
+    assert "smtp" in {c.connector_id for c in factory.list_for_protocol("rest")}
+    assert "smtp" in os.environ["NW_ALLOWED_CONNECTORS"]
+    assert factory.store.get("__default__", "smtp", "default") is not None
+    with pytest.raises(ValueError):
+        factory.register_connector("Bad-Id")
+
+
+# ---- chat model connections (managed in the playground, not .env) ----------------------
+
+
+def _connection_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, name: str = "Groq test"
+) -> str:
+    """Add a Groq connection (model discovery faked) and return one of its chat model ids."""
+    from playground.api import models
+
+    async def fake_discover(kind: str, endpoint: str, api_key: str) -> dict[str, Any]:
+        return {
+            "models": ["llama-a", "llama-b"],
+            "base_url": endpoint or "https://x",
+            "error": None,
+        }
+
+    monkeypatch.setattr(models, "discover", fake_discover)
+    existing = client.get("/playground/api/models").json()["local_models"]
+    conn = next((c for c in existing if c["name"] == name), None)
+    if conn is None:
+        conn = client.post(
+            "/playground/api/local-models",
+            json={"kind": "groq", "name": name, "api_key": "gsk_test_secret_value"},
+        ).json()
+    return f"local/{conn['id']}/llama-a"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX file modes (0o600)")
+def test_connection_key_is_encrypted_and_never_returned(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from playground.api import vault
+    from playground.api import current
+
+    monkeypatch.setenv("NW_PLAYGROUND_SECRETS_DIR", str(tmp_path / "secrets"))
+    model_id = _connection_model(client, monkeypatch, name="Groq secret")
+    listing = client.get("/playground/api/models")
+    assert "gsk_test_secret_value" not in listing.text
+    conn = next(c for c in listing.json()["local_models"] if c["name"] == "Groq secret")
+    assert conn["has_key"] is True and conn["kind"] == "groq"
+    assert model_id in {o["id"] for o in listing.json()["options"]}
+    enc = current().db.read_sync(
+        lambda c: c.execute(
+            "SELECT api_key_enc FROM local_models WHERE id=?", (conn["id"],)
+        ).fetchone()[0]
+    )
+    assert enc and "gsk_test" not in enc
+    assert vault.decrypt(enc) == "gsk_test_secret_value"
+    assert (tmp_path / "secrets" / vault.KEY_FILE).stat().st_mode & 0o777 == 0o600
+
+
+def test_chat_model_must_come_from_a_connection(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "env-keys-are-ignored")
+    assert client.post("/playground/api/chats", json={"model": "groq/llama"}).status_code == 400
+    model_id = _connection_model(client, monkeypatch)
+    chat = client.post("/playground/api/chats", json={"model": model_id})
+    assert chat.status_code == 201
+    cid = chat.json()["id"]
+    other = model_id.rsplit("/", 1)[0] + "/any-typed-model"
+    # A model id the provider didn't list must be turned on in AI models first.
+    off = client.patch(f"/playground/api/chats/{cid}", json={"model": other})
+    assert off.status_code == 400 and "turned off" in off.json()["message"]
+    pid = model_id.split("/")[1]
+    on = client.get("/playground/api/models").json()["local_models"]
+    enabled = next(c for c in on if c["id"] == pid)["models"]
+    client.patch(
+        f"/playground/api/local-models/{pid}", json={"models": enabled + ["any-typed-model"]}
+    )
+    ok = client.patch(f"/playground/api/chats/{cid}", json={"model": other})
+    assert ok.status_code == 200 and ok.json()["model"] == other
+    bad = client.patch(f"/playground/api/chats/{cid}", json={"model": "local/lm_missing/x"})
+    assert bad.status_code == 400
+    # Chat needs tool calling through a provider: Claude Code models are for circuits and builds.
+    assert (
+        client.patch(f"/playground/api/chats/{cid}", json={"model": "claude/sonnet"}).status_code
+        == 400
+    )
+
+
+def test_ai_models_providers_turn_models_on_test_and_remove(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import models
+
+    catalog = [f"m-{i}" for i in range(8)] + ["gpt-4o-mini"]
+    answer: dict[str, Any] = {"error": None}
+
+    async def fake_discover(kind: str, endpoint: str, api_key: str) -> dict[str, Any]:
+        if answer["error"]:
+            return {"models": [], "base_url": None, "error": answer["error"]}
+        return {
+            "models": catalog,
+            "base_url": endpoint or "https://api.openai.com/v1",
+            "error": None,
+        }
+
+    monkeypatch.setattr(models, "discover", fake_discover)
+    made = client.post(
+        "/playground/api/local-models",
+        json={"kind": "openai", "name": "OpenAI Team", "api_key": "sk-test-0123456789abcd"},
+    )
+    assert made.status_code == 201
+    prov = made.json()
+    pid = prov["id"]
+    # A slug id from the name, a long catalog keeps only the recommended model on.
+    assert pid.startswith("openai-team") and prov["status"] == "ok"
+    assert prov["catalog"] == catalog and prov["models"] == ["gpt-4o-mini"]
+    assert prov["key_hint"] == "••••abcd" and "sk-test" not in made.text
+    dup = client.post(
+        "/playground/api/local-models",
+        json={"kind": "openai", "name": "OpenAI Team", "api_key": "sk-test-0123456789abcd"},
+    )
+    assert dup.status_code == 400
+
+    listing = client.get("/playground/api/models").json()
+    assert f"local/{pid}/gpt-4o-mini" in {o["id"] for o in listing["options"]}
+    assert f"local/{pid}/m-0" not in {o["id"] for o in listing["options"]}
+    assert {m["id"] for m in listing["claude"]} == {"claude/opus", "claude/sonnet", "claude/haiku"}
+
+    bad = client.patch(f"/playground/api/local-models/{pid}", json={"models": ["has space"]})
+    assert bad.status_code == 400
+    turned = client.patch(
+        f"/playground/api/local-models/{pid}", json={"models": ["m-1", "custom-x", "m-1"]}
+    )
+    assert turned.json()["models"] == ["m-1", "custom-x"]
+
+    # A failed test (no new credentials) is saved as the status, not an error.
+    answer["error"] = "The provider rejected the API key."
+    tested = client.post(f"/playground/api/local-models/{pid}/refresh", json={})
+    assert tested.status_code == 200
+    assert tested.json()["status"] == "fail" and tested.json()["error"] == answer["error"]
+    # Editing credentials that fail changes nothing.
+    edit = client.post(f"/playground/api/local-models/{pid}/refresh", json={"api_key": "sk-bad"})
+    assert edit.status_code == 400
+    answer["error"] = None
+    edit = client.post(
+        f"/playground/api/local-models/{pid}/refresh", json={"api_key": "sk-new-key-99998888"}
+    )
+    assert edit.json()["status"] == "ok" and edit.json()["key_hint"] == "••••8888"
+    assert edit.json()["models"] == ["m-1", "custom-x"]  # turned-on models survive a re-test
+
+    removed = client.delete(f"/playground/api/local-models/{pid}")
+    assert removed.status_code == 200
+    gone = client.post("/playground/api/chats", json={"model": f"local/{pid}/m-1"})
+    assert gone.status_code == 400 and "was removed" in gone.json()["message"]
+
+
+def test_llm_step_runs_on_a_provider_model() -> None:
+    from playground.engine import llm
+
+    class Reply:
+        content = '```json\n{"name": "Ada"}\n```'
+        usage = None
+
+    class Provider:
+        def __init__(self) -> None:
+            self.seen: list[Any] = []
+
+        def chat_with_tools(self, messages: list[Any], tools: list[Any]) -> Reply:
+            self.seen.append((messages, tools))
+            return Reply()
+
+    provider = Provider()
+    asked: list[str] = []
+
+    async def resolve(model_id: str) -> Provider:
+        asked.append(model_id)
+        return provider
+
+    out = asyncio.run(
+        llm.run_llm(
+            "extract",
+            "local/groq/llama",
+            {"text": "Ada", "schema": {"type": "object"}},
+            resolve=resolve,
+        )
+    )
+    assert out["data"] == {"name": "Ada"} and out["model"] == "local/groq/llama"
+    assert asked == ["local/groq/llama"] and provider.seen[0][1] == []
+
+    async def refused(model_id: str) -> Provider:
+        raise ValueError("llama is turned off in groq.")
+
+    with pytest.raises(llm.LlmError) as err:
+        asyncio.run(llm.run_llm("summarize", "local/groq/llama", {"text": "x"}, resolve=refused))
+    assert err.value.code == "LLM_MODEL_UNAVAILABLE" and "turned off" in err.value.message
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="the Claude Code stub is a .py file run as an executable"
+)
+def test_claude_code_connection_test_and_models(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.engine import llm
+
+    stub = Path(__file__).parent / "playground" / "stubs" / "claude_stub.py"
+    monkeypatch.setenv("NW_CLAUDE_BIN", str(stub))
+    listing = client.get("/playground/api/models").json()
+    cli = listing["cli"][0]
+    assert cli["id"] == "claude" and cli["installed"] and cli["version"] == "9.9.9"
+    assert cli["catalog"] == ["opus", "sonnet", "haiku"] and listing["claude_available"]
+
+    tested = client.post("/playground/api/cli/claude/test").json()
+    assert tested["status"] == "ok" and tested["error"] is None
+
+    async def logged_out(model: str = "haiku", timeout: float = 90.0) -> str:
+        return "Claude Code isn't logged in. Run `claude` once to log in."
+
+    monkeypatch.setattr(llm, "check_login", logged_out)
+    failed = client.post("/playground/api/cli/claude/test").json()
+    assert failed["status"] == "fail" and "logged in" in failed["detail"]
+
+    assert client.patch("/playground/api/cli/claude", json={"models": ["a b"]}).status_code == 400
+    on = client.patch(
+        "/playground/api/cli/claude", json={"models": ["haiku", "claude-opus-4-1"]}
+    ).json()
+    assert on["models"] == ["haiku", "claude-opus-4-1"]
+    assert [m["id"] for m in client.get("/playground/api/models").json()["claude"]] == [
+        "claude/haiku",
+        "claude/claude-opus-4-1",
+    ]
+
+    async def run(model: str) -> Any:
+        from playground.api import current
+
+        return await current()._llm_provider(model)
+
+    assert asyncio.run(run("claude/claude-opus-4-1")) is None
+    with pytest.raises(Exception, match="turned off in Claude Code"):
+        asyncio.run(run("claude/sonnet"))
+    with pytest.raises(Exception, match="turned off in Claude Code"):
+        asyncio.run(run("sonnet"))  # saved before model ids
+    client.patch("/playground/api/cli/claude", json={"models": ["opus", "sonnet", "haiku"]})
+
+
+def test_build_agent_model_is_claude_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import claude_harness, current
+
+    pg = current()
+    assert asyncio.run(claude_harness.agent_model(pg, "claude/opus")) == ("opus", {})
+    assert asyncio.run(claude_harness.agent_model(pg, "sonnet")) == (
+        "sonnet",
+        {},
+    )  # saved before ids
+    groq = _connection_model(client, monkeypatch, name="Groq for build")
+    with pytest.raises(Exception) as err:
+        asyncio.run(claude_harness.agent_model(pg, groq))
+    assert "Only Claude models" in str(err.value)
+
+
+def test_discover_lists_a_hosted_providers_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from playground.api import models
+
+    seen: dict[str, Any] = {}
+
+    async def fake_get(self: Any, url: str, headers: dict[str, str]) -> httpx.Response:
+        seen["url"], seen["headers"] = url, headers
+        code = 401 if headers.get("x-api-key") == "bad" else 200
+        return httpx.Response(code, json={"data": [{"id": "m-b"}, {"id": "m-a"}]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    out = asyncio.run(models.discover("groq", "", "gsk_1"))
+    assert out["models"] == ["m-a", "m-b"] and out["error"] is None
+    assert seen["url"] == "https://api.groq.com/openai/v1/models"
+    assert seen["headers"] == {"Authorization": "Bearer gsk_1"}
+    asyncio.run(models.discover("anthropic", "https://ignored.example", "sk-ant"))
+    assert seen["url"].startswith("https://api.anthropic.com/v1/models")  # endpoint not editable
+    assert asyncio.run(models.discover("anthropic", "", "bad"))["error"] == (
+        "The provider rejected the API key."
+    )
+    assert asyncio.run(models.discover("openai", "", ""))["error"] == "Enter the API key."
+    blocked = asyncio.run(models.discover("openai", "http://127.0.0.1:9/v1", "k"))
+    assert blocked["error"].startswith("Blocked destination")
+
+
+# ---- build specs: blob links, non-spec content, split specs ------------------------------
+
+
+def test_raw_spec_url_rewrites_blob_links() -> None:
+    from playground.api.builds import raw_spec_url
+
+    assert raw_spec_url("https://github.com/o/r/blob/main/2026/openapi.yaml") == (
+        "https://raw.githubusercontent.com/o/r/main/2026/openapi.yaml"
+    )
+    assert raw_spec_url("https://gitlab.com/g/p/-/blob/main/api.yaml") == (
+        "https://gitlab.com/g/p/-/raw/main/api.yaml"
+    )
+    plain = "https://example.com/openapi.yaml"
+    assert raw_spec_url(plain) == plain
+
+
+def test_spec_problem_refuses_html_and_non_specs() -> None:
+    from playground.api.builds import spec_problem
+
+    assert "web page" in (spec_problem("\n\n<!DOCTYPE html><html><body>x</body></html>") or "")
+    assert "valid YAML" in (spec_problem("openapi: 3.0.0\ninfo: {title: x\n") or "")
+    assert "no top-level openapi" in (spec_problem("name: x\n") or "")
+    assert spec_problem("openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths: {}\n") is None
+
+
+def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from playground.api import builds
+
+    async def no_download(*_: Any, **__: Any) -> Any:
+        raise AssertionError("Use URL must not download the spec (nw gen-all does)")
+
+    monkeypatch.setattr(builds, "fetch_text", no_download)
+    job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    url = "https://github.com/o/r/blob/main/2026/openapi.yaml"
+    view = client.put(f"/playground/api/builds/{job['id']}/spec", json={"url": url}).json()
+    assert view["spec"]["path"] == url and view["spec"]["url"] == url
+    assert view["spec"]["filename"] == "openapi.yaml" and view["spec"]["size"] is None
+
+    # Never run gen-all here: only check the command it would run.
+    def no_run(self: Any, job_id: str, work: Any) -> None:
+        self._owner = None  # nothing runs: free the build slot
+
+    monkeypatch.setattr(builds.BuildService, "_start", no_run)
+    gen = client.post(
+        f"/playground/api/builds/{job['id']}/generate",
+        json={"connector_id": "zz_never_built", "options": {"wiring": False}},
+    )
+    assert gen.status_code == 200, gen.text
+    assert url in gen.json()["command"] and "--no-wire" not in gen.json()["command"]
+    assert gen.json()["options"]["wiring"] is True
+    split = (
+        "openapi: 3.0.0\ninfo: {title: x, version: '1'}\npaths:\n  /a:\n    $ref: paths/a.yaml\n"
+    )
+    # A fresh job: the one above is still "running" its (never-run) generate step.
+    fresh = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    r = client.put(
+        f"/playground/api/builds/{fresh['id']}/spec", json={"filename": "s.yaml", "content": split}
+    )
+    assert r.status_code == 400 and "Give its URL" in r.json()["message"]
+
+
+def test_new_builds_default_to_mcp_host_and_wheels(client: TestClient) -> None:
+    job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    assert job["options"] == {"wiring": True, "mcp": True, "wheels": True, "replace": False}

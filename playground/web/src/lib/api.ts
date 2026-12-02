@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 AOT Technologies
+// SPDX-License-Identifier: Apache-2.0
+// Fetch wrapper for /playground/api and /v1: tenant header, JSON, the REST error shape.
+import { getTenant } from './tenant';
+
+export interface ApiErrorBody {
+  success: false;
+  error_code: string;
+  error_category: string;
+  message: string;
+  trace_id: string;
+  details?: unknown;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  category: string;
+  traceId: string;
+  details: unknown;
+  constructor(status: number, body: Partial<ApiErrorBody> & { detail?: unknown }) {
+    const message = body.message ?? (typeof body.detail === 'string' ? body.detail : `Request failed (${status})`);
+    super(message);
+    this.status = status;
+    this.code = body.error_code ?? `HTTP_${status}`;
+    this.category = body.error_category ?? 'FATAL';
+    this.traceId = body.trace_id ?? '';
+    this.details = body.details ?? body.detail;
+  }
+}
+
+export const API = '/playground/api';
+
+export async function request<T>(method: string, path: string, body?: unknown, opts: { tenant?: string | null; signal?: AbortSignal } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const tenant = opts.tenant === undefined ? getTenant() : opts.tenant;
+  if (tenant) headers['X-Tenant-ID'] = tenant;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path.startsWith('/') ? path : `${API}/${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: opts.signal,
+    credentials: 'same-origin',
+  });
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : undefined;
+  if (!res.ok) throw new ApiError(res.status, data ?? {});
+  return data as T;
+}
+
+export const get = <T>(path: string, opts?: { tenant?: string | null; signal?: AbortSignal }) => request<T>('GET', path, undefined, opts);
+export const post = <T>(path: string, body?: unknown, opts?: { tenant?: string | null }) => request<T>('POST', path, body ?? {}, opts);
+export const put = <T>(path: string, body?: unknown, opts?: { tenant?: string | null }) => request<T>('PUT', path, body ?? {}, opts);
+export const patch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {});
+export const del = <T>(path: string, opts?: { tenant?: string | null }) => request<T>('DELETE', path, undefined, opts);
+
+/** Multipart upload (build resources, chat attachments). */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  const headers: Record<string, string> = {};
+  const tenant = getTenant();
+  if (tenant) headers['X-Tenant-ID'] = tenant;
+  const res = await fetch(`${API}/${path}`, { method: 'POST', body: form, headers, credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}

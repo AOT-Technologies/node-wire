@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +19,7 @@ from bindings.mcp_server.server import (
     _session_tenant_ctx,
     _with_config_name_property,
 )
+from node_wire_runtime.caller_identity import hash_api_key
 from node_wire_runtime.errors import ErrorCode, NodeWireError
 from node_wire_runtime.models import ConnectorResponse
 
@@ -528,7 +528,7 @@ def _registry_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, 
             [
                 {
                     "key_id": "acme-prod",
-                    "hash": hashlib.sha256(b"acme-secret").hexdigest(),
+                    "hash": hash_api_key("acme-secret"),
                     "tenant": "acme",
                     "scopes": [],
                 }

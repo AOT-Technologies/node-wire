@@ -34,6 +34,16 @@ Tuple-form `items` means positional validation in draft-4, which no generated mo
 
 Only schemas are repaired. Values under `example`, `examples`, `default`, `enum`, `const` and `x-` extensions are data, so a payload such as GitHub's search example `{"items": ["…"]}` is left as it is. Property names are not data keys: a property called `example` or `default` is still a schema and is still repaired.
 
+### Defaults that don't match their schema
+
+JSON Schema treats `default` as an annotation: it is only recommended to match its schema. `openapi-spec-validator` rejects a mismatch anyway, and one misplaced default in a shared schema used to drop every operation that uses it (Persona's spec puts `default: []` on string `items`, which cost 50 of its 222 operations). The loader validates without that one check, then removes each schema `default` that doesn't validate against its own schema and logs which ones it dropped:
+
+```text
+Dropped 1 schema default(s) that don't match their own schema: sanitize
+```
+
+Only schema defaults are checked; non-schema fields named `default`, such as server variables, are left alone. Valid defaults stay.
+
 Swagger 2.0 input gets one more repair during conversion: response `examples` (keyed by mime type on the response object, which OAS 3 has no property for) moves to `content.<mime>.example`.
 
 ### Recursive schemas
@@ -120,7 +130,7 @@ defines:
 | `querystring` (3.2) | — | The whole query string, from an object (form-encoded) or a string |
 
 Booleans are sent as `true` / `false`, nested values as compact JSON. A parameter declared with
-`content` instead of `schema` is sent as that media type's text, e.g. JSON (`nw_media_type`).
+`content` instead of `schema` is sent as that media type's text, for example JSON (`nw_media_type`).
 
 `Accept`, `Content-Type` and `Authorization` header parameters are ignored, as OpenAPI requires:
 the body media type and auth set those. An operation parameter overrides a path-level one with

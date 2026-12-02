@@ -34,7 +34,8 @@ The format is shown in the `config/tenants.example.yaml` that `nw gen-stacklok` 
   `config_name` (the `factory.get` argument, the REST body field or the MCP tool argument).
 - Configs are created, changed and deleted through the store: the REST API
   (`POST`/`GET`/`PUT`/`DELETE /v1/connectors/{cid}/configs[/{name}]`, `PUT …/{name}/default`), the
-  playground, or by editing `tenants.yaml`. **MCP never writes configs.** `__default__` is the
+  playground's Connector detail and Tenants screens (which call those `/v1` routes), or by editing
+  `tenants.yaml`. **MCP never writes configs.** `__default__` is the
   exception: it comes from `connectors.yaml` only, and `/v1` writes to it return `400`.
 - A store write takes effect on the next `get()`, because the cached instance for that config is
   dropped at once.
@@ -45,7 +46,7 @@ The highest source wins:
 
 | Transport | 1st | 2nd | 3rd |
 |---|---|---|---|
-| REST / gRPC | The caller's tenant (tenant-bound key or JWT `tenant` claim), else `X-Tenant-ID` header (see below) | — | — |
+| REST / gRPC | The caller's tenant (tenant-bound key or JWT `tenant` claim), else `X-Tenant-ID` header (see [Who may pick a tenant](#who-may-pick-a-tenant)) | — | — |
 | MCP streamable-http | The caller's tenant, else `X-Tenant-ID` header (per request) | — | — |
 | MCP stdio | `nw_select_tenant` selection, unless `NW_MCP_TENANT_PIN_LOCKED=true` | `NW_TENANT_ID` pin | — |
 
@@ -89,18 +90,26 @@ Point `NW_API_KEYS_FILE` at a JSON array. It is used by REST, gRPC and MCP, and 
 startup (restart to change it):
 
 ```json
-[{"key_id": "acme-prod", "hash": "<sha256 hex of the key>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
+[{"key_id": "acme-prod", "hash": "scrypt$<64 hex>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
 ```
 
-Only the hash is stored. Generate the key with `openssl rand -hex 32` (keys must be random, not
-chosen: the hash is plain SHA-256, which is only safe for high-entropy secrets) and hash it with
-`printf %s "$KEY" | sha256sum`. A key is presented like any API
+Only the hash is stored. Generate the key with `openssl rand -hex 32` and hash it with the runtime's
+`hash_api_key` (scrypt):
+
+```bash
+printf '%s\n' "$KEY" | uv run python -c \
+  "from node_wire_runtime.caller_identity import hash_api_key; print(hash_api_key(input()))"
+```
+
+The server remembers the hash of each recently presented token, so scrypt (about 25 ms) runs once
+per distinct key, not on every request. A key is presented like any API
 key (`Authorization: Bearer` or `X-API-Key`) and its `scopes` apply to it alone;
 `NW_*_API_KEY_SCOPES` apply only to the shared key.
 
 The file is validated when the server starts, and a bad entry fails startup naming it (`entry 2`;
 the hash is never printed). Each entry needs a non-blank `key_id`, `hash` and `tenant`; `hash` must
-be 64 hex characters; `scopes`, if present, must be a list of strings; `tenant` cannot be
+be `scrypt$` followed by 64 hex characters (a plain SHA-256 hash from an older release fails
+startup: hash the key again); `scopes`, if present, must be a list of strings; `tenant` cannot be
 `__default__`; and no two entries may share a `hash` or a `key_id`. A blank tenant is refused
 because it would make a tenant-less key, which can pick any tenant by header when
 `NW_TRUSTED_TENANT_HEADER=true`.
@@ -114,6 +123,7 @@ To rotate, add a second entry for the same tenant, then remove the old one.
 | MCP streamable-http with no tenant is `400`, not `__default__` | Send a tenant header, or use a tenant-bound key. |
 | Multi-tenant + shared API key refuses to start | Set `NW_API_KEYS_FILE`, or `NW_TRUSTED_TENANT_HEADER=true` behind a gateway. |
 | A JWT with no tenant claim can no longer pick a tenant by header | Add a `tenant_id` claim, or set `NW_TRUSTED_TENANT_HEADER=true`. |
+| `NW_API_KEYS_FILE` hashes are scrypt (`scrypt$<hex>`), not SHA-256; an old entry fails startup | Re-hash each key with `hash_api_key` (see [Tenant-bound API keys](#tenant-bound-api-keys)) and replace its `hash`. |
 
 ## The pin contract (hosts embedding the factory)
 
@@ -149,7 +159,7 @@ For development, enable the encrypted local file:
 |------|--------|
 | `NW_ALLOW_LOCAL_SECRET_FILE` | `true` |
 | `NW_LOCAL_SECRET_KEY` | a Fernet key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
-| `NW_LOCAL_SECRET_FILE` | absolute path **outside the source tree** (and outside `/app` in the image), e.g. a mounted volume |
+| `NW_LOCAL_SECRET_FILE` | absolute path **outside the source tree** (and outside `/app` in the image), for example a mounted volume |
 
 The file is Fernet-encrypted and created `0600`. Startup refuses a missing key, a relative path or a
 path inside the source tree. A wrong key is an error, never an empty store. There is no key
@@ -163,7 +173,7 @@ dropped, with a warning, when `tenants.yaml` is written.
 
 | Change | Migration |
 |---|---|
-| `/v1` secret writes return `400` until a store is configured | Enable the local file (above), or use env vars / a cloud backend. |
+| `/v1` secret writes return `400` until a store is configured | Enable the local file (see [Where tenant secrets are stored](#where-tenant-secrets-are-stored)), or use env vars / a cloud backend. |
 | An existing `tenants.yaml` with plaintext `secrets:` | With a store configured it migrates automatically on the next start and the file is rewritten as names only. With no store it still loads (a warning is logged) and is kept `0600`. |
 | Inline secret fields are no longer written | None needed. |
 

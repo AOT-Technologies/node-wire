@@ -1,0 +1,104 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .button {
+    min-height: var(--nw-control-h);
+    padding: 0 var(--nw-space-5);
+    border-radius: var(--nw-radius-pill);
+    border: var(--nw-control-border) solid var(--nw-control);
+    background: transparent;
+    color: var(--nw-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--nw-space-2);
+    font-family: var(--nw-font-ui);
+    font-size: var(--nw-text-14);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: box-shadow var(--nw-dur-fast) var(--nw-ease);
+  }
+  .button[data-variant="primary"] { border-color: var(--nw-inv-bg); background: var(--nw-inv-bg); color: var(--nw-inv-fg); }
+  .button[data-variant="text"] {
+    border-color: transparent;
+    padding: 0 var(--nw-space-3);
+    color: var(--nw-fg-2);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .button[data-variant="danger"] .lead { color: var(--nw-fail); }
+  .button:is([data-variant="quiet"], [data-variant="select"]) {
+    border-width: var(--nw-hairline);
+    font-size: var(--nw-text-13);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .button[data-variant="quiet"] { padding: 0 var(--nw-space-4); }
+  .button[data-variant="select"] {
+    justify-content: flex-start;
+    border-radius: var(--nw-radius-control);
+    background: var(--nw-raised);
+    padding: 0 var(--nw-space-4);
+    font-size: var(--nw-text-14);
+    font-weight: 600;
+    white-space: normal;
+    text-align: start;
+  }
+  .button[data-variant="select"] .label { flex: 1 1 auto; min-width: 0; justify-content: space-between; gap: var(--nw-space-3); }
+  .button[data-variant="select"] .trail { color: var(--nw-muted); }
+  .lead[data-icon-tone="ok"] { color: var(--nw-ok); }
+  .lead[data-icon-tone="fail"] { color: var(--nw-fail); }
+  .lead[data-icon-tone="run"] { color: var(--nw-run); }
+  .trail { display: inline-flex; }
+  .button[data-size="sm"] { min-height: var(--nw-control-h-sm); padding: 0 var(--nw-space-3); font-size: var(--nw-text-12); gap: var(--nw-space-1); }
+  .button[data-full="true"] { width: 100%; }
+  .button:disabled, .button[aria-disabled="true"] { opacity: 0.45; }
+  .button[aria-busy="true"] { opacity: 1; cursor: progress; }
+  .lead { display: inline-flex; }
+  .lead[data-tone="run"] { color: currentColor; }
+  .label { display: inline-flex; align-items: center; gap: var(--nw-space-1); }
+
+  .textLink {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nw-space-1);
+    color: var(--nw-fg);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--nw-control);
+    text-underline-offset: 0.2em;
+    border-radius: var(--nw-radius-control);
+  }
+  .textLink:hover { text-decoration-color: currentColor; }
+  .textLink[data-tone="muted"] { color: var(--nw-fg-2); }
+  .textLink[data-tone="title"] { font-weight: inherit; text-decoration-color: transparent; }
+  .textLink[data-tone="title"]:hover { text-decoration-color: currentColor; }
+
+  .iconButton {
+    width: var(--nw-control-h);
+    height: var(--nw-control-h);
+    padding: 0;
+    flex-shrink: 0;
+    border-radius: var(--nw-radius-round);
+    border: var(--nw-control-border) solid transparent;
+    background: transparent;
+    color: var(--nw-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: box-shadow var(--nw-dur-fast) var(--nw-ease);
+  }
+  .iconButton[data-variant="outline"] { border-color: var(--nw-control); }
+  .iconButton[data-variant="solid"] { border-color: var(--nw-inv-bg); background: var(--nw-inv-bg); color: var(--nw-inv-fg); }
+  .iconButton[data-size="sm"] { width: var(--nw-control-h-sm); height: var(--nw-control-h-sm); }
+  .iconButton[aria-pressed="true"] { background: var(--nw-inv-bg); border-color: var(--nw-inv-bg); color: var(--nw-inv-fg); }
+  .iconButton:disabled { opacity: 0.45; }
+  .glyph { font-family: var(--nw-font-mono); font-size: var(--nw-text-13); font-weight: 600; }
+}

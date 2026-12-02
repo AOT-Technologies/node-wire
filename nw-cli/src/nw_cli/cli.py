@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any, Optional
 
 import typer
@@ -234,8 +235,12 @@ def _build_connector(
     base_url: str | None = None,
     auth: str | None = None,
     headers: dict[str, str] | None = None,
+    on_loaded: Callable[[], None] | None = None,
 ) -> None:
-    """nw-connector-builder codegen (never its MCP hand-off), with a short summary."""
+    """nw-connector-builder codegen (never its MCP hand-off), with a short summary.
+
+    ``on_loaded`` runs once the spec is loaded (downloaded, resolved, validated): ``gen-all``
+    moves its display from "Load spec" to "Connector codegen" there."""
     from nw_connector_builder.pipeline import UsageError, run_build
 
     try:
@@ -249,6 +254,7 @@ def _build_connector(
             base_url=base_url,
             auth=auth,
             headers=headers or {},
+            on_loaded=on_loaded,
         )
     except UsageError as exc:
         raise StageError(str(exc)) from exc
@@ -393,6 +399,7 @@ def gen_all(
     progress = _progress(
         "gen-all",
         [
+            Stage("spec", "Load spec", hint="Check the --path spec (file or URL), then rerun."),
             Stage("connector", "Connector codegen", hint="Check the --path spec, then rerun."),
             Stage(
                 "profiles",
@@ -428,9 +435,9 @@ def gen_all(
             progress.mark_skipped(key)
 
     with progress:
-        progress.run_stage(
-            "connector",
-            lambda: _build_connector(
+        progress.run_stages(
+            ["spec", "connector"],
+            lambda advance: _build_connector(
                 progress,
                 node_wire_root,
                 spec=path,
@@ -440,6 +447,7 @@ def gen_all(
                 base_url=base_url,
                 auth=auth,
                 headers=headers,
+                on_loaded=advance,
             ),
         )
         progress.result("Connector", f"packages/connectors/{id}")
@@ -747,6 +755,43 @@ def _build_project_image(project: Path, tag: str, *, image: str | None = None) -
         progress.result("Image", image)
 
 
+@app.command("playground")
+@guard
+def playground(
+    port: Optional[int] = typer.Option(
+        None, "--port", help="Port to serve on (default 8000, or the next free one)"
+    ),
+    no_open: bool = typer.Option(False, "--no-open", help="Don't open the browser"),
+    dev: bool = typer.Option(
+        False, "--dev", help="Frontend dev mode: Vite with HMR + server auto-reload"
+    ),
+    kit: bool = typer.Option(False, "--kit", help="Open the component catalogue (/playground/kit)"),
+    allow_with_auth: bool = typer.Option(
+        False,
+        "--allow-with-auth",
+        help="Start even though REST auth is configured (the playground API is unauthenticated)",
+    ),
+    rebuild: bool = typer.Option(False, "--rebuild", help="Rebuild the frontend even if unchanged"),
+) -> None:
+    """Start the local playground: builds the frontend if it changed, then serves it."""
+    # Imported lazily: the other commands never pay for uvicorn or the REST app.
+    from nw_cli.playground import PlaygroundError, run
+
+    try:
+        run(
+            port=port,
+            open_browser=not no_open,
+            dev=dev,
+            kit=kit,
+            allow_with_auth=allow_with_auth,
+            rebuild=rebuild,
+            log=lambda msg: console.print(msg, highlight=False),
+        )
+    except PlaygroundError as exc:
+        ui.error(str(exc))
+        raise typer.Exit(1) from None
+
+
 @app.command("gen-stacklok")
 @guard
 def gen_stacklok(
@@ -863,6 +908,11 @@ def gen_stacklok(
         else f"uv run nw gen-stacklok --scope {scope}"
     ) + _build_flags(auth, headers)
     stages = [
+        Stage(
+            "spec",
+            "Load spec",
+            hint="Check the scope's spec.source / spec.base_url, then rerun: " + resume,
+        ),
         Stage(
             "connector",
             "Connector codegen",
@@ -1137,11 +1187,12 @@ def _stacklok_phase3(
 
         # Always regenerated: the scope's endpoints must map onto a connector built from this
         # very spec. nw-connector-builder still refuses to overwrite a hand-written connector.
-        progress.run_stage(
-            "connector",
-            lambda: _build_connector(
+        progress.run_stages(
+            ["spec", "connector"],
+            lambda advance: _build_connector(
                 progress,
                 node_wire_root,
+                on_loaded=advance,
                 spec=scoped.connector_spec_source,
                 connector_id=scoped.connector_id,
                 wire=True,

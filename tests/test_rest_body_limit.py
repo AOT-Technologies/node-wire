@@ -27,13 +27,15 @@ def _stub_connector() -> MagicMock:
     return connector
 
 
-def test_path_requires_limit_matches_connector_and_scenario_routes() -> None:
+def test_path_requires_limit_matches_connector_and_config_routes() -> None:
     assert _path_requires_limit({"type": "http", "method": "POST", "path": "/connectors/a/b"})
-    assert _path_requires_limit({"type": "http", "method": "POST", "path": "/scenarios/foo"})
+    assert _path_requires_limit(
+        {"type": "http", "method": "PUT", "path": "/v1/connectors/a/configs/b"}
+    )
     assert not _path_requires_limit({"type": "http", "method": "GET", "path": "/connectors/a/b"})
     assert not _path_requires_limit({"type": "http", "method": "POST", "path": "/health"})
     assert not _path_requires_limit(
-        {"type": "http", "method": "POST", "path": "/playground/index.html"}
+        {"type": "http", "method": "POST", "path": "/playground/api/builds"}
     )
 
 
@@ -75,10 +77,10 @@ def test_skips_health_and_get() -> None:
     assert response.status_code == 200
 
 
-def test_applies_to_scenarios_post() -> None:
+def test_applies_to_config_routes() -> None:
     client = TestClient(app)
     response = client.post(
-        "/scenarios/report-incident",
+        "/v1/connectors/http_generic/configs",
         content=b"x" * 2048,
         headers={"Content-Type": "application/json"},
     )

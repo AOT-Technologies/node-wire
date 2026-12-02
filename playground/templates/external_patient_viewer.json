@@ -1,0 +1,166 @@
+{
+  "name": "External patient viewer",
+  "description": "Read-only chart assembly: the patient from Epic plus their encounters and documents, combined into one view.",
+  "definition": {
+    "trigger": {
+      "kind": "manual",
+      "inputs": [
+        {
+          "key": "patient_id",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "steps": [
+      {
+        "id": "read_patient",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "read_patient",
+        "config": "tenant_default",
+        "inputs": {
+          "resource_id": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "encounters",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "search_encounter",
+        "config": "tenant_default",
+        "inputs": {
+          "patient_id": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        },
+        "on_error": "stop"
+      },
+      {
+        "id": "doc_query",
+        "kind": "transform",
+        "title": "Document query",
+        "fields": {
+          "params": {
+            "patient": "",
+            "category": "clinical-note"
+          },
+          "patient": {
+            "$ref": "ctx.trigger.patient_id"
+          }
+        }
+      },
+      {
+        "id": "documents",
+        "kind": "connector",
+        "connector_id": "fhir_epic",
+        "action": "search_document_reference",
+        "config": "tenant_default",
+        "inputs": {
+          "search_params": {
+            "$ref": "ctx.steps.doc_query.output.params"
+          }
+        },
+        "on_error": "error_output"
+      },
+      {
+        "id": "chart",
+        "kind": "transform",
+        "title": "Assemble chart",
+        "fields": {
+          "patient": {
+            "$ref": "ctx.steps.read_patient.output.resource"
+          },
+          "encounters": {
+            "$ref": "ctx.steps.encounters.output.resources"
+          },
+          "documents": {
+            "$ref": "ctx.steps.documents.output.resources"
+          }
+        }
+      },
+      {
+        "id": "chart_without_documents",
+        "kind": "transform",
+        "title": "Chart without documents",
+        "fields": {
+          "patient": {
+            "$ref": "ctx.steps.read_patient.output.resource"
+          },
+          "encounters": {
+            "$ref": "ctx.steps.encounters.output.resources"
+          },
+          "documents_error": {
+            "$ref": "ctx.steps.documents.error.code"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "port": "ok",
+        "to": "read_patient"
+      },
+      {
+        "from": "read_patient",
+        "port": "ok",
+        "to": "encounters"
+      },
+      {
+        "from": "encounters",
+        "port": "ok",
+        "to": "doc_query"
+      },
+      {
+        "from": "doc_query",
+        "port": "ok",
+        "to": "documents"
+      },
+      {
+        "from": "documents",
+        "port": "ok",
+        "to": "chart"
+      },
+      {
+        "from": "documents",
+        "port": "error",
+        "to": "chart_without_documents"
+      }
+    ],
+    "layout": {
+      "trigger": {
+        "x": 240,
+        "y": 24
+      },
+      "read_patient": {
+        "x": 240,
+        "y": 144
+      },
+      "encounters": {
+        "x": 240,
+        "y": 264
+      },
+      "doc_query": {
+        "x": 240,
+        "y": 384
+      },
+      "documents": {
+        "x": 240,
+        "y": 504
+      },
+      "chart": {
+        "x": 120,
+        "y": 644
+      },
+      "chart_without_documents": {
+        "x": 380,
+        "y": 644
+      }
+    }
+  },
+  "id": "external_patient_viewer"
+}

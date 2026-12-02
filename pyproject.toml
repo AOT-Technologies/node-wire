@@ -202,5 +202,5 @@ ignore_errors = true
 # are additionally covered by pip-audit in .github/workflows/security-pr.yml.
 [tool.bandit]
 targets = ["src"]
-exclude_dirs = [".venv", "venv", "tests", "playground", "dist", "htmlcov"]
+exclude_dirs = [".venv", "venv", "tests", "playground/web", "playground/dist", "playground/.data", "dist", "htmlcov"]
 skips = ["B101"]

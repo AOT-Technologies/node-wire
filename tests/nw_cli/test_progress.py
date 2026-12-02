@@ -134,3 +134,28 @@ def test_line_writer_emits_whole_lines_from_any_chunking() -> None:
     assert lines == ["partial line", "next", "", "xxx\rtail"]
     writer.flush()  # nothing pending: no empty line
     assert len(lines) == 4
+
+
+def test_run_stages_advances_and_finishes_every_stage() -> None:
+    from io import StringIO
+
+    from rich.console import Console
+
+    from nw_cli.progress import GenerateProgress, Stage, StageStatus
+
+    progress = GenerateProgress(
+        stages=[Stage("spec", "Load spec"), Stage("connector", "Connector codegen")],
+        console=Console(file=StringIO(), width=100),
+    )
+    seen = []
+    with progress:
+        progress.run_stages(
+            ["spec", "connector"],
+            lambda advance: (
+                seen.append(progress.stages[0].status),
+                advance(),
+                seen.append(progress.stages[1].status),
+            ),
+        )
+    assert seen == [StageStatus.RUNNING, StageStatus.RUNNING]
+    assert [s.status for s in progress.stages] == [StageStatus.DONE, StageStatus.DONE]

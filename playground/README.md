@@ -4,231 +4,241 @@ SPDX-FileCopyrightText: 2026 AOT Technologies
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Node Wire playground
+# Playground
 
-This folder contains a fully functional playground for **Node Wire**, showcasing how it orchestrates complex workflows across disparate systems like Electronic Health Records (EHR) and IT Service Management (ITSM) tools.
+A local web app for trying node-wire from a checkout. Set up connector configs per tenant, test a
+connection, call any action, chat with a model that uses the connectors as tools, wire actions into
+circuits and run them, and build new connectors from an OpenAPI spec or with Claude Code.
 
-## Overview
+The playground is checkout-only. It is not in any wheel or image, and it never commits anything.
 
-The demo provides a modern, interactive web interface to trigger, monitor, and verify end-to-end automation scenarios. It highlights the platform's ability to handle data mapping, authentication, and resource creation with transparency.
+![The circuit editor with the step palette, a sample circuit on the canvas and the inspector](../docs/images/playground-circuit-editor.png)
 
-### Core technologies
+The home page, the connector list and the component kit:
 
-- **Frontend**: Vanilla HTML5, CSS3 (Glassmorphism), and Javascript.
-- **Backend API**: FastAPI (Python) serving orchestration logic via `playground/scenarios.py`.
-- **Connector layer**: Uses Node Wire connectors (`fhir_epic`, `fhir_cerner`, `http_generic`, and others) via the platform REST API and `ConnectorFactory` (see [docs/connectors.md](../docs/connectors.md)).
+| Home | Connectors | Component kit |
+|---|---|---|
+| ![Home page with the hero and three getting-started cards](../docs/images/playground-home.png) | ![Connector list with status, category filter and search](../docs/images/playground-connectors.png) | ![Component kit showing tokens and components in both themes](../docs/images/playground-kit.png) |
 
----
+Screenshots are regenerated from `scripts/doc-screenshots/screenshots.json` (the `playground-*` shots,
+against `uv run nw playground` on port 8000).
 
-## Scenarios and implementation
+## Start it
 
-### Scenario 1: Epic FHIR
-The **Epic FHIR** card lists every action of the `fhir_epic` connector (137): reads, searches, writes and operations for Epic's R4 resources. Pick an action, fill its fields and run it. The card has no fixed workflow, so you build one: find a patient, read the chart, write a note, check that it arrived.
-
-*   **Setup**: `fhir_epic` must be in `NW_ALLOWED_CONNECTORS`. **Add config** takes the client id, key id and PEM private key.
-*   **Implementation**: the generic connector card in `dynamic-connectors.js`, which builds its form from each action's input schema. See the [connector README](../src/node_wire_fhir_epic/README.md).
-
-### Scenario 2: IT ops automation (generic HTTP)
-This scenario demonstrates how the platform can integrate with any REST-enabled legacy system or internal tool without requiring a specific connector.
-
-*   **Logic Flow**:
-    1.  **Payload Formatting**: Transforms user input into a standardized ITSM ticket schema.
-    2.  **Dispatch Webhook**: Dispatches the payload via a standard REST `POST` request.
-    3.  **Verification**: Simulates upstream acceptance and generates a unique tracking ID.
-    4.  **Audit Log**: Triggers a background task to record the transaction in the system audit log.
-*   **Implementation**: Uses the `http_generic` connector. In this demo, it targets `httpbin.org/post` to echo and verify the dispatched data, showcasing universal connectivity.
-
-### Scenario 3: Cerner FHIR
-The **Cerner FHIR** card lists every action of the `fhir_cerner` connector (129): reads, searches, writes and operations for Oracle Health Millennium's R4 resources. Pick an action, fill its fields and run it. The card has no fixed workflow, so you build one: find a patient, read the chart, write a note, check that it arrived.
-
-*   **Setup**: `fhir_cerner` must be in `NW_ALLOWED_CONNECTORS`. **Add config** takes the client id, key id and PEM private key. Cerner checks the scopes of the token request, so set `CERNER_SCOPES` for the resources you use.
-*   **Implementation**: the generic connector card in `dynamic-connectors.js`, which builds its form from each action's input schema. See the [connector README](../src/node_wire_fhir_cerner/README.md).
-
-### Scenario 4: AI agent orchestration (MCP)
-This scenario demonstrates the platform's highest level of abstraction: an autonomous AI Assistant that uses the **Model Context Protocol (MCP)** to orchestrate complex healthcare workflows through natural language.
-
-*   **Logic Flow**:
-    1.  **Autonomous Reasoning**: The agent parses user intent (for example, "Get Nancy Smart's record and email it to her") using a Large Language Model (LLM).
-    2.  **Dynamic Tool Selection**: Automatically selects and sequences tools from the **Node Wire MCP Server**, including Cerner FHIR, Google Drive, and SMTP.
-    3.  **Guardrailed Execution**: Follows strict healthcare-specific guardrails, asking for missing patient IDs or confirmation before performing sensitive actions.
-    4.  **Transport-aware Interaction**: Shows the active MCP transport in the chat panel and adjusts rendering behavior to match it.
-*   **Implementation**: Uses the `agents` module, providing a unified interface for LLMs to interact with any connector in the platform via a standard MCP bridge.
-
-### Scenario 5: External patient viewer (read-only retrieval)
-This scenario loads a source EHR chart on demand for target viewer workflows without duplicating chart data or creating new FHIR resources.
-
-*   **Logic Flow**:
-    1.  **Patient Resolution**: Uses a direct FHIR Patient ID when available, or resolves identity with given name, family name, and optional birthdate.
-    2.  **Demographics Retrieval**: Calls `read_patient` against the selected source EHR and displays the resolved patient identity.
-    3.  **Encounter Retrieval**: Calls `search_encounter` for the resolved patient with a configurable result limit.
-    4.  **Document Metadata Retrieval**: Calls `search_document_reference` for available document metadata. When no `DocumentReference` records are returned, the workflow presents encounters as lightweight fallback document rows.
-    5.  **Chart Assembly**: Produces a unified external chart view containing demographics, encounters, documents, source system, trace ID, and read-only status.
-*   **Implementation**: Uses the existing Epic and Cerner FHIR connectors through `playground/scenarios.py` and the input schema in `playground/ext_patient_viewer/schema.py`. The workflow calls only read/search actions and reports `0 Writes` in the UI.
-*   **Endpoint**: `POST /scenarios/external-patient-viewer`
-*   **Supported Sources**: Epic FHIR R4 and Cerner FHIR R4.
-
-#### MCP transport behavior in the playground
-
-The Agentic Workflow panel displays the active transport as a pill:
-
-- `Transport: stdio`: the browser calls `/scenarios/agent-chat`. The UI shows the loader while the backend agent completes, then renders tool cards and the final response together.
-- `Transport: Streamable HTTP`: the browser calls `/scenarios/agent-chat-stream`. Tool cards appear as each MCP tool finishes, and the final answer is appended progressively as streamed chunks arrive.
-
-The playground is **off by default**. Enable it for local development before starting
-the REST API (it runs connector actions with the server's credentials, so it refuses to
-mount when REST auth is configured unless `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH=true`):
-
-```powershell
-$env:NW_REST_PLAYGROUND_ENABLED="true"
-$env:NW_REST_AUTH_DISABLED="true"   # local only
-```
-
-Ollama model discovery in the UI works against a local Ollama at the default
-`http://127.0.0.1:11434` out of the box. To use another private Ollama, set `OLLAMA_BASE_URL`
-on the server; that one address (or the default) is the only private one discovery may
-reach, and any other host must be public.
-
-Set the mode before starting the REST API:
-
-```powershell
-# Playground agent: in-process MCP (recommended for local MT testing)
-$env:MODE="API"
-$env:NW_MCP_TRANSPORT="stdio"
-# Leave TOOLHIVE_MCP_URL empty unless ToolHive / a separate MCP server is running
-uv run node-wire
-```
-
-To use streamable HTTP with a remote MCP proxy instead:
-
-```powershell
-# Streamable HTTP UI + remote MCP proxy (requires something listening on the URL)
-$env:MODE="API"
-$env:NW_MCP_TRANSPORT="streamable-http"
-$env:TOOLHIVE_MCP_URL="http://127.0.0.1:8081/mcp"
-# In another terminal: start MCP — see docs/mcp.md
-uv run node-wire
-```
-
-After changing `NW_MCP_TRANSPORT` / `TOOLHIVE_MCP_URL`, restart the backend and hard refresh the browser so the latest `app.js` and transport status are loaded.
-
-**Modes (do not confuse):**
-
-| Goal | What to run |
-|------|-------------|
-| Playground + connector scenarios + Agent (tenant-aware) | `MODE=API` → `http://127.0.0.1:8000/playground/` |
-| Standalone MCP tools (Inspector / Claude) | `python -m agents.mcp_entrypoint` (`NW_MCP_TRANSPORT=stdio` or `streamable-http` on `:8081`) — see [docs/mcp.md](../docs/mcp.md) |
-| Full binding as MCP process | `MODE=MCP` with same transport vars |
-
-If `TOOLHIVE_MCP_URL` points at `:8081` but nothing is listening, Agent chat fails with `All connection attempts failed`. Clear the URL or start an MCP server; by default the playground falls back to **in-process** MCP when the proxy cannot list tools.
-
-#### Multitenancy (`NW_MULTITENANCY_ENABLED`)
-
-Defaults to off (legacy single-tenant). When enabled:
-
-```powershell
-$env:NW_MULTITENANCY_ENABLED="true"
-uv run node-wire
-```
-
-- **Tenant ID required**: connector/scenario calls without `X-Tenant-ID` return **400**. Explicit `__default__` is allowed.
-- **Header**: Tenant dropdown (existing tenants) and Config dropdown appear when multitenancy is on. Header **Add config** is hidden; use **Add config** on each System Connector page.
-- **Config dropdown**: lists configs for the **active connector** only under the selected tenant. Switching connectors clears a name that does not exist for the new connector.
-- **Agentic Workflow**: sends the header dropdown's `X-Tenant-ID` (and optional `config_name` query) as the **starting** pin if one is selected — but a dropdown pick is not required to send the first message. With nothing selected yet, the agent starts against the `__default__` tenant for an unauthenticated local-dev caller (or fully unpinned if `__default__` has no configs, or the caller is authenticated), and the chat's own `nw_select_tenant` / `nw_select_config` tool calls are how you name a tenant/config for the first time, same as any later switch. The chat response includes the effective tenant/config and the header dropdowns update to match. Local agent MCP runs **in-process** against the playground factory.
-- **MCP config discovery**: When MT is on, standalone MCP also loads `tenants.yaml` and exposes `nw_list_tenants`, `nw_select_tenant` (returns that tenant’s configs), `nw_list_configs`, and `nw_select_config`. One select applies to every connector on that MCP process. On stdio the `NW_TENANT_ID` pin is the default and chat can switch unless `NW_MCP_TENANT_PIN_LOCKED=true`; on streamable-http the request's `X-Tenant-ID` (or JWT tenant) always decides. Configs are still created only via Add config / REST / YAML — not via MCP. Rebuild generated MCP images so vendored `server.py` includes these tools.
-- **Per-connector Add config**: On a connector page, **Add config** opens a modal for that connector only (tenant free-text for new tenants, config name, default flag, and varying credentials). Each named config has its **own** credential vault (`NW_{TENANT}_{CONNECTOR}_{CONFIG}_{KEY}`). Shared host env (for example, `EPIC_FHIR_BASE_URL`, `EPIC_TOKEN_URL`) is copied into that config’s secret overlay when omitted. Persist file: gitignored `config/tenants.yaml` (holds secrets — do not commit).
-- **Tenant in logs**: When multitenancy is on, server INFO lines include `tenant_id` / `config_name` for Agent chat, connector scenarios, config mutations, REST connector calls, and MCP tool resolution. The playground Technical Audit panel also prints Tenant/Config for those actions.
-- **Instance pin**: `factory.get(tenant_id=...)` pins the connector; `run()` may omit `tenant_id`. Mismatch returns `TENANT_MISMATCH`.
-
-#### Testing the MCP server with Inspector
-
-Use MCP Inspector to validate tools outside the playground:
-
-```powershell
-npx @modelcontextprotocol/inspector
-```
-
-For stdio inspection:
-
-```powershell
-$env:NW_MCP_TRANSPORT="stdio"
-npx @modelcontextprotocol/inspector python -m agents.mcp_entrypoint
-```
-
-For streamable HTTP inspection, start the MCP server first:
-
-```powershell
-$env:NW_MCP_TRANSPORT="streamable-http"
-$env:NW_MCP_HOST="127.0.0.1"
-$env:NW_MCP_PORT="8081"
-$env:NW_MCP_PATH="/mcp"
-python -m agents.mcp_entrypoint
-```
-
-Then open Inspector, select `Streamable HTTP`, connect to `http://127.0.0.1:8081/mcp`, run `List Tools`, and call a safe tool with valid JSON arguments.
-
----
-
-## Advanced platform features
-
-### Global resilience engine
-Every request in the platform is governed by an intelligent auto-retry mechanism.
-
-- **Exponential backoff**: Automatically retries failed requests (3 attempts by default) with exponentially increasing delays (starting at 0.5s, capped at 5s) to handle transient network issues or rate limits.
-- **Real-time visibility**: The UI displays retry counts for each step, providing transparency when the platform is actively recovering from a system error.
-
-### Intelligent error classification
-The platform distinguishes between different failure modes to provide actionable feedback:
-
-- **BUSINESS**: Data validation or permission issues (for example, "Patient not found").
-- **RETRYABLE**: Transient system errors that the resilience engine can handle.
-- **FATAL**: Critical infrastructure failures requiring manual intervention.
-
-Errors are color-coded and clearly labeled in the "Technical Audit" panel.
-
----
-
-## Testing with real environments
-
-The demo is pre-configured with mock/sandbox endpoints for immediate use. To test with real systems, follow these steps:
-
-### Testing real Epic/Cerner (EHR)
-
-1.  **Update Config**: Point the connector at a real Epic/Cerner Sandbox or Production URL by setting `EPIC_FHIR_BASE_URL` or `CERNER_FHIR_BASE_URL` (referenced by `base_url` in `config/connectors.yaml`).
-2.  **Auth**: Ensure you have valid credentials for the EHR's Backend System OAuth2 flow (SMART on FHIR): `EPIC_CLIENT_ID`, `EPIC_PRIVATE_KEY`, `EPIC_KID`, and `EPIC_TOKEN_URL` for Epic, or the matching `CERNER_*` variables for Cerner.
-3.  **Data**: Use real Patient IDs and Encounter IDs from your target environment.
-    - **Cerner Note**: Ensure you use numeric Practitioner IDs (for example, `593923`) and valid CodeSet 72 codes.
-
-### Testing Google Drive (manual end-to-end)
-Google Drive appears as a generic card with every action the connector has ("Google Drive"). To try it with a service account:
-
-1.  **Service Account**: Create a Service Account in the Google Cloud Console with the **Google Drive API** enabled. Download the JSON key.
-2.  **Secret Configuration**: set `GOOGLE_DRIVE_SA_JSON` in your `.env` to the key's JSON text or to the path of the key file. `config/connectors.yaml` uses `provider: service_account` with `sa_json_secret: GOOGLE_DRIVE_SA_JSON`.
-3.  **Permissions**: Share the folder or shared drive with the Service Account's email address (found in the JSON), as "Viewer" to read or "Editor" to change files.
-4.  **Try it**: open the **Google Drive** card, pick `drive_files_list`, and run it. For a shared drive, set `supportsalldrives` and `includeitemsfromalldrives` to `true`, `corpora` to `drive` and `driveid` to the drive's ID.
-
-### Configuring the AI agent (optional)
-To enable the AI Agent chat, configure an LLM provider by following these steps:
-
-1.  **Add API Keys**: Set `GROQ_API_KEY` / `GROQ_MODEL` (default in the playground switcher). Optionally set `OPENAI_API_KEY` / `OPENAI_MODEL`, `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`, `NVIDIA_API_KEY` for Nemotron, and/or `OPENROUTER_API_KEY` plus `OPENROUTER_MODELS` (defaults: Laguna S 2.1, LFM 2.5, Nex N2.5 Pro, Ling 3.0 Flash) for OpenRouter. OpenRouter free endpoints log prompts — do not send confidential or personal data.
-2.  **Switch models in the UI**: Use the `provider/model` selector next to the chat input (defaults to Groq when configured). Use **+ Add local model** to discover and add an Ollama model (`OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434/v1`).
-3.  Optional: **SMTP setup**: Add SMTP credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`) to enable the agent to send emails.
-4.  **MCP URL**: In `streamable-http` mode, set `TOOLHIVE_MCP_URL` or `TOOLHIVE_MCP_URLS` to the HTTP MCP endpoint(s). In `stdio` mode, the playground ignores those URLs and uses local stdio.
-5.  **Allowed Connectors**: Ensure `NW_ALLOWED_CONNECTORS` in your `.env` includes the connectors used by the agent (for example, `fhir_cerner,google_drive,smtp`).
-
----
-
-## How to run
-
-1.  Navigate to the project root.
-2.  Start the FastAPI server:
+From the repository root, after the dev install (`uv sync --frozen --extra agents --dev`):
 
 ```bash
-# Using uv (recommended)
-uv run node-wire
-
-# Using python
-python -m bindings_entrypoint
+corepack enable          # once: provides pnpm
+uv run nw playground
 ```
 
-3.  Open your browser to `http://localhost:8000/playground/` (or the configured port).
-4.  Switch between **EHR**, **IT Ops**, **Cerner**, **Google Drive**, **AI Agent**, **Slack**, **Stripe**, **Salesforce** and **External Patient Viewer** cards to explore the different workflows.
+You need Node 22 or newer and pnpm. The first start builds the frontend in `playground/web` into
+`playground/dist`. Later starts rebuild only when `playground/web` changed (the hash is kept in
+`playground/dist/.build-hash`). `dist/` and `node_modules/` are gitignored.
+
+The server binds `127.0.0.1`, on port 8000 or the next free one, prints the URL and opens your
+browser. It takes these flags:
+
+| Flag | Effect |
+|---|---|
+| `--port N` | Try port `N` first, then the next free one |
+| `--no-open` | Don't open the browser |
+| `--kit` | Open the component catalogue (`/playground/kit`) |
+| `--dev` | Run Vite with hot reload next to a server that reloads on changes in `src/` and `playground/` |
+| `--rebuild` | Build the frontend even when it looks unchanged |
+| `--allow-with-auth` | Start even though REST auth is configured (see the following paragraph) |
+
+`nw playground` reads `.env` (it never overrides variables already set) and refuses to start when
+REST auth is configured (`NW_REST_API_KEY` or `NW_REST_JWT_SECRET`), because the playground's own
+API has no auth. With `--allow-with-auth` it starts, and `/playground/*` is public on that server;
+the other routes keep their auth.
+
+`uv run node-wire` with `NW_REST_PLAYGROUND_ENABLED=true` also mounts the playground (for example in
+Docker from a checkout). The same auth rule applies, with `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH=true`
+as the override. The frontend must already be built.
+
+## Routes
+
+The playground adds these routes to the REST server:
+
+| Path | What it serves |
+|---|---|
+| `/playground/` | The UI (in-app links fall back to `index.html`) |
+| `/playground/assets/*` | Built frontend assets |
+| `/playground/api/*` | The playground's API. Writes must come from the same origin |
+
+Tenants, configs and secrets go through node-wire's own `/v1` routes and stores, not the playground
+database.
+
+## Screens
+
+- **Home**: the three steps (set up connectors, try them in Chat, build and run circuits).
+- **Connectors** and **Connector detail**: the Configuration tab creates configs for the header
+  tenant and runs **Test connection**. The Docs tab shows the README and every action, each with a
+  **Try it** form.
+- **Tenants**: list, search, create and delete tenants. Rename and enable/disable are shown but
+  disabled until a later release.
+- **Chat**: a model calls the connectors set up for the header tenant as tools.
+- **Circuits**, the circuit editor (called wire-kit in the UI) and the run view.
+- **Build a connector** and **Build with AI**.
+- **Kit**: the component catalogue.
+
+The tenant switcher in the header drives every screen.
+
+### AI models
+
+Every agent in the playground (Chat, circuit LLM steps and Build with AI) picks its model from
+one shared list, managed in **AI models** (the button in the header, or the last row of any model
+picker). The playground does not read provider keys from `.env`.
+
+To add a provider, follow these steps:
+
+1. Select **AI models**, then **Add provider**.
+2. Pick the service: Anthropic, OpenAI (or an OpenAI-compatible gateway), Groq, OpenRouter,
+   NVIDIA, or Ollama.
+3. Name it (lowercase, for example `anthropic-team`; the name can't change later), enter the API
+   key (Ollama needs none) and, for OpenAI-compatible gateways or Ollama, the URL if it isn't the
+   default.
+4. Select **Test and save provider**. The server asks the service for its model list with those
+   credentials and saves the provider only if that works.
+
+Then, in the provider's page, turn on the models the pickers should offer (a short list starts all
+on; a long one starts with a few recommended models), or add a model id the service didn't list.
+**Test connection** re-reads the list; **Edit** replaces the credentials; **Remove provider**
+deletes it and its key. The header button shows a dot when a provider failed its last test or has
+no model turned on.
+
+**Claude** can be connected two ways, and you can set up both. In **Add provider**, select
+**Claude**, then choose how to connect:
+
+- **API key**: an Anthropic API key, saved like any other provider (encrypted). Its models work in
+  Chat, circuit LLM steps and Build with AI.
+- **Claude Code CLI**: the `claude` CLI on the machine that runs the playground, with the account
+  signed in there; no key is stored. Its models work in circuit LLM steps and Build with AI (Chat
+  needs an API key, because it calls connector tools through the provider's API). To connect it,
+  sign in once on that machine (run `claude` and use `/login`), then select **Test connection** on
+  its page; the test sends one short prompt with Claude Haiku and no tools. On the same page, turn
+  the Claude models on or off, or add a full model id (for example `claude-opus-4-1`) to pin a
+  version. The playground finds the CLI as `claude` on `PATH`, or at `NW_CLAUDE_BIN`.
+
+Claude Code then stays at the top of AI models, under **CLI on this server**.
+
+Model ids are `local/<provider>/<model>` for provider models and `claude/<model>` for Claude Code
+(`opus`, `sonnet`, `haiku` or a full model id). What each picker lists:
+
+| Where | Lists |
+| --- | --- |
+| Chat | Provider models only (the chat agent calls tools through the provider) |
+| Circuit LLM step | Claude Code models and provider models |
+| Build with AI | Claude Code models, and the models of Anthropic providers (Claude Code then runs with that provider's API key) |
+
+A picker whose model was turned off (in a provider or in Claude Code), or whose provider was
+removed, says so and asks for another model; the server refuses to run it.
+
+The API key is encrypted with a key file in `~/.node-wire/playground` (`NW_PLAYGROUND_SECRETS_DIR`
+overrides) before it is stored in the playground database, and the API never returns it (only its
+last four characters). A custom endpoint must be a public host. For Ollama, a non-public URL is
+allowed only for the local default or the server's `OLLAMA_BASE_URL`.
+
+### Chat
+
+A chat uses the model picked in Chat settings (the settings chip in the message box).
+
+Tools run through node-wire's MCP server in-process. Set `TOOLHIVE_MCP_URL` to go through the
+ToolHive proxy instead; if the proxy is unreachable you get an error, not a silent fallback. Write
+actions run without an approval step. Attachments are text files only (`.txt`, `.md`, `.json`,
+`.csv`, `.yaml`, up to 1 MB).
+
+### Circuits
+
+A circuit is a saved graph of steps: connector action, condition, transform, or LLM step. Circuits
+are shared by all tenants; a run uses the header tenant and its configs. Five sample circuits ship
+in `playground/templates/`.
+
+- Retries happen only inside the runtime (retryable errors, up to 3 attempts). The engine adds none.
+- The error view shows the node-wire error code, category, message and trace id. It never shows a
+  traceback or a raw vendor response.
+- An LLM step runs on the model picked in the step: Claude Code headless (`claude -p`, no tools)
+  with your own Claude login, or a provider model from AI models (one completion, no tools). Its
+  input text goes to that model's service. The Claude binary is `claude` on `PATH`, or
+  `NW_CLAUDE_BIN`.
+
+### Build a connector
+
+1. **Generate** runs `nw gen-all` on an uploaded spec, or passes a spec URL straight to it.
+   `nw gen-all` downloads the URL and any files a split spec refers to (see
+   [nw CLI](../docs/cli/nw-cli.md#nw-gen-all)). Config wiring is always on. **Advanced** holds the
+   other build options (the MCP host and wheels, both on by default; the MCP host needs the
+   wheels, so it builds them too) and the exact command.
+2. **Expose actions** serves either all actions or only those in a profile. A profile is built from
+   include and exclude rules (with a match count per rule and a live preview) and saved with
+   `nw expose new` (see [Action exposure](../docs/exposure.md)). When the spec has `DELETE`
+   actions, `method:DELETE` starts as an exclude rule.
+3. **Test** runs credential-free checks only: the generator gate (import smoke and generated
+   tests), a tenant without a config is refused, hidden actions are refused, and the HTTPS-only and
+   SSRF guard. Live action calls, secret leaks, OAuth token requests, `429` and `503` handling are
+   listed as not checked.
+4. **Publish** hot-loads the connector into the running server. Its public REST routes and `/docs`
+   entries appear after the next restart. **Discard** removes the generated package and reverts
+   only the edits that build recorded.
+
+### Build with AI
+
+Claude Code drafts an OpenAPI spec from resources that aren't one (Postman collections, samples,
+HAR files, PDFs, docs links), using the
+[`build-node-wire-connector`](../nw-connector-builder/skills/build-node-wire-connector/SKILL.md)
+skill. It works in a folder outside the repository (under the system temp folder), with no web,
+shell or MCP access. It may run only the check-only generator
+(`nw-connector-builder from-openapi --check-only --scratch-dir … --report-path …`). The real
+`nw gen-all` runs only when you publish. Resources and notes are sent to Anthropic.
+
+To use the skill directly in Claude Code, link it into `.claude/skills/` (the link is gitignored):
+
+```bash
+ln -s ../../nw-connector-builder/skills/build-node-wire-connector .claude/skills/build-node-wire-connector
+```
+
+No build flow uses sandbox or real credentials.
+
+## Data
+
+The playground keeps its own state in SQLite at `playground/.data/playground.db`, with build job
+folders in `playground/.data/jobs/<id>/`. Set `NW_PLAYGROUND_DATA_DIR` to use another folder. Delete
+the folder to reset the playground.
+
+- Circuit runs: the latest 50 per circuit are kept (`NW_PLAYGROUND_KEEP_RUNS`).
+- Finished build jobs: kept 30 days (`NW_PLAYGROUND_KEEP_JOB_DAYS`).
+- Nothing secret is stored in SQLite; secret inputs are masked.
+
+When no secret store is configured, `nw playground` uses the runtime's encrypted local secret file
+in `~/.node-wire/playground` (`NW_PLAYGROUND_SECRETS_DIR` overrides), with a generated key beside
+it. Every variable and its default is in [Configuration](../docs/configuration.md#playground).
+
+## Layout
+
+The `playground/` folder holds:
+
+| Path | Contents |
+|---|---|
+| `web/` | The React frontend (Vite, React Flow, TanStack Router and Query) |
+| `dist/` | The built frontend (generated, gitignored) |
+| `api/` | The FastAPI routes, catalogue, chat loop, build jobs and SQLite data module |
+| `engine/` | The circuit engine: pure Python over `ConnectorFactory` and `run()` |
+| `migrations/` | Numbered SQL migrations for the playground database |
+| `templates/` | Sample circuits (JSON) |
+| `.data/` | Local state (generated, gitignored) |
+
+## Tests
+
+To run the playground's tests, use these commands:
+
+```bash
+pnpm --dir playground/web test                       # frontend unit tests (Vitest)
+uv run pytest tests/test_playground_*.py --no-cov     # backend unit tests
+uv run python -m playwright install chromium          # once
+uv run pytest tests/playground --no-cov               # e2e journeys
+```
+
+The e2e journeys start a real `nw playground` server with a temporary data folder, a stub Claude
+Code binary and a fake local model. They need Node 22 and pnpm for the frontend build, and no
+credentials.
