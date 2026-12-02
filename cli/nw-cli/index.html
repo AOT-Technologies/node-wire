@@ -1426,6 +1426,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#nw-playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nw playground
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#nw-gen-stacklok" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2767,6 +2778,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#nw-playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nw playground
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#nw-gen-stacklok" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2973,6 +2995,10 @@ SPDX-License-Identifier: Apache-2.0
 <td><code>nw gen-stacklok</code></td>
 <td>Scope an OpenAPI spec with stacklok's <code>/ai-scoping</code>, then build a stacklok MCP server on the node-wire runtime</td>
 </tr>
+<tr>
+<td><code>nw playground</code></td>
+<td>Build the local playground's frontend if it changed, then serve it on <code>127.0.0.1</code></td>
+</tr>
 </tbody>
 </table>
 <h3 id="nw-gen-all"><code>nw gen-all</code><a class="headerlink" href="#nw-gen-all" title="Anchor link to this section">&para;</a></h3>
@@ -3003,7 +3029,7 @@ SPDX-License-Identifier: Apache-2.0
 </tr>
 <tr>
 <td><code>--path</code></td>
-<td>OpenAPI/Swagger file or URL (required)</td>
+<td>OpenAPI/Swagger file or URL (required). A GitHub or GitLab <code>blob</code> link is fetched as the raw file. For a URL whose spec is split across files (relative <code>$ref</code>s such as <code>paths/accounts.yaml</code>), the referenced files are downloaded too, through the same destination checks; they must sit under the spec's folder (at most 3000 files, 50 MB)</td>
 </tr>
 <tr>
 <td><code>--no-wheel</code></td>
@@ -3055,7 +3081,8 @@ SPDX-License-Identifier: Apache-2.0
 <pre class="mermaid"><code>flowchart TD
     Start(["nw gen-all"]) --&gt; Preflight{"Pre-flight&lt;br/&gt;valid --connector-id?&lt;br/&gt;--no-wheel: wheels present?"}
     Preflight -- "no" --&gt; Fail(["exit 2 / 1&lt;br/&gt;before any work"])
-    Preflight -- "yes" --&gt; Connector["Connector codegen&lt;br/&gt;run_build(no_mcp=True)&lt;br/&gt;+ connectors.yaml / sample.env"]
+    Preflight -- "yes" --&gt; Load["Load spec&lt;br/&gt;download (URL), resolve $refs,&lt;br/&gt;repair and validate"]
+    Load --&gt; Connector["Connector codegen&lt;br/&gt;run_build(no_mcp=True)&lt;br/&gt;+ connectors.yaml / sample.env"]
     Connector --&gt; McpWanted{"Build an&lt;br/&gt;MCP host?"}
 
     McpWanted -- "yes" --&gt; ToolMode["Decide tool mode&lt;br/&gt;measure listing against --max-tool-listing-kb&lt;br/&gt;TTY: ask · non-TTY: full list + warning"]
@@ -3078,11 +3105,11 @@ SPDX-License-Identifier: Apache-2.0
     classDef gate fill:#fdf2d6,stroke:#b8860b,stroke-width:1px,color:#3a2c05
     classDef term fill:#eceff3,stroke:#5b7387,stroke-width:1px,color:#1c2733
     classDef bad fill:#fde2ea,stroke:#b81548,stroke-width:1px,color:#3d0a1d
-    class Connector,ToolMode,Wheel,McpBuild,Wire stage
+    class Load,Connector,ToolMode,Wheel,McpBuild,Wire stage
     class Preflight,McpWanted,WheelGate,McpGate,WireGate gate
     class Start,Done term
     class Fail bad</code></pre>
-<p>Stages are <strong>in-process</strong> function calls (never re-invokes <code>nw</code>). Connector codegen always passes <code>no_mcp=True</code> to <code>run_build</code> so the builder’s host-only MCP hand-off is skipped; MCP uses <code>skip_build_wheels=True</code> against wheels from <code>build-packages.sh</code>.</p>
+<p>Stages are <strong>in-process</strong> function calls (never re-invokes <code>nw</code>). <strong>Load spec</strong> and <strong>Connector codegen</strong> are one <code>run_build</code> call: the display moves to codegen when the builder reports the spec loaded (its <code>on_loaded</code> callback), so a large spec's minutes of downloading and resolving show as their own stage, and a failure names the step that failed. Connector codegen always passes <code>no_mcp=True</code> to <code>run_build</code> so the builder’s host-only MCP hand-off is skipped; MCP uses <code>skip_build_wheels=True</code> against wheels from <code>build-packages.sh</code>.</p>
 <h4 id="when-wire-is-enabled">When wire is enabled<a class="headerlink" href="#when-wire-is-enabled" title="Anchor link to this section">&para;</a></h4>
 <ul>
 <li><code>run_build(..., wire=True)</code> updates <code>config/connectors.yaml</code> and <code>sample.env</code></li>
@@ -3165,12 +3192,20 @@ SPDX-License-Identifier: Apache-2.0
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>expose<span class="w"> </span>resolve<span class="w"> </span>--check
 </span></code></pre></div>
 <p>Creates and refreshes <code>expose/&lt;connector_id&gt;/&lt;profile&gt;.yaml</code>. <code>gen-all</code> runs <code>resolve</code> for the connector it builds. Selectors, flags and run-time behaviour are in <a href="../../exposure/">Action exposure</a>.</p>
+<h3 id="nw-playground"><code>nw playground</code><a class="headerlink" href="#nw-playground" title="Anchor link to this section">&para;</a></h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>playground<span class="w">            </span><span class="c1"># build the frontend if needed, serve, open the browser</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>playground<span class="w"> </span>--dev<span class="w">      </span><span class="c1"># Vite with hot reload + server auto-reload</span>
+</span></code></pre></div>
+<p>Needs Node 22+ and pnpm (<code>corepack enable</code>). Serves on port 8000 or the next free one. Flags:
+<code>--port</code>, <code>--no-open</code>, <code>--dev</code>, <code>--kit</code>, <code>--rebuild</code>, <code>--allow-with-auth</code>. It refuses to start
+when REST auth is configured unless you pass <code>--allow-with-auth</code>. Screens, data and tests are in
+the <a href="https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md">playground guide</a>.</p>
 <h3 id="nw-gen-stacklok"><code>nw gen-stacklok</code><a class="headerlink" href="#nw-gen-stacklok" title="Anchor link to this section">&para;</a></h3>
 <p>The following commands scope a spec, build from a reviewed scope, and rebuild with options:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--path<span class="w"> </span>&lt;spec<span class="w"> </span>path<span class="w"> </span>or<span class="w"> </span>URL&gt;<span class="w"> </span>--connector-id<span class="w"> </span>pet_store<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="o">[</span>--workflow<span class="w"> </span><span class="s2">"..."</span><span class="w"> </span>...<span class="o">]</span><span class="w"> </span><span class="o">[</span>--auth-hint<span class="w"> </span><span class="s2">"..."</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--scoping-notes<span class="w"> </span><span class="s2">"..."</span><span class="o">]</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--scope<span class="w"> </span>mcp-scope.yaml<span class="w"> </span>--connector-id<span class="w"> </span>pet_store<span class="w">      </span><span class="c1"># reviewed scope → Phase 3</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--scope<span class="w"> </span>mcp-scope.yaml<span class="w"> </span>--force<span class="w"> </span>--no-wheel<span class="w"> </span>--no-lock<span class="w"> </span>--output-dir<span class="w"> </span>out/
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--path<span class="w"> </span>&lt;spec<span class="w"> </span>path<span class="w"> </span>or<span class="w"> </span>URL&gt;<span class="w"> </span>--connector-id<span class="w"> </span>pet_store<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="o">[</span>--workflow<span class="w"> </span><span class="s2">"..."</span><span class="w"> </span>...<span class="o">]</span><span class="w"> </span><span class="o">[</span>--auth-hint<span class="w"> </span><span class="s2">"..."</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--scoping-notes<span class="w"> </span><span class="s2">"..."</span><span class="o">]</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--scope<span class="w"> </span>mcp-scope.yaml<span class="w"> </span>--connector-id<span class="w"> </span>pet_store<span class="w">      </span><span class="c1"># reviewed scope → Phase 3</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>gen-stacklok<span class="w"> </span>--scope<span class="w"> </span>mcp-scope.yaml<span class="w"> </span>--force<span class="w"> </span>--no-wheel<span class="w"> </span>--no-lock<span class="w"> </span>--output-dir<span class="w"> </span>out/
 </span></code></pre></div>
 <p><code>--auth</code> and <code>--header</code> work as in <a href="#nw-gen-all"><code>gen-all</code></a>. With <code>--path</code>, <code>--auth</code> is also
 declared in the prepared spec, so the AI scoping sees the same auth, and both are remembered with
@@ -3277,7 +3312,7 @@ omitted when the scope has a <code>runtime: {type: node_wire, connector_id: ...}
 <hr />
 <h2 id="tests">Tests<a class="headerlink" href="#tests" title="Anchor link to this section">&para;</a></h2>
 <p>To run the CLI's tests:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/nw_cli<span class="w"> </span>-v<span class="w"> </span>--no-cov
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/nw_cli<span class="w"> </span>-v<span class="w"> </span>--no-cov
 </span></code></pre></div>
 <p>Coverage is unit/mocked only (no live Docker or network spec fetch).</p>
 <hr />

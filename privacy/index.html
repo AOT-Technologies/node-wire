@@ -2118,6 +2118,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#logging" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2617,6 +2628,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#logging" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2733,7 +2755,7 @@ SPDX-License-Identifier: Apache-2.0
 </li>
 <li>
 <p><strong>No Data Persistence by Default:</strong>
-   Node Wire acts as an orchestration and routing layer. It does not contain a built-in database for persistent storage of transaction data, logs, or payloads. Any data persistence must be explicitly configured by the user via connectors (for example, storing a file in Google Drive).</p>
+   Node Wire acts as an orchestration and routing layer. It does not contain a built-in database for persistent storage of transaction data, logs, or payloads. Any data persistence must be explicitly configured by the user via connectors (for example, storing a file in Google Drive). The local <a href="#playground">playground</a> is the exception; it is a checkout-only developer tool.</p>
 </li>
 <li>
 <p><strong>Zero PII/PHI in Source Control:</strong>
@@ -2741,13 +2763,35 @@ SPDX-License-Identifier: Apache-2.0
 </li>
 </ol>
 <h2 id="testing-and-placeholder-data">Testing and placeholder data<a class="headerlink" href="#testing-and-placeholder-data" title="Anchor link to this section">&para;</a></h2>
-<p>All unit tests, integration tests, and example scenarios within the <code>tests/</code> and <code>playground/</code> directories strictly use fabricated placeholder data.</p>
+<p>All unit tests, end-to-end tests, and sample circuits in the <code>tests/</code> and <code>playground/</code> directories strictly use fabricated placeholder data.</p>
 <ul>
 <li><strong>Placeholder emails:</strong> <code>doc@example.com</code>, <code>patient@example.com</code>, <code>noreply@node-wire.local</code></li>
 <li><strong>Placeholder patient IDs:</strong> <code>12724066</code>, <code>eXYZ123</code></li>
 <li><strong>Placeholder credentials:</strong> Credentials in tests use explicit <code>dummy</code>, <code>test</code>, or <code>mock</code> markers (for example, <code>sk_test_mock</code>).</li>
 </ul>
 <p>If you are contributing to Node Wire, you <strong>must</strong> ensure that no real data from your environment is included in your commits.</p>
+<h2 id="playground">Playground<a class="headerlink" href="#playground" title="Anchor link to this section">&para;</a></h2>
+<p>The <a href="https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md">playground</a> is a local developer tool for a checkout. It is not in any wheel or image.
+What it stores and sends:</p>
+<ul>
+<li><strong>SQLite state.</strong> Circuits, runs and their step inputs and outputs, chats with their messages and
+  tool calls, model connections and build jobs are stored in <code>playground/.data/playground.db</code>, with
+  build files in <code>playground/.data/jobs/&lt;id&gt;/</code> (or under <code>NW_PLAYGROUND_DATA_DIR</code>). Nothing secret is
+  stored there: secret inputs are masked. Step outputs and chat tool results can still hold
+  whatever the connector returned, so delete the folder when you are done with real data.</li>
+<li><strong>Tenant secrets</strong> go to node-wire's own secret store. When none is configured, <code>nw playground</code>
+  uses the runtime's encrypted local secret file in <code>~/.node-wire/playground</code>.</li>
+<li><strong>AI model provider API keys</strong> that you enter in AI models are encrypted (Fernet) before they are
+  stored in the playground database. The encryption key is a separate file, <code>chat-keys.key</code>, in
+  <code>~/.node-wire/playground</code>, outside the repository. The API never returns a saved key.</li>
+<li><strong>Chat</strong> sends your prompts, attachments and the connectors' tool results to the model provider
+  you pick (Groq, OpenAI, Anthropic, NVIDIA, OpenRouter or a local Ollama).</li>
+<li><strong>Circuit LLM steps</strong> run on the model picked in the step: Claude Code with your own Claude login
+  (the input text goes to Anthropic) or a provider from AI models (it goes to that provider).</li>
+<li><strong>Build with AI</strong> runs Claude Code, with your own Claude login or an Anthropic provider's API
+  key from AI models. The resources and notes you give it are sent to Anthropic.</li>
+</ul>
+<p>Do not send PHI or other confidential data to a provider unless your agreement with it allows that.</p>
 <h2 id="logging">Logging<a class="headerlink" href="#logging" title="Anchor link to this section">&para;</a></h2>
 <p>By default, Node Wire logging is configured to provide operational visibility without exposing sensitive payloads. However, when running the MCP Server or REST API in <code>DEBUG</code> mode, certain raw HTTP requests and responses may be logged for troubleshooting.</p>
 <p><strong>Guidance:</strong> Do not run Node Wire in <code>DEBUG</code> logging mode in production environments to prevent the accidental leakage of sensitive data into system logs.</p>

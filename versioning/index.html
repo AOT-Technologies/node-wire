@@ -2830,7 +2830,11 @@ API. Breaking changes are reserved for the next major (<code>2.0.0</code>).</p>
 <li>Any module, class, function, or attribute whose name begins with <code>_</code>.</li>
 <li>Anything in internal modules not re-exported from a package's <code>__init__</code>.</li>
 <li>Generated code (<code>*_pb2.py</code>, <code>*_pb2_grpc.py</code>) beyond the documented gRPC service contract.</li>
-<li>Test suites, the <code>playground/</code> package, build/packaging scripts, and CI config.</li>
+<li>Test suites, build/packaging scripts, and CI config.</li>
+<li>The local playground: the <code>playground/</code> folder, its <code>/playground/*</code> routes and API, the
+  <code>nw playground</code> command and its flags, its SQLite schema, and its variables
+  (<code>NW_REST_PLAYGROUND_*</code>, <code>NW_PLAYGROUND_*</code>, <code>NW_CLAUDE_BIN</code>). It is checkout-only and ships in no
+  package.</li>
 <li>Exact log message text, internal telemetry attribute names, and temp-file layouts.</li>
 </ul>
 <p>If you depend on something not listed as public, pin an exact version and expect

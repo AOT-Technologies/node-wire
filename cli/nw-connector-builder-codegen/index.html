@@ -1483,6 +1483,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#defaults-that-dont-match-their-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults that don't match their schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#recursive-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2723,6 +2734,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#defaults-that-dont-match-their-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defaults that don't match their schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#recursive-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2976,15 +2998,20 @@ truncated, a field was renamed, or a <code>200 OK</code> came back as an error.<
 </table>
 <p>Tuple-form <code>items</code> means positional validation in draft-4, which no generated model can express; the specs that use it mean "A or B", so that is how it is read. Documents without these constructs are untouched.</p>
 <p>Only schemas are repaired. Values under <code>example</code>, <code>examples</code>, <code>default</code>, <code>enum</code>, <code>const</code> and <code>x-</code> extensions are data, so a payload such as GitHub's search example <code>{"items": ["…"]}</code> is left as it is. Property names are not data keys: a property called <code>example</code> or <code>default</code> is still a schema and is still repaired.</p>
+<h3 id="defaults-that-dont-match-their-schema">Defaults that don't match their schema<a class="headerlink" href="#defaults-that-dont-match-their-schema" title="Anchor link to this section">&para;</a></h3>
+<p>JSON Schema treats <code>default</code> as an annotation: it is only recommended to match its schema. <code>openapi-spec-validator</code> rejects a mismatch anyway, and one misplaced default in a shared schema used to drop every operation that uses it (Persona's spec puts <code>default: []</code> on string <code>items</code>, which cost 50 of its 222 operations). The loader validates without that one check, then removes each schema <code>default</code> that doesn't validate against its own schema and logs which ones it dropped:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Dropped 1 schema default(s) that don't match their own schema: sanitize
+</span></code></pre></div>
+<p>Only schema defaults are checked; non-schema fields named <code>default</code>, such as server variables, are left alone. Valid defaults stay.</p>
 <p>Swagger 2.0 input gets one more repair during conversion: response <code>examples</code> (keyed by mime type on the response object, which OAS 3 has no property for) moves to <code>content.&lt;mime&gt;.example</code>.</p>
 <h3 id="recursive-schemas">Recursive schemas<a class="headerlink" href="#recursive-schemas" title="Anchor link to this section">&para;</a></h3>
 <p>Generated models are built from a fully inlined document, and inlining never ends on a <code>$ref</code>
 cycle. Large real-world specs have cycles. Microsoft Graph's <code>chatMessage.replies</code> is a list of
 <code>chatMessage</code>, and <code>team</code> and <code>channel</code> point at each other. So the loader cuts each cycle where it
 closes. The <code>$ref</code> that would re-enter a schema already being expanded becomes:</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">object</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">additionalProperties</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">x-recursive-ref</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;the $ref that was cut&gt;</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">object</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">additionalProperties</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">x-recursive-ref</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;the $ref that was cut&gt;</span>
 </span></code></pre></div>
 <p>On that field, the generated model accepts any object, one level below the last fully typed one.
 Here, <code>replies</code> becomes a list of free-form objects. Top-level tool arguments keep their types.
@@ -3013,7 +3040,7 @@ without cycles are unaffected.</p>
 <hr />
 <h2 id="request-body-fields">Request body fields<a class="headerlink" href="#request-body-fields" title="Anchor link to this section">&para;</a></h2>
 <p>A generated tool takes <strong>one flat set of arguments</strong>. Each property of an object request body becomes its own typed, described argument next to the path, query and header parameters — there is no nested <code>body</code> object to fill in:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"channel"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C0123"</span><span class="p">,</span><span class="w"> </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"hi"</span><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span><span class="nt">"channel"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C0123"</span><span class="p">,</span><span class="w"> </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"hi"</span><span class="p">}</span>
 </span></code></pre></div>
 <p>The tool contract (what a caller sends) is kept separate from the wire contract (where each value goes on the HTTP request). Every generated field carries its location in <code>nw_in</code>; body properties use <code>nw_in="body_property"</code>, and the runtime rebuilds the request body from them by wire name (<code>split_params_by_location</code> in <code>node_wire_runtime/rest.py</code>). The same Pydantic model is validated by every binding, so REST, gRPC and MCP all enforce the same required fields, types and enums.</p>
 <p>Rules:</p>
@@ -3067,7 +3094,7 @@ defines:</p>
 </tbody>
 </table>
 <p>Booleans are sent as <code>true</code> / <code>false</code>, nested values as compact JSON. A parameter declared with
-<code>content</code> instead of <code>schema</code> is sent as that media type's text, e.g. JSON (<code>nw_media_type</code>).</p>
+<code>content</code> instead of <code>schema</code> is sent as that media type's text, for example JSON (<code>nw_media_type</code>).</p>
 <p><code>Accept</code>, <code>Content-Type</code> and <code>Authorization</code> header parameters are ignored, as OpenAPI requires:
 the body media type and auth set those. An operation parameter overrides a path-level one with
 the same name and location. An optional parameter the connector cannot send (Swagger 2.0

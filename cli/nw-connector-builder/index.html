@@ -3538,6 +3538,10 @@ debugging this stage on its own.</p>
 <td>Constructs JSON Schema draft-4 allows but OpenAPI 3.0 forbids are rewritten before validation, not rejected (see <a href="../nw-connector-builder-codegen/#draft-4-repair">Codegen behaviour</a>)</td>
 </tr>
 <tr>
+<td>Mismatched defaults</td>
+<td>A schema <code>default</code> that doesn't validate against its own schema is dropped, not fatal (see <a href="../nw-connector-builder-codegen/#defaults-that-dont-match-their-schema">Codegen behaviour</a>)</td>
+</tr>
+<tr>
 <td>Base URL</td>
 <td>From <code>--base-url</code>, else the first <code>servers[]</code> entry with variables at their defaults. A relative server URL, or no <code>servers</code>, is resolved against the spec's URL when it was fetched over HTTP(S); for a local file it hard-fails (pass <code>--base-url</code>). Swagger 2.0: <code>schemes</code> prefers <code>https</code>, and a missing <code>host</code> means the host the spec came from</td>
 </tr>
@@ -3595,8 +3599,8 @@ under <code>auth_schemes:</code> with its name folded in — <code>&lt;ID&gt;_&l
 the connector never POSTs to a token endpoint.</p>
 <p><strong>A spec that declares no auth at all</strong> (GitHub's REST description is one) would build an
 anonymous connector that never sends a credential. Pass <code>--auth bearer</code>, <code>--auth header:&lt;name&gt;</code>
-or <code>--auth query:&lt;name&gt;</code> to declare the scheme the API really uses; it then maps like the table
-above (<code>&lt;ID&gt;_TOKEN</code> or <code>&lt;ID&gt;_API_KEY</code>), and the report's <code>notes</code> say it came from <code>--auth</code>.
+or <code>--auth query:&lt;name&gt;</code> to declare the scheme the API really uses; it then maps like the preceding
+table (<code>&lt;ID&gt;_TOKEN</code> or <code>&lt;ID&gt;_API_KEY</code>), and the report's <code>notes</code> say it came from <code>--auth</code>.
 <code>--auth</code> is refused when the spec declares any scheme, so it can never contradict one.</p>
 <p><code>oauth2</code> and <code>openIdConnect</code> become a <strong>host-supplied</strong> bearer: Node Wire presents
 <code>&lt;ID&gt;_ACCESS_TOKEN</code> but never obtains, refreshes or detects the expiry of it. Operations that need a

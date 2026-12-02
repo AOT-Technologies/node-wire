@@ -906,6 +906,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#playground-circuits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground circuits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2639,6 +2650,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#playground-circuits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground circuits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2839,6 +2861,35 @@ SPDX-License-Identifier: Apache-2.0
 <tr>
 <td><strong>Scope policy</strong></td>
 <td>The allow/deny decision made before an action runs, by <code>ScopePolicyHook</code> (<a href="../seams/#policyhook">Seams</a>).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="playground-circuits">Playground circuits<a class="headerlink" href="#playground-circuits" title="Anchor link to this section">&para;</a></h2>
+<p>The local playground adds these terms. They live in <code>playground/engine/</code>, not in the runtime, and
+no binding exposes them. The playground UI calls the circuit editor "wire-kit"; that is only a label.</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Circuit</strong></td>
+<td>A saved, repeatable graph of steps joined by edges, started by hand with trigger inputs. Circuits are shared by all tenants.</td>
+</tr>
+<tr>
+<td><strong>Step</strong></td>
+<td>One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a stable snake_case id. Edges leave a step by its <code>ok</code>, <code>error</code>, <code>true</code> or <code>false</code> port.</td>
+</tr>
+<tr>
+<td><strong>Run</strong></td>
+<td>One execution of a circuit as one tenant (the playground's header tenant), stored step by step. Retrying from a step makes a new run linked to the old one.</td>
+</tr>
+<tr>
+<td><strong>ctx</strong></td>
+<td>A run's data: <code>tenant</code>, <code>trigger.&lt;key&gt;</code>, and per step <code>steps.&lt;id&gt;.status</code>, <code>.output</code>, <code>.error</code> and (conditions only) <code>.result</code>. Step inputs are literals or one whole ctx path.</td>
 </tr>
 </tbody>
 </table>

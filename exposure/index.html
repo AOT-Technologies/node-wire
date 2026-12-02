@@ -2799,7 +2799,11 @@ SPDX-License-Identifier: Apache-2.0
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>exposure: github: 9 of 1239 actions (DELETE 1, GET 4, PATCH 1, POST 2, PUT 1)
 </span></code></pre></div>
 <h2 id="what-a-hidden-action-looks-like">What a hidden action looks like<a class="headerlink" href="#what-a-hidden-action-looks-like" title="Anchor link to this section">&para;</a></h2>
-<p>Hiding is enforced in two places. <strong>Listings</strong> leave it out, so clients never see it: no REST route (and none in <code>/openapi.json</code> or the playground), no MCP tool in <code>tools/list</code>, no hit in <code>nw_search_tools</code>, no tool in a stacklok server. <strong>The call check</strong> in the shared <code>invoke()</code> refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.</p>
+<p>Hiding is enforced in two places. <strong>Listings</strong> leave it out, so clients never see it: no REST route (and none in <code>/openapi.json</code>), no MCP tool in <code>tools/list</code>, no hit in <code>nw_search_tools</code>, no tool in a stacklok server. <strong>The call check</strong> in the shared <code>invoke()</code> refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.</p>
+<p>The local playground is the one exception, on purpose: it is a developer tool for a checkout. Its
+connector Docs tab lists hidden actions labelled "hidden by profile <name>", and its <strong>Try it</strong> form
+and circuit steps can still run them, because they call the connector directly instead of going
+through <code>invoke()</code>. Playground Chat uses the MCP tools, so it never sees hidden actions.</p>
 <table>
 <thead>
 <tr>
@@ -2869,7 +2873,7 @@ SPDX-License-Identifier: Apache-2.0
 </div>
 <h2 id="in-the-build-pipeline">In the build pipeline<a class="headerlink" href="#in-the-build-pipeline" title="Anchor link to this section">&para;</a></h2>
 <ul>
-<li><code>nw gen-all</code> re-expands the profiles of the connector it just regenerated (the <strong>Exposure profiles</strong> stage) and reports each file it updated.</li>
+<li><code>nw gen-all</code> re-expands the profiles of the connector it regenerated (the <strong>Exposure profiles</strong> stage) and reports each file it updated.</li>
 <li><code>nw gen-mcp</code> and <code>nw docker-build</code> refuse to build when a profile is stale and tell you to run <code>nw expose resolve &lt;connector_id&gt;</code>. <code>docker-build</code> also refuses a generated host whose copied profiles differ from <code>expose/&lt;connector_id&gt;/</code>; regenerate it with <code>nw gen-mcp --connector-id &lt;id&gt; --force-output</code>.</li>
 <li>The generated MCP host and <code>nw gen-stacklok</code> servers copy <code>expose/&lt;connector_id&gt;/</code> to <code>/app/expose/</code> in the image. You still choose the profile at run time with <code>NW_EXPOSE_PROFILE</code>; the image default is every action.</li>
 <li>CI runs <code>nw expose resolve --check</code>, so a connector upgrade that changes a selector's result fails the build until the profile is re-resolved and reviewed.</li>

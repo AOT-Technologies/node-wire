@@ -3745,7 +3745,7 @@ OpenAPI 3.1.2 (2025-09-19) and OpenAPI 3.2.1 (2026-09-10), and says what <code>n
 does with each one. Earlier patch releases of each line (3.0.0–3.0.3, 3.1.0–3.1.1, 3.2.0) have the
 same fields and are handled the same way. Swagger 2.0 documents are converted to OpenAPI 3.0 first,
 so their rows say how each 2.0 construct is converted. The <strong>Status</strong> column uses the five values in
-the legend below, and the last column says what happens or why it does not. The rules behind these
+the <a href="#legend">legend</a>, and the last column says what happens or why it does not. The rules behind these
 rows are in the <a href="../nw-connector-builder-scope/">generator contract</a>, and the reasons for specific
 generated shapes are in <a href="../nw-connector-builder-codegen/">codegen behaviour</a>. The conformance
 fixtures in <code>tests/nw_connector_builder/fixtures/coverage/</code> (<code>swagger20.yaml</code>, <code>oas30.yaml</code>,
@@ -6327,7 +6327,7 @@ it through a named entry under <code>auth_schemes:</code>
 <td><code>type</code></td>
 <td>2.0, 3.0+</td>
 <td>Partial</td>
-<td><code>apiKey</code>, <code>http</code>, <code>oauth2</code> and <code>openIdConnect</code> are supported (see the variants below). <code>mutualTLS</code> is not.</td>
+<td><code>apiKey</code>, <code>http</code>, <code>oauth2</code> and <code>openIdConnect</code> are supported (see <a href="#security-scheme-variants">Security scheme variants</a>). <code>mutualTLS</code> is not.</td>
 </tr>
 <tr>
 <td><code>description</code></td>
@@ -6472,7 +6472,7 @@ it through a named entry under <code>auth_schemes:</code>
 <td><code>oauth2</code> (single <code>flow</code>)</td>
 <td>2.0</td>
 <td>Converted</td>
-<td>Becomes a <code>flows</code> object (see <code>flow</code> above).</td>
+<td>Becomes a <code>flows</code> object (see the <code>flow</code> row in <a href="#security-scheme-object">Security Scheme Object</a>).</td>
 </tr>
 <tr>
 <td><code>oauth2</code> (<code>flows</code>)</td>
@@ -6880,7 +6880,7 @@ the generated connector.</p>
 </tbody>
 </table>
 <h2 id="not-covered-and-why">Not covered, and why<a class="headerlink" href="#not-covered-and-why" title="Anchor link to this section">&para;</a></h2>
-<p>Every <strong>Skipped</strong> row above, grouped. "Candidate for later" means the gap could be closed without
+<p>Every <strong>Skipped</strong> row in the preceding tables, grouped. "Candidate for later" means the gap could be closed without
 changing the generator's flat-contract or host-supplied-auth design.</p>
 <p><strong>Inbound traffic</strong> (the API calls you; a connector only makes outbound calls)</p>
 <ul>

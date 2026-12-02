@@ -784,6 +784,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#mcp" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2768,6 +2779,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#mcp" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2984,7 +3006,13 @@ loads no connectors — fail-closed. Full reference:
 <td>REST API</td>
 <td><code>uv run node-wire</code></td>
 <td><code>8000</code></td>
-<td>HTTP clients, Swagger UI, playground</td>
+<td>HTTP clients, Swagger UI</td>
+</tr>
+<tr>
+<td>Playground</td>
+<td><code>uv run nw playground</code></td>
+<td><code>8000</code> or the next free port, <code>127.0.0.1</code> only</td>
+<td>Trying connectors, chat, circuits and connector builds in a browser</td>
 </tr>
 <tr>
 <td>gRPC</td>
@@ -3015,14 +3043,22 @@ loads no connectors — fail-closed. Full reference:
 <ul>
 <li>Health check: <code>GET http://localhost:8000/health</code></li>
 <li>Swagger UI: <code>http://localhost:8000/docs</code></li>
-<li>Playground: <code>http://localhost:8000/playground/</code></li>
 <li>Call an action: <code>POST http://localhost:8000/connectors/&lt;id&gt;/&lt;action&gt;</code> with the action's fields as the JSON body (the connector must be in <code>NW_ALLOWED_CONNECTORS</code> in <code>.env</code>). Keeping auth on instead? Use an API key with scopes, see <a href="../connectors-build/#security-rest-plugins-secrets">Build a connector — Security</a>.</li>
 </ul>
+<h3 id="playground">Playground<a class="headerlink" href="#playground" title="Anchor link to this section">&para;</a></h3>
+<p>The playground is a local web app on top of the REST API, for a checkout only. It needs Node 22 or
+newer and pnpm (<code>corepack enable</code>):</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uv<span class="w"> </span>run<span class="w"> </span>nw<span class="w"> </span>playground
+</span></code></pre></div>
+<p>It builds the frontend when <code>playground/web</code> changed, serves on <code>127.0.0.1</code> (port 8000 or the next
+free one) and opens <code>/playground/</code> in the browser. It refuses to start when REST auth is configured
+unless you pass <code>--allow-with-auth</code>. Flags, data and tests are in the
+<a href="https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md">playground guide</a>.</p>
 <h3 id="mcp">MCP<a class="headerlink" href="#mcp" title="Anchor link to this section">&para;</a></h3>
 <p><code>MODE=MCP</code> is not a working server. Run MCP with <code>python -m agents.mcp_entrypoint</code>. To choose between the combined server, per-connector images and <code>nw gen-stacklok</code>, and for transport modes and Inspector usage, see the <a href="../mcp/#which-mcp-path">MCP overview</a>.</p>
 <h3 id="optional-telemetry-stack-grafana-opentelemetry">Optional: telemetry stack (Grafana / OpenTelemetry)<a class="headerlink" href="#optional-telemetry-stack-grafana-opentelemetry" title="Anchor link to this section">&para;</a></h3>
 <p>To see traces and connector logs locally, start the bundled Grafana stack before the platform:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nb">cd</span><span class="w"> </span>grafana<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">cd</span><span class="w"> </span>grafana<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
 </span></code></pre></div>
 <p>See <code>grafana/README.md</code> for what it runs.</p>
 <hr />

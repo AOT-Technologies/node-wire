@@ -2936,7 +2936,8 @@ The format is shown in the <code>config/tenants.example.yaml</code> that <code>n
   <code>config_name</code> (the <code>factory.get</code> argument, the REST body field or the MCP tool argument).</li>
 <li>Configs are created, changed and deleted through the store: the REST API
   (<code>POST</code>/<code>GET</code>/<code>PUT</code>/<code>DELETE /v1/connectors/{cid}/configs[/{name}]</code>, <code>PUT …/{name}/default</code>), the
-  playground, or by editing <code>tenants.yaml</code>. <strong>MCP never writes configs.</strong> <code>__default__</code> is the
+  playground's Connector detail and Tenants screens (which call those <code>/v1</code> routes), or by editing
+  <code>tenants.yaml</code>. <strong>MCP never writes configs.</strong> <code>__default__</code> is the
   exception: it comes from <code>connectors.yaml</code> only, and <code>/v1</code> writes to it return <code>400</code>.</li>
 <li>A store write takes effect on the next <code>get()</code>, because the cached instance for that config is
   dropped at once.</li>
@@ -2955,7 +2956,7 @@ The format is shown in the <code>config/tenants.example.yaml</code> that <code>n
 <tbody>
 <tr>
 <td>REST / gRPC</td>
-<td>The caller's tenant (tenant-bound key or JWT <code>tenant</code> claim), else <code>X-Tenant-ID</code> header (see below)</td>
+<td>The caller's tenant (tenant-bound key or JWT <code>tenant</code> claim), else <code>X-Tenant-ID</code> header (see <a href="#who-may-pick-a-tenant">Who may pick a tenant</a>)</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -3009,16 +3010,21 @@ shared key cannot pick a tenant there. It logs the chosen tenancy mode.</p>
 <h3 id="tenant-bound-api-keys">Tenant-bound API keys<a class="headerlink" href="#tenant-bound-api-keys" title="Anchor link to this section">&para;</a></h3>
 <p>Point <code>NW_API_KEYS_FILE</code> at a JSON array. It is used by REST, gRPC and MCP, and is read once at
 startup (restart to change it):</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">[{</span><span class="nt">"key_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme-prod"</span><span class="p">,</span><span class="w"> </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;sha256 hex of the key&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tenant"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scopes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp:acme.read"</span><span class="p">]}]</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">[{</span><span class="nt">"key_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme-prod"</span><span class="p">,</span><span class="w"> </span><span class="nt">"hash"</span><span class="p">:</span><span class="w"> </span><span class="s2">"scrypt$&lt;64 hex&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"tenant"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acme"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scopes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp:acme.read"</span><span class="p">]}]</span>
 </span></code></pre></div>
-<p>Only the hash is stored. Generate the key with <code>openssl rand -hex 32</code> (keys must be random, not
-chosen: the hash is plain SHA-256, which is only safe for high-entropy secrets) and hash it with
-<code>printf %s "$KEY" | sha256sum</code>. A key is presented like any API
+<p>Only the hash is stored. Generate the key with <code>openssl rand -hex 32</code> and hash it with the runtime's
+<code>hash_api_key</code> (scrypt):</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'%s\n'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$KEY</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="s2">"from node_wire_runtime.caller_identity import hash_api_key; print(hash_api_key(input()))"</span>
+</span></code></pre></div>
+<p>The server remembers the hash of each recently presented token, so scrypt (about 25 ms) runs once
+per distinct key, not on every request. A key is presented like any API
 key (<code>Authorization: Bearer</code> or <code>X-API-Key</code>) and its <code>scopes</code> apply to it alone;
 <code>NW_*_API_KEY_SCOPES</code> apply only to the shared key.</p>
 <p>The file is validated when the server starts, and a bad entry fails startup naming it (<code>entry 2</code>;
 the hash is never printed). Each entry needs a non-blank <code>key_id</code>, <code>hash</code> and <code>tenant</code>; <code>hash</code> must
-be 64 hex characters; <code>scopes</code>, if present, must be a list of strings; <code>tenant</code> cannot be
+be <code>scrypt$</code> followed by 64 hex characters (a plain SHA-256 hash from an older release fails
+startup: hash the key again); <code>scopes</code>, if present, must be a list of strings; <code>tenant</code> cannot be
 <code>__default__</code>; and no two entries may share a <code>hash</code> or a <code>key_id</code>. A blank tenant is refused
 because it would make a tenant-less key, which can pick any tenant by header when
 <code>NW_TRUSTED_TENANT_HEADER=true</code>.
@@ -3047,6 +3053,10 @@ To rotate, add a second entry for the same tenant, then remove the old one.</p>
 <tr>
 <td>A JWT with no tenant claim can no longer pick a tenant by header</td>
 <td>Add a <code>tenant_id</code> claim, or set <code>NW_TRUSTED_TENANT_HEADER=true</code>.</td>
+</tr>
+<tr>
+<td><code>NW_API_KEYS_FILE</code> hashes are scrypt (<code>scrypt$&lt;hex&gt;</code>), not SHA-256; an old entry fails startup</td>
+<td>Re-hash each key with <code>hash_api_key</code> (see <a href="#tenant-bound-api-keys">Tenant-bound API keys</a>) and replace its <code>hash</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -3091,7 +3101,7 @@ never written to <code>tenants.yaml</code>. That file holds configs and secret <
 </tr>
 <tr>
 <td><code>NW_LOCAL_SECRET_FILE</code></td>
-<td>absolute path <strong>outside the source tree</strong> (and outside <code>/app</code> in the image), e.g. a mounted volume</td>
+<td>absolute path <strong>outside the source tree</strong> (and outside <code>/app</code> in the image), for example a mounted volume</td>
 </tr>
 </tbody>
 </table>
@@ -3112,7 +3122,7 @@ dropped, with a warning, when <code>tenants.yaml</code> is written.</p>
 <tbody>
 <tr>
 <td><code>/v1</code> secret writes return <code>400</code> until a store is configured</td>
-<td>Enable the local file (above), or use env vars / a cloud backend.</td>
+<td>Enable the local file (see <a href="#where-tenant-secrets-are-stored">Where tenant secrets are stored</a>), or use env vars / a cloud backend.</td>
 </tr>
 <tr>
 <td>An existing <code>tenants.yaml</code> with plaintext <code>secrets:</code></td>
@@ -3171,10 +3181,10 @@ per-call <code>config_name</code>, which overrides <code>nw_select_config</code>
   (<a href="../../stacklok-mcp-servers/#what-the-generated-server-does">stacklok MCP servers</a>).</li>
 </ul>
 <p>A typical session:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>1. tools/call nw_list_tenants  { "connector_id": "google_drive" }   # optional filter
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>2. tools/call nw_select_tenant { "tenant_id": "&lt;id from step 1&gt;" }  # returns configs
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>3. tools/call nw_select_config { "config_name": "&lt;name from step 2&gt;" }
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>4. tools/call google_drive_files_list  { "page_size": 10 }
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>1. tools/call nw_list_tenants  { "connector_id": "google_drive" }   # optional filter
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>2. tools/call nw_select_tenant { "tenant_id": "&lt;id from step 1&gt;" }  # returns configs
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>3. tools/call nw_select_config { "config_name": "&lt;name from step 2&gt;" }
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>4. tools/call google_drive_files_list  { "page_size": 10 }
 </span></code></pre></div>
 <h3 id="running-one-multi-tenant-mcp-container-under-toolhive">Running one multi-tenant MCP container under ToolHive<a class="headerlink" href="#running-one-multi-tenant-mcp-container-under-toolhive" title="Anchor link to this section">&para;</a></h3>
 <p>For the unified image over stdio, mount host <code>config/tenants.yaml</code> read-only at

@@ -805,6 +805,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2794,6 +2805,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#playground" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Playground
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3034,7 +3056,7 @@ SPDX-License-Identifier: Apache-2.0
 <tr>
 <td><strong>LLM / Agent</strong></td>
 <td><code>LLM_PROVIDER</code>, <code>GROQ_API_KEY</code> / <code>GROQ_MODEL</code>, <code>NVIDIA_API_KEY</code> / <code>NVIDIA_BASE_URL</code> / <code>NVIDIA_MODEL</code>, <code>OPENROUTER_API_KEY</code> / <code>OPENROUTER_BASE_URL</code> / <code>OPENROUTER_MODEL</code> / <code>OPENROUTER_MODELS</code>, <code>OLLAMA_BASE_URL</code> / <code>OLLAMA_MODEL</code> / <code>OLLAMA_API_KEY</code> (or other provider keys)</td>
-<td>AI agent / ToolHive / playground LLM switcher (Groq, NVIDIA, OpenRouter, local Ollama). OpenRouter free models log prompts — do not send PHI/confidential data.</td>
+<td>AI agent and ToolHive (Groq, NVIDIA, OpenRouter, local Ollama). The playground does not read these: its agents use the providers added in AI models. OpenRouter free models log prompts — do not send PHI/confidential data.</td>
 </tr>
 </tbody>
 </table>
@@ -3066,12 +3088,12 @@ SPDX-License-Identifier: Apache-2.0
 </tr>
 <tr>
 <td><code>NW_REST_PLAYGROUND_ENABLED</code></td>
-<td>Mount the interactive playground at <code>/playground/</code> and <code>/scenarios/*</code> when <code>true</code>. <strong>Off by default</strong> (checkout only: it is not in any wheel or image). The scenarios run connector actions with the server's credentials, so use it for local development with <code>NW_REST_AUTH_DISABLED=true</code></td>
+<td>Mount the local <a href="https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md">playground</a> at <code>/playground/</code> (UI, assets and <code>/playground/api/*</code>) when <code>true</code>. <strong>Off by default</strong> (checkout only: it is not in any wheel or image). <code>uv run nw playground</code> sets it for its own process</td>
 <td><code>false</code></td>
 </tr>
 <tr>
 <td><code>NW_REST_PLAYGROUND_ALLOW_WITH_AUTH</code></td>
-<td>Allow the playground to mount when REST auth is configured (<code>NW_REST_API_KEY</code> / <code>NW_REST_JWT_SECRET</code>). Without it the playground is not mounted and an error is logged. <code>/scenarios/*</code> then requires credentials; the playground UI does not send them</td>
+<td>Mount the playground even when REST auth is configured (<code>NW_REST_API_KEY</code> / <code>NW_REST_JWT_SECRET</code>). Without it the playground is not mounted and an error is logged. With it, <code>/playground/*</code> (including its API) is public on that server; auth on the other routes is unchanged. <code>nw playground --allow-with-auth</code> sets it</td>
 <td><code>false</code></td>
 </tr>
 <tr>
@@ -3250,7 +3272,7 @@ SPDX-License-Identifier: Apache-2.0
 </tr>
 <tr>
 <td><code>NW_REST_MAX_BODY_BYTES</code></td>
-<td>Max JSON body on <code>/connectors/*</code>, <code>/scenarios/*</code> and <code>/v1/*</code>, rejected before parsing</td>
+<td>Max JSON body on <code>/connectors/*</code> and <code>/v1/*</code>, rejected before parsing</td>
 <td><code>10485760</code> (10 MiB)</td>
 </tr>
 <tr>
@@ -3399,7 +3421,7 @@ shared by every caller, so one noisy identity can still exhaust it for everyone.
 </tr>
 <tr>
 <td><code>NW_API_KEYS_FILE</code></td>
-<td>JSON file of tenant-bound API keys <code>[{key_id, hash, tenant, scopes}]</code> (SHA-256 hashes), used by REST, gRPC and MCP. See <a href="../architecture/tenancy/#tenant-bound-api-keys">Tenancy</a>.</td>
+<td>JSON file of tenant-bound API keys <code>[{key_id, hash, tenant, scopes}]</code> (<code>scrypt$</code> hashes from <code>hash_api_key</code>), used by REST, gRPC and MCP. See <a href="../architecture/tenancy/#tenant-bound-api-keys">Tenancy</a>.</td>
 <td>unset</td>
 </tr>
 <tr>
@@ -3447,6 +3469,47 @@ tenant/config tools, the pin contract for embedded hosts) is described once, in
 <td><code>NW_DEBUG</code></td>
 <td>Any value except empty, <code>0</code> or <code>false</code> makes <code>nw</code> print the full traceback with an error, like <code>--debug</code>.</td>
 <td><em>(unset)</em></td>
+</tr>
+</tbody>
+</table>
+<h3 id="playground">Playground<a class="headerlink" href="#playground" title="Anchor link to this section">&para;</a></h3>
+<p>The playground server reads these variables. The mount itself is controlled by
+<code>NW_REST_PLAYGROUND_ENABLED</code> and <code>NW_REST_PLAYGROUND_ALLOW_WITH_AUTH</code> in the
+<strong>Transport &amp; binding config</strong> table. How the playground works is in
+<a href="https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md"><code>playground/README.md</code></a>.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NW_PLAYGROUND_DATA_DIR</code></td>
+<td>Folder for the playground's SQLite database (<code>playground.db</code>) and build job folders (<code>jobs/&lt;id&gt;/</code>). Delete the folder to reset the playground</td>
+<td><code>playground/.data</code></td>
+</tr>
+<tr>
+<td><code>NW_PLAYGROUND_KEEP_RUNS</code></td>
+<td>Circuit runs kept per circuit. Older runs are pruned at startup and after each run</td>
+<td><code>50</code></td>
+</tr>
+<tr>
+<td><code>NW_PLAYGROUND_KEEP_JOB_DAYS</code></td>
+<td>Days a finished build job (row and folder) is kept</td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>NW_PLAYGROUND_SECRETS_DIR</code></td>
+<td>Where <code>nw playground</code> keeps its encrypted local secret file (<code>secrets.enc</code>) and generated key (<code>secret.key</code>) when no secret store is configured (not used for that when <code>NW_SECRET_BACKEND</code> is not <code>env</code> or <code>NW_ALLOW_LOCAL_SECRET_FILE</code> is already set). Also holds <code>chat-keys.key</code>, the key that encrypts the API keys of AI model providers</td>
+<td><code>~/.node-wire/playground</code></td>
+</tr>
+<tr>
+<td><code>NW_CLAUDE_BIN</code></td>
+<td>Path to the Claude Code CLI used by Build with AI and by circuit LLM steps on a <code>claude/…</code> model</td>
+<td><code>claude</code> on <code>PATH</code></td>
 </tr>
 </tbody>
 </table>
@@ -3550,7 +3613,7 @@ requires custom composition:</p>
 <li><strong>JWT ingress auth:</strong> When using <code>NW_MCP_JWT_SECRET</code>, <code>NW_REST_JWT_SECRET</code>, or <code>NW_GRPC_JWT_SECRET</code>, set <code>NW_JWT_AUDIENCE</code> and <code>NW_JWT_ISSUER</code>. Minted tokens must include <code>exp</code>, <code>iat</code>, <code>aud</code>, and <code>iss</code> (HS256; asymmetric RS256 is not yet supported for bindings).</li>
 <li><strong>Log redaction:</strong> A platform-wide logging filter redacts PHI-like field names and values (for example <code>search_params</code>, <code>body</code>, patient identifiers). FHIR connectors log operation mode, HTTP status, and counts only—not request parameters or raw FHIR response bodies.</li>
 <li><strong>Rate limiting:</strong> The always-on global bucket is shared by every caller, so it only gives coarse DoS protection. Set <code>NW_RATE_LIMIT_PER_IDENTITY_ENABLED=true</code> to isolate callers from each other, and set <code>NW_REST_TRUSTED_PROXY_HOPS</code> to your reverse-proxy depth so the REST IP fallback is not spoofable. Full reference: <a href="#rate-limiting">Rate limiting</a>.</li>
-<li><strong>REST body size:</strong> Set <code>NW_REST_MAX_BODY_BYTES</code> (default 10 MiB) to cap JSON bodies on <code>/connectors/*</code>, <code>/scenarios/*</code> and <code>/v1/*</code> before handlers parse them. Also set <code>client_max_body_size</code> (or equivalent) on your reverse proxy for defense in depth.</li>
+<li><strong>REST body size:</strong> Set <code>NW_REST_MAX_BODY_BYTES</code> (default 10 MiB) to cap JSON bodies on <code>/connectors/*</code> and <code>/v1/*</code> before handlers parse them. Also set <code>client_max_body_size</code> (or equivalent) on your reverse proxy for defense in depth.</li>
 <li><strong>Config admin API (<code>/v1</code>):</strong> every route needs a scope in the caller's JWT <code>scopes</code> or in <code>NW_REST_API_KEY_SCOPES</code>. Config reads (including secret key names) need <code>nw:config:read</code>; config create/update/delete/set-default need <code>nw:config:write</code>; secret writes, including <code>secrets</code> sent inline with a config, need <code>nw:secrets:write</code>. <code>POST /v1/config/init</code> for one tenant (with <code>X-Tenant-ID</code>) needs <code>nw:config:write</code>; the headerless full init and <code>GET /v1/tenants</code> need <code>nw:platform:admin</code>. <code>nw:platform:admin</code> satisfies every scope; the connector wildcard <code>*</code> does not. Without admin, a caller acts only on its JWT <code>tenant_id</code>, so API keys, tenantless JWTs and single-tenant (<code>__default__</code>) writes need admin. Each change logs one <code>audit_event=config_change</code> line (principal, tenant, connector, config and the number of secret keys written; never names or values).</li>
 <li><strong>Network bindings:</strong> MCP streamable-http defaults to <code>NW_MCP_HOST=127.0.0.1</code>; set <code>0.0.0.0</code> only when intentionally exposing beyond localhost. For gRPC, set <code>NW_GRPC_TLS_CERT_PATH</code> and <code>NW_GRPC_TLS_KEY_PATH</code>, or enable <code>NW_GRPC_REQUIRE_TLS=true</code> in production to refuse plaintext startup. Terminate TLS at a reverse proxy if not terminating in-process.</li>
 </ul>
