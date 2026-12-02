@@ -32,8 +32,8 @@ export function ChatSettings({ open, onClose, model, onModel, tools, tenant, onS
       <Stack gap={8}>
         <Stack gap={4} as="section" aria-label="Model">
           <Text role="h3">Model</Text>
-          <ModelPicker kinds="connections" label="Model for this chat" value={model} onChange={onModel} />
-          <Text role="caption">Lists the models turned on in AI models.</Text>
+          <ModelPicker kinds="all" label="Model for this chat" value={model} onChange={onModel} />
+          <Text role="caption">Lists the models turned on in AI models: Claude Code and your providers.</Text>
         </Stack>
         <Stack gap={4} as="section" aria-label="Connectors the agent can use">
           <Inline gap={3} justify="between">

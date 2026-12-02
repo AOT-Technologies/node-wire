@@ -288,6 +288,9 @@ def _clean_env(env: dict[str, str]) -> dict[str, str]:
         if k.startswith(
             (
                 "NW_",
+                # .env's Anthropic settings are for providers; Claude Code would put an
+                # ANTHROPIC_API_KEY ahead of the login. A provider's key comes back via key_env.
+                "ANTHROPIC_",
                 "OPENAI",
                 "GROQ",
                 "STRIPE",

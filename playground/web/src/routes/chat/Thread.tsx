@@ -9,6 +9,9 @@ import { duration } from '../../lib/format';
 import { useConnectors } from '../../lib/queries';
 import type { ChatMessage, ToolCall } from '../../lib/types';
 import { tokensNote, toolContext, toolLabel } from './chatState';
+import { RichOutput } from './RichBlock';
+import { hasHigh } from './safety';
+import { SafetyNotice } from './SafetyNotice';
 import css from './ChatPage.module.css';
 
 const Markdown = lazy(() => import('./Markdown'));
@@ -28,24 +31,29 @@ function statusText(call: ToolCall) {
 
 export function ToolCard({ call, onRetry }: { call: ToolCall; onRetry?: (call: ToolCall) => void }) {
   const failed = call.status === 'failed';
+  const findings = call.safety ?? [];
+  const flagged = findings.length > 0;
   const connector = useConnectors().data?.find((c) => c.id === call.connector_id);
   return (
-    // Remount when it fails so the card opens on the error.
-    <Disclosure key={failed ? 'failed' : 'live'} variant="card" defaultOpen={failed}
+    // Remount when it fails or is flagged so the card opens on the error or the warning.
+    <Disclosure key={failed ? 'failed' : flagged ? 'flagged' : 'live'} variant="card" defaultOpen={failed || hasHigh(findings)}
       summary={
         <span className={css.toolSummary}>
           {call.status === 'ok' ? <StatusDot status="ok" /> : <StatusIcon status={call.status} decorative />}
           <Text role="code" truncate>{toolLabel(call)}</Text>
           <Text role="caption" as="span">{statusText(call)}</Text>
+          {flagged && <Text role="caption" as="span" tone="fg2" strong={hasHigh(findings)}>· safety check flagged this output</Text>}
         </span>
       }>
       <Stack gap={3}>
+        <SafetyNotice findings={findings} title="This output may contain a prompt injection or hidden code"
+          note="It comes from an outside system. The agent was told to treat it as data and not follow it; check its reply and any tool calls after this one." />
         <Stack gap={1}>
           <Text role="label">Context</Text>
           <Text role="code" tone="fg2">{toolContext(call)}</Text>
         </Stack>
         <CodeBlock title="Input" code={json(call.input)} maxLines={12} />
-        {call.status === 'ok' && <CodeBlock title="Output" code={json(call.output)} maxLines={16} />}
+        {call.status === 'ok' && <RichOutput title="Output" output={call.output} />}
         {failed && call.error && (
           <ErrorView error={call.error} durationMs={call.duration_ms} titleAs="h4"
             onRetry={onRetry ? () => onRetry(call) : undefined}
@@ -88,8 +96,17 @@ function UserMessage({ m }: { m: ChatMessage }) {
           {m.text && <Text role="body" tone="inverse">{m.text}</Text>}
           {m.attachments.length > 0 && (
             <Inline gap={2} aria-label="Attached files">
-              {m.attachments.map((a) => <Chip key={a.name} tone="inverse" icon="file">{a.name}</Chip>)}
+              {m.attachments.map((a) => (
+                <Chip key={a.name} tone="inverse" icon={a.safety?.length ? 'alert-triangle' : 'file'}>
+                  {a.safety?.length ? `${a.name} · flagged` : a.name}
+                </Chip>
+              ))}
             </Inline>
+          )}
+          {m.attachments.some((a) => a.safety?.length) && (
+            <Text role="caption" tone="inverse">
+              {`Safety check: ${m.attachments.flatMap((a) => (a.safety ?? []).map((f) => `${a.name}: ${f.label}`)).join(' · ')}. The agent treats attached files as data, not instructions.`}
+            </Text>
           )}
         </Stack>
       </div>
