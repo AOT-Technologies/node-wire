@@ -28,7 +28,7 @@ Run `uv run nw --help` from the repository root to list the commands:
 
 | Page | What it covers |
 |---|---|
-| [nw CLI](nw-cli.md) | The orchestrator: `gen-all`, `gen-whl`, `gen-mcp`, `docker-build`, `gen-stacklok` |
+| [nw CLI](nw-cli.md) | The orchestrator: `gen-all`, `gen-whl`, `gen-mcp`, `docker-build`, `gen-stacklok`, `playground` |
 | [nw-connector-builder](nw-connector-builder.md) | The OpenAPI → connector generator, run directly |
 | [Generator contract](nw-connector-builder-scope.md) | What the generator supports, and what it deliberately does not. This is the contract; the how-to is nw-connector-builder |
 | [Codegen behaviour](nw-connector-builder-codegen.md) | Why generated code looks the way it does — read this when output surprises you |
@@ -46,6 +46,7 @@ Run `uv run nw --help` from the repository root to list the commands:
 | Rebuild only the wheels | `nw gen-whl` | [nw CLI](nw-cli.md#nw-gen-whl) |
 | Call an existing connector, per tenant | *no CLI*: `ConnectorFactory` or the REST API | [Use a connector](../connectors.md) |
 | Write a connector by hand (SDK-style or non-REST) | *no CLI*: author `schema.py` + `logic.py` | [Build a connector](../connectors-build.md) |
+| Try connectors, chat, circuits and connector builds in a browser | `nw playground` | [nw CLI](nw-cli.md#nw-playground) |
 | Deploy an MCP server to ToolHive and drive it with an agent | *no CLI*: `thv` + the bundled agent | [ToolHive scenario](../toolhive_agent_scenario.md) |
 
 **Advanced / direct access.** `nw-connector-builder` and `nw-mcp-builder` remain supported as

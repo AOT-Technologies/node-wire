@@ -1,0 +1,29 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .shell { min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+  .shell[data-layout="full"] { height: 100vh; grid-template-rows: auto 1fr; overflow: hidden; }
+  .header {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--nw-space-4);
+    min-height: var(--nw-size-header); padding: var(--nw-space-4) var(--nw-space-8);
+    border-bottom: var(--nw-hairline) solid var(--nw-line); background: var(--nw-bg);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .logo { display: inline-flex; align-items: center; gap: var(--nw-space-2); text-decoration: none; color: var(--nw-fg); }
+  .mark { flex-shrink: 0; color: var(--nw-fg); }
+  .wordmark { font: 700 var(--nw-text-18)/1 var(--nw-font-display); }
+  .divider { width: 1px; height: var(--nw-space-5); background: var(--nw-line-2); }
+  .nav { display: flex; gap: var(--nw-space-1); }
+  .navLink {
+    display: inline-flex; align-items: center; min-height: var(--nw-control-h); padding: 0 var(--nw-space-4);
+    border-radius: var(--nw-radius-pill); font: var(--nw-role-small); font-size: var(--nw-text-14); font-weight: 500; text-decoration: none; color: var(--nw-muted);
+  }
+  .navLink[aria-current="page"] { background: var(--nw-sunken); color: var(--nw-fg); font-weight: 600; }
+  .iconLink {
+    display: inline-flex; align-items: center; justify-content: center; width: var(--nw-control-h); height: var(--nw-control-h);
+    border-radius: var(--nw-radius-round); color: var(--nw-fg);
+  }
+  .main { min-width: 0; min-height: 0; outline: none; }
+  .shell[data-layout="page"] .main { width: 100%; max-width: var(--nw-size-content); margin: 0 auto; padding: var(--nw-space-12) var(--nw-space-10) var(--nw-space-16); }
+  .footer { border-top: var(--nw-hairline) solid var(--nw-line); padding: var(--nw-space-5) var(--nw-space-8); }
+}

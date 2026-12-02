@@ -12,6 +12,7 @@ Tests that assert authentication behavior override these env vars.
 from __future__ import annotations
 
 import os
+import tempfile
 import importlib
 import warnings
 from pathlib import Path
@@ -26,8 +27,14 @@ os.environ["NW_ALLOWED_CONNECTORS"] = (
 )
 # Skip REST bind dotenv so repo `.env` cannot override the allowlist above during collection/import.
 os.environ["NW_REST_LOAD_DOTENV"] = "false"
-# The playground is opt-in; the tests that drive /scenarios need it mounted at import time.
+# The playground is opt-in; the tests that drive /playground/api need it mounted at import time.
 os.environ["NW_REST_PLAYGROUND_ENABLED"] = "true"
+# Playground state (SQLite + job folders) goes to a throwaway folder, never the checkout.
+os.environ.setdefault("NW_PLAYGROUND_DATA_DIR", tempfile.mkdtemp(prefix="nw-playground-test-"))
+# Chat model keys are encrypted with a key file in this folder; never the real ~/.node-wire.
+os.environ.setdefault(
+    "NW_PLAYGROUND_SECRETS_DIR", tempfile.mkdtemp(prefix="nw-playground-secrets-")
+)
 # Keep the key present (empty) so later load_dotenv(override=False) cannot inject a local
 # `.env` value like google_user_oauth before collection-time factory.load().
 os.environ["GOOGLE_DRIVE_AUTH_PROVIDER"] = ""

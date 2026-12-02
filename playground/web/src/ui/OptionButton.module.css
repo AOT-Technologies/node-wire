@@ -1,0 +1,23 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .option {
+    display: flex;
+    align-items: center;
+    gap: var(--nw-space-2);
+    width: 100%;
+    min-height: calc(var(--nw-control-h) + var(--nw-space-2));
+    padding: 0 var(--nw-space-4);
+    border: var(--nw-hairline) solid var(--nw-control);
+    border-radius: var(--nw-radius-control);
+    background: transparent;
+    color: var(--nw-fg);
+    font-family: var(--nw-font-ui);
+    font-size: var(--nw-text-14);
+    text-align: left;
+    cursor: pointer;
+  }
+  .option[aria-pressed="true"] { border-color: var(--nw-fg); background: var(--nw-sunken); }
+  .option[data-variant="add"] { min-height: var(--nw-control-h); justify-content: center; border-style: dashed; }
+  .option:disabled { cursor: not-allowed; opacity: 0.55; }
+}

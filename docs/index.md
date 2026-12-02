@@ -46,7 +46,7 @@ export NW_REST_AUTH_DISABLED=true   # local dev only — otherwise /connectors/*
 MODE=API uv run node-wire
 ```
 
-Open [http://localhost:8000/docs](http://localhost:8000/docs) for the Swagger UI, or the [playground](http://localhost:8000/playground/) for interactive connector demos.
+Open [http://localhost:8000/docs](http://localhost:8000/docs) for the Swagger UI. To try connectors in a browser instead, run `uv run nw playground` (needs Node 22+ and pnpm); see the [playground guide](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md).
 
 To generate a connector from an OpenAPI spec instead, use `nw gen-all`. The following recording shows a trial run on the Swagger Petstore spec:
 

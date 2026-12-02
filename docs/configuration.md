@@ -44,7 +44,7 @@ Each connector reads its credentials from the following variables:
 | **n8n** | `N8N_API_KEY` (`instance_url` is set in `connectors.yaml`) | n8n public API and workflow webhooks |
 | **Stripe** | `STRIPE_BASIC_AUTH` | Stripe payments |
 | **Salesforce** | `SALESFORCE_INSTANCE_URL`, `SALESFORCE_TOKEN_URL`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, `SALESFORCE_REFRESH_TOKEN` | Salesforce CRM integration |
-| **LLM / Agent** | `LLM_PROVIDER`, `GROQ_API_KEY` / `GROQ_MODEL`, `NVIDIA_API_KEY` / `NVIDIA_BASE_URL` / `NVIDIA_MODEL`, `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` / `OPENROUTER_MODEL` / `OPENROUTER_MODELS`, `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_API_KEY` (or other provider keys) | AI agent / ToolHive / playground LLM switcher (Groq, NVIDIA, OpenRouter, local Ollama). OpenRouter free models log prompts — do not send PHI/confidential data. |
+| **LLM / Agent** | `LLM_PROVIDER`, `GROQ_API_KEY` / `GROQ_MODEL`, `NVIDIA_API_KEY` / `NVIDIA_BASE_URL` / `NVIDIA_MODEL`, `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` / `OPENROUTER_MODEL` / `OPENROUTER_MODELS`, `OLLAMA_BASE_URL` / `OLLAMA_MODEL` / `OLLAMA_API_KEY` (or other provider keys) | AI agent and ToolHive (Groq, NVIDIA, OpenRouter, local Ollama). The playground does not read these: its agents use the providers added in AI models. OpenRouter free models log prompts — do not send PHI/confidential data. |
 
 ### Transport & binding config
 
@@ -55,8 +55,8 @@ The following variables control how each binding listens and who may call it:
 | `MODE` | Execution mode (`API` or `GRPC`). There is no working `MODE=MCP` — that value starts a stub process (`McpServer()` then an infinite sleep loop, no JSON-RPC handling) left over from an early proof of concept. Run MCP via `python -m agents.mcp_entrypoint` instead (see [MCP overview](mcp.md#which-mcp-path)). | `API` |
 | `PORT` | Port for the REST API | `8000` |
 | `NW_REST_HOST` | REST API bind address | `127.0.0.1` |
-| `NW_REST_PLAYGROUND_ENABLED` | Mount the interactive playground at `/playground/` and `/scenarios/*` when `true`. **Off by default** (checkout only: it is not in any wheel or image). The scenarios run connector actions with the server's credentials, so use it for local development with `NW_REST_AUTH_DISABLED=true` | `false` |
-| `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH` | Allow the playground to mount when REST auth is configured (`NW_REST_API_KEY` / `NW_REST_JWT_SECRET`). Without it the playground is not mounted and an error is logged. `/scenarios/*` then requires credentials; the playground UI does not send them | `false` |
+| `NW_REST_PLAYGROUND_ENABLED` | Mount the local [playground](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md) at `/playground/` (UI, assets and `/playground/api/*`) when `true`. **Off by default** (checkout only: it is not in any wheel or image). `uv run nw playground` sets it for its own process | `false` |
+| `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH` | Mount the playground even when REST auth is configured (`NW_REST_API_KEY` / `NW_REST_JWT_SECRET`). Without it the playground is not mounted and an error is logged. With it, `/playground/*` (including its API) is public on that server; auth on the other routes is unchanged. `nw playground --allow-with-auth` sets it | `false` |
 | `NW_MCP_TRANSPORT` | MCP transport mode (`stdio` or `streamable-http`) | `stdio` |
 | `NW_MCP_HOST` | MCP streamable-http bind address | `127.0.0.1` |
 | `NW_MCP_PORT` | Port for streamable-http MCP | `8081` |
@@ -97,7 +97,7 @@ Defaults in the following table are the values in code, not recommendations — 
 | `NW_MCP_JWT_SECRET` | HS256 secret for MCP JWT ingress auth | _(unset)_ |
 | `NW_GRPC_JWT_SECRET` | HS256 secret for gRPC JWT ingress auth | _(unset)_ |
 | `NW_REST_LOAD_DOTENV` | Load `.env` from disk at startup. Set `false` in production | `true` |
-| `NW_REST_MAX_BODY_BYTES` | Max JSON body on `/connectors/*`, `/scenarios/*` and `/v1/*`, rejected before parsing | `10485760` (10 MiB) |
+| `NW_REST_MAX_BODY_BYTES` | Max JSON body on `/connectors/*` and `/v1/*`, rejected before parsing | `10485760` (10 MiB) |
 | `NW_REST_TRUSTED_PROXY_HOPS` | Number of reverse proxies in front of the app, so REST's client-IP fallback cannot be spoofed via `X-Forwarded-For`. `0` ignores the header | `0` |
 
 ### Rate limiting
@@ -144,7 +144,7 @@ The following variables control tenant resolution:
 | `NW_ALLOW_LOCAL_SECRET_FILE` | `true` enables the encrypted local secret file (development). Without a secret store, `/v1` secret writes fail with 400. See [Tenancy](architecture/tenancy.md#where-tenant-secrets-are-stored). | `false` |
 | `NW_LOCAL_SECRET_KEY` | Fernet key that encrypts the local secret file. Required with `NW_ALLOW_LOCAL_SECRET_FILE`. | unset |
 | `NW_LOCAL_SECRET_FILE` | Absolute path of the local secret file, outside the source tree. Required with `NW_ALLOW_LOCAL_SECRET_FILE`. | unset |
-| `NW_API_KEYS_FILE` | JSON file of tenant-bound API keys `[{key_id, hash, tenant, scopes}]` (SHA-256 hashes), used by REST, gRPC and MCP. See [Tenancy](architecture/tenancy.md#tenant-bound-api-keys). | unset |
+| `NW_API_KEYS_FILE` | JSON file of tenant-bound API keys `[{key_id, hash, tenant, scopes}]` (`scrypt$` hashes from `hash_api_key`), used by REST, gRPC and MCP. See [Tenancy](architecture/tenancy.md#tenant-bound-api-keys). | unset |
 | `NW_TRUSTED_TENANT_HEADER` | `true` when an authenticating gateway sets the tenant header, so tenant-less credentials may use it. Required for the shared API key in multi-tenant mode unless `NW_API_KEYS_FILE` is set. | `false` |
 | `NW_TENANTS_PATH` | Path to the YAML file that persists runtime named configs + tenant secret overlays (`config/tenants.yaml` by default; gitignored). Loaded by REST, gRPC, and standalone MCP (`McpServer` / `agents.mcp_entrypoint`) at startup. | `config/tenants.yaml` |
 | `NW_MCP_ALLOWED_TENANTS` | Comma-separated tenant ids the MCP server may list or select. Empty = all tenants that have configs. | _(unset)_ |
@@ -162,6 +162,21 @@ The `nw` CLI reads these variables:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `NW_DEBUG` | Any value except empty, `0` or `false` makes `nw` print the full traceback with an error, like `--debug`. | _(unset)_ |
+
+### Playground
+
+The playground server reads these variables. The mount itself is controlled by
+`NW_REST_PLAYGROUND_ENABLED` and `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH` in the
+**Transport & binding config** table. How the playground works is in
+[`playground/README.md`](https://github.com/AOT-Technologies/node-wire/blob/main/playground/README.md).
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `NW_PLAYGROUND_DATA_DIR` | Folder for the playground's SQLite database (`playground.db`) and build job folders (`jobs/<id>/`). Delete the folder to reset the playground | `playground/.data` |
+| `NW_PLAYGROUND_KEEP_RUNS` | Circuit runs kept per circuit. Older runs are pruned at startup and after each run | `50` |
+| `NW_PLAYGROUND_KEEP_JOB_DAYS` | Days a finished build job (row and folder) is kept | `30` |
+| `NW_PLAYGROUND_SECRETS_DIR` | Where `nw playground` keeps its encrypted local secret file (`secrets.enc`) and generated key (`secret.key`) when no secret store is configured (not used for that when `NW_SECRET_BACKEND` is not `env` or `NW_ALLOW_LOCAL_SECRET_FILE` is already set). Also holds `chat-keys.key`, the key that encrypts the API keys of AI model providers | `~/.node-wire/playground` |
+| `NW_CLAUDE_BIN` | Path to the Claude Code CLI used by Build with AI and by circuit LLM steps on a `claude/…` model | `claude` on `PATH` |
 
 ---
 
@@ -248,7 +263,7 @@ export GOOGLE_DRIVE_SA_JSON=$(cat /path/to/service_account.json)
 - **JWT ingress auth:** When using `NW_MCP_JWT_SECRET`, `NW_REST_JWT_SECRET`, or `NW_GRPC_JWT_SECRET`, set `NW_JWT_AUDIENCE` and `NW_JWT_ISSUER`. Minted tokens must include `exp`, `iat`, `aud`, and `iss` (HS256; asymmetric RS256 is not yet supported for bindings).
 - **Log redaction:** A platform-wide logging filter redacts PHI-like field names and values (for example `search_params`, `body`, patient identifiers). FHIR connectors log operation mode, HTTP status, and counts only—not request parameters or raw FHIR response bodies.
 - **Rate limiting:** The always-on global bucket is shared by every caller, so it only gives coarse DoS protection. Set `NW_RATE_LIMIT_PER_IDENTITY_ENABLED=true` to isolate callers from each other, and set `NW_REST_TRUSTED_PROXY_HOPS` to your reverse-proxy depth so the REST IP fallback is not spoofable. Full reference: [Rate limiting](#rate-limiting).
-- **REST body size:** Set `NW_REST_MAX_BODY_BYTES` (default 10 MiB) to cap JSON bodies on `/connectors/*`, `/scenarios/*` and `/v1/*` before handlers parse them. Also set `client_max_body_size` (or equivalent) on your reverse proxy for defense in depth.
+- **REST body size:** Set `NW_REST_MAX_BODY_BYTES` (default 10 MiB) to cap JSON bodies on `/connectors/*` and `/v1/*` before handlers parse them. Also set `client_max_body_size` (or equivalent) on your reverse proxy for defense in depth.
 - **Config admin API (`/v1`):** every route needs a scope in the caller's JWT `scopes` or in `NW_REST_API_KEY_SCOPES`. Config reads (including secret key names) need `nw:config:read`; config create/update/delete/set-default need `nw:config:write`; secret writes, including `secrets` sent inline with a config, need `nw:secrets:write`. `POST /v1/config/init` for one tenant (with `X-Tenant-ID`) needs `nw:config:write`; the headerless full init and `GET /v1/tenants` need `nw:platform:admin`. `nw:platform:admin` satisfies every scope; the connector wildcard `*` does not. Without admin, a caller acts only on its JWT `tenant_id`, so API keys, tenantless JWTs and single-tenant (`__default__`) writes need admin. Each change logs one `audit_event=config_change` line (principal, tenant, connector, config and the number of secret keys written; never names or values).
 - **Network bindings:** MCP streamable-http defaults to `NW_MCP_HOST=127.0.0.1`; set `0.0.0.0` only when intentionally exposing beyond localhost. For gRPC, set `NW_GRPC_TLS_CERT_PATH` and `NW_GRPC_TLS_KEY_PATH`, or enable `NW_GRPC_REQUIRE_TLS=true` in production to refuse plaintext startup. Terminate TLS at a reverse proxy if not terminating in-process.
 

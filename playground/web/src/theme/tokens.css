@@ -1,0 +1,119 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Theme-independent tokens. Screens use the roles below, never raw values. */
+@layer tokens {
+  @font-face { font-family: "Inter Tight"; font-weight: 700; font-style: normal; font-display: swap; src: url("./fonts/inter-tight-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 400; font-style: normal; font-display: swap; src: url("./fonts/poppins-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 500; font-style: normal; font-display: swap; src: url("./fonts/poppins-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 600; font-style: normal; font-display: swap; src: url("./fonts/poppins-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Poppins"; font-weight: 700; font-style: normal; font-display: swap; src: url("./fonts/poppins-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 600; font-style: normal; font-display: swap; src: url("./fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+
+  :root {
+    --nw-space-1: 4px;
+    --nw-space-2: 8px;
+    --nw-space-3: 12px;
+    --nw-space-4: 16px;
+    --nw-space-5: 20px;
+    --nw-space-6: 24px;
+    --nw-space-8: 32px;
+    --nw-space-10: 40px;
+    --nw-space-12: 48px;
+    --nw-space-16: 64px;
+    --nw-space-24: 96px;
+
+    --nw-text-11: 11px;
+    --nw-text-12: 12px;
+    --nw-text-13: 13px;
+    --nw-text-14: 14px;
+    --nw-text-15: 15px;
+    --nw-text-18: 18px;
+    --nw-text-24: 24px;
+    --nw-text-30: 30px;
+    --nw-text-44: 44px;
+    --nw-text-88: 88px;
+
+    /* Display face is one token: Aron replaces Inter Tight here once licensed. */
+    --nw-font-display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+    --nw-font-ui: "Poppins", "Helvetica Neue", Arial, sans-serif;
+    --nw-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Type roles */
+    --nw-role-display: 700 var(--nw-text-88)/0.95 var(--nw-font-display);
+    --nw-role-h1: 700 var(--nw-text-44)/1.05 var(--nw-font-display);
+    --nw-role-h2: 600 var(--nw-text-30)/1.15 var(--nw-font-display);
+    --nw-role-h3: 600 var(--nw-text-18)/1.3 var(--nw-font-ui);
+    --nw-role-body: 400 var(--nw-text-15)/1.55 var(--nw-font-ui);
+    --nw-role-small: 400 var(--nw-text-13)/1.5 var(--nw-font-ui);
+    --nw-role-caption: 400 var(--nw-text-12)/1.45 var(--nw-font-ui);
+    --nw-role-label: 600 var(--nw-text-12)/1.3 var(--nw-font-mono);
+    --nw-role-code: 400 var(--nw-text-13)/1.55 var(--nw-font-mono);
+
+    --nw-radius-pill: 999px;
+    --nw-radius-control: 10px;
+    --nw-radius-card: 16px;
+    --nw-radius-hero: 24px;
+    --nw-radius-round: 50%;
+
+    --nw-control-h: 44px;
+    --nw-control-h-sm: 32px;
+    --nw-hairline: 1px;
+    --nw-control-border: 1.5px;
+    --nw-focus-width: 2px;
+    --nw-focus-offset: 2px;
+
+    /* Fixed sizes used by layouts (named, so screens never write raw px) */
+    --nw-size-icon-sm: 16px;
+    --nw-size-icon: 20px;
+    --nw-size-icon-lg: 24px;
+    --nw-size-tile: 44px;
+    --nw-size-tile-sm: 24px;
+    --nw-size-header: 88px;
+    --nw-size-rail: 264px;
+    --nw-size-panel: 360px;
+    --nw-size-content: 1280px;
+    --nw-size-prose: 720px;
+    --nw-size-dialog: 560px;
+    --nw-size-node-w: 200px;
+    --nw-size-node-h: 76px;
+    --nw-size-dot: 8px;
+    /* Component library (ui/) */
+    --nw-size-control-xs: 24px;   /* inline icon buttons, step numbers */
+    --nw-size-check: 20px;        /* checkbox box, radio ring */
+    --nw-size-switch-w: 44px;
+    --nw-size-switch-h: 26px;
+    --nw-size-switch-sm-w: 34px;
+    --nw-size-switch-sm-h: 20px;
+    --nw-size-grid-card: 280px;   /* Grid min="card" */
+    --nw-size-grid-tile: 200px;   /* Grid min="tile" */
+    --nw-size-grid-narrow: 140px; /* Grid min="narrow" */
+    --nw-size-col-xs: 48px;       /* DataTable column widths */
+    --nw-size-col-sm: 96px;
+    --nw-size-col-md: 160px;
+    --nw-size-col-lg: 240px;
+    --nw-size-log-sm: 160px;      /* LiveLog / CodeBlock max heights */
+    --nw-size-log-md: 280px;
+    --nw-size-log-lg: 440px;
+    --nw-size-pop-sm: 240px;      /* Popover / Combobox widths */
+    --nw-size-pop-md: 320px;
+    --nw-size-pop-lg: 420px;
+    --nw-size-pop-max-h: 360px;
+    --nw-size-dialog-lg: 760px;
+    --nw-size-input-min: 120px;   /* smallest useful text input */
+
+    --nw-dur-fast: 120ms;
+    --nw-dur-base: 200ms;
+    --nw-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    /* Keyframe names (defined in base.css). CSS Modules rename a keyframe name written directly
+       in a module's animation, so modules use these variables instead. */
+    --nw-anim-spin: nw-spin;
+    --nw-anim-dash: nw-dash;
+    --nw-anim-fade-in: nw-fade-in;
+
+    --nw-icon-stroke: 1.8;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root { --nw-dur-fast: 0ms; --nw-dur-base: 0ms; }
+  }
+}

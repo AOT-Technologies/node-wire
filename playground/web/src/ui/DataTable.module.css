@@ -1,0 +1,36 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .wrap { width: 100%; overflow-x: auto; }
+  .table { width: 100%; border-collapse: collapse; font-size: var(--nw-text-14); }
+  .th {
+    padding: var(--nw-space-3) var(--nw-space-1);
+    border-top: var(--nw-hairline) solid var(--nw-line);
+    border-bottom: var(--nw-hairline) solid var(--nw-line);
+    font: var(--nw-role-label);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--nw-muted);
+    text-align: start;
+    white-space: nowrap;
+  }
+  .td {
+    padding: var(--nw-space-4) var(--nw-space-1);
+    border-bottom: var(--nw-hairline) solid var(--nw-line);
+    vertical-align: middle;
+    text-align: start;
+    font-weight: 400;
+    color: var(--nw-fg);
+  }
+  th.td { font-weight: 600; }
+  .table[data-density="sm"] .td { padding: var(--nw-space-2) var(--nw-space-1); font-size: var(--nw-text-13); }
+  [data-align="end"]:is(.th, .td) { text-align: end; }
+  [data-width="xs"]:is(.th, .td) { width: var(--nw-size-col-xs); }
+  [data-width="sm"]:is(.th, .td) { width: var(--nw-size-col-sm); }
+  [data-width="md"]:is(.th, .td) { width: var(--nw-size-col-md); }
+  [data-width="lg"]:is(.th, .td) { width: var(--nw-size-col-lg); }
+  .tr[data-muted="true"] .td { color: var(--nw-muted); }
+  .tr[data-clickable="true"] { cursor: pointer; }
+  .empty { padding: var(--nw-space-8) var(--nw-space-1); text-align: center; color: var(--nw-muted); border-bottom: var(--nw-hairline) solid var(--nw-line); }
+}

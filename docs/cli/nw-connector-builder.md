@@ -235,6 +235,7 @@ uv run --directory nw-connector-builder nw-connector-builder mcp --help
 | Recursion | `$ref` cycles are cut where they close (see [recursive schemas](nw-connector-builder-codegen.md#recursive-schemas)) |
 | Validation | Resolved with `prance` + validated with `openapi-spec-validator`. When the whole document fails, each operation and component is validated on its own; the invalid ones are removed (operations soft-dropped with `invalid OpenAPI: <reason>`, components named in `notes`) and the rest is validated again. Anything still invalid fails the build |
 | Draft-4 repair | Constructs JSON Schema draft-4 allows but OpenAPI 3.0 forbids are rewritten before validation, not rejected (see [Codegen behaviour](nw-connector-builder-codegen.md#draft-4-repair)) |
+| Mismatched defaults | A schema `default` that doesn't validate against its own schema is dropped, not fatal (see [Codegen behaviour](nw-connector-builder-codegen.md#defaults-that-dont-match-their-schema)) |
 | Base URL | From `--base-url`, else the first `servers[]` entry with variables at their defaults. A relative server URL, or no `servers`, is resolved against the spec's URL when it was fetched over HTTP(S); for a local file it hard-fails (pass `--base-url`). Swagger 2.0: `schemes` prefers `https`, and a missing `host` means the host the spec came from |
 
 ## Auth mapping
@@ -260,8 +261,8 @@ the connector never POSTs to a token endpoint.
 
 **A spec that declares no auth at all** (GitHub's REST description is one) would build an
 anonymous connector that never sends a credential. Pass `--auth bearer`, `--auth header:<name>`
-or `--auth query:<name>` to declare the scheme the API really uses; it then maps like the table
-above (`<ID>_TOKEN` or `<ID>_API_KEY`), and the report's `notes` say it came from `--auth`.
+or `--auth query:<name>` to declare the scheme the API really uses; it then maps like the preceding
+table (`<ID>_TOKEN` or `<ID>_API_KEY`), and the report's `notes` say it came from `--auth`.
 `--auth` is refused when the spec declares any scheme, so it can never contradict one.
 
 `oauth2` and `openIdConnect` become a **host-supplied** bearer: Node Wire presents

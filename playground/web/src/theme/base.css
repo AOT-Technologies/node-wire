@@ -1,0 +1,37 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer tokens, theme, base, components, app;
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body, #root { margin: 0; min-height: 100%; }
+  body {
+    font: var(--nw-role-body);
+    background: var(--nw-bg);
+    color: var(--nw-fg);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3, h4, p, ul, ol, pre, figure { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  a { color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  img, svg { display: block; }
+  code, pre, kbd { font-family: var(--nw-font-mono); }
+  /* One focus ring for every control. */
+  :focus-visible { outline: var(--nw-focus-width) solid var(--nw-focus); outline-offset: var(--nw-focus-offset); }
+  /* One hover tint, opt-in via [data-control]. */
+  [data-control]:hover:not(:disabled):not([aria-disabled="true"]) { box-shadow: inset 0 0 0 999px var(--nw-hover); }
+  ::placeholder { color: var(--nw-muted); opacity: 1; }
+  ::selection { background: var(--nw-inv-bg); color: var(--nw-inv-fg); }
+  .nw-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @keyframes nw-spin { to { transform: rotate(360deg); } }
+  @keyframes nw-dash { to { stroke-dashoffset: -20; } }
+  @keyframes nw-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}

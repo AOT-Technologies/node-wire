@@ -49,7 +49,12 @@ exposure: github: 9 of 1239 actions (DELETE 1, GET 4, PATCH 1, POST 2, PUT 1)
 
 ## What a hidden action looks like
 
-Hiding is enforced in two places. **Listings** leave it out, so clients never see it: no REST route (and none in `/openapi.json` or the playground), no MCP tool in `tools/list`, no hit in `nw_search_tools`, no tool in a stacklok server. **The call check** in the shared `invoke()` refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.
+Hiding is enforced in two places. **Listings** leave it out, so clients never see it: no REST route (and none in `/openapi.json`), no MCP tool in `tools/list`, no hit in `nw_search_tools`, no tool in a stacklok server. **The call check** in the shared `invoke()` refuses it anyway, before the connector is created, so a guessed name or a stale client cannot reach it.
+
+The local playground is the one exception, on purpose: it is a developer tool for a checkout. Its
+connector Docs tab lists hidden actions labelled "hidden by profile <name>", and its **Try it** form
+and circuit steps can still run them, because they call the connector directly instead of going
+through `invoke()`. Playground Chat uses the MCP tools, so it never sees hidden actions.
 
 | Surface | A call to a hidden action |
 |---|---|
@@ -88,7 +93,7 @@ There is no search selector. Keyword search ranks actions, and a ranking can shi
 
 ## In the build pipeline
 
-- `nw gen-all` re-expands the profiles of the connector it just regenerated (the **Exposure profiles** stage) and reports each file it updated.
+- `nw gen-all` re-expands the profiles of the connector it regenerated (the **Exposure profiles** stage) and reports each file it updated.
 - `nw gen-mcp` and `nw docker-build` refuse to build when a profile is stale and tell you to run `nw expose resolve <connector_id>`. `docker-build` also refuses a generated host whose copied profiles differ from `expose/<connector_id>/`; regenerate it with `nw gen-mcp --connector-id <id> --force-output`.
 - The generated MCP host and `nw gen-stacklok` servers copy `expose/<connector_id>/` to `/app/expose/` in the image. You still choose the profile at run time with `NW_EXPOSE_PROFILE`; the image default is every action.
 - CI runs `nw expose resolve --check`, so a connector upgrade that changes a selector's result fails the build until the profile is re-resolved and reviewed.

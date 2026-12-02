@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 build/
+# The playground's Build screens are source, not build output.
+!playground/web/src/routes/build/
 .pytest_cache
 .mypy_cache/
 .ruff_cache/
@@ -83,6 +85,7 @@ nw-stacklok-builder/scoping/*/analyze.json
 nw-stacklok-builder/scoping/*/spec-analysis.md
 nw-stacklok-builder/scoping/*/tool-scoping.md
 .claude/skills/ai-scoping
+.claude/skills/build-node-wire-connector
 .claude/agents/spec-analyzer.md
 .claude/agents/endpoint-scoper.md
 .gemini/skills/ai-scoping

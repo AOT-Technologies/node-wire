@@ -6,9 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import threading
-from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, Dict
 
 import os
 import sys
@@ -16,7 +14,6 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 
 # Production: set NW_REST_LOAD_DOTENV=false to rely on injected env only (no .env file).
@@ -28,7 +25,6 @@ from bindings.factory import ConnectorFactory
 from bindings.invoke import ActionNotExposed, ConnectorNotExposed, build_exposure, invoke
 from node_wire_runtime.connector_registry import auto_register
 from node_wire_runtime.manifest import build_manifest
-from node_wire_runtime.tenant_persistence import REQUIRED_SECRETS_BY_CONNECTOR
 from node_wire_runtime import ConnectorResponse
 from node_wire_runtime.errors import ErrorCode, NodeWireError, http_status, reject
 from node_wire_runtime.exposure import ActionExposure
@@ -97,44 +93,12 @@ def _rest_auth_configured() -> bool:
     return bool(os.environ.get("NW_REST_API_KEY") or os.environ.get("NW_REST_JWT_SECRET"))
 
 
-_HTTP_VERBS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-
-
-def _http_method(connector_cls: Any, action: str) -> Optional[str]:
-    # Simplified: generated REST actions call execute_rest(method="GET", ...), so the verb is a
-    # constant of the action's code. No schema field carries it; hand-written connectors have
-    # none of these constants and get no badge.
-    meta = connector_cls.sdk_action_metas().get(action)
-    code = getattr(getattr(connector_cls, meta.fn_name, None), "__code__", None) if meta else None
-    found = _HTTP_VERBS & set(code.co_consts if code else ())
-    return next(iter(found)) if len(found) == 1 else None
-
-
-# Simplified: building the schema of every action takes about 3 s for 2,400 of them, and the result only
-# changes with the set of connector classes, which is fixed for the life of the process. So it is built once
-# (per set) and reused; the lock keeps a request that arrives during the warm-up from building it again.
-_playground_manifest_cache: Dict[Any, List[Dict[str, Any]]] = {}
-_playground_manifest_lock = threading.Lock()
-
-
-def _playground_manifest(connectors: List[Any]) -> List[Dict[str, Any]]:
-    key = tuple((c.connector_id, type(c)) for c in connectors)
-    with _playground_manifest_lock:
-        found = _playground_manifest_cache.get(key)
-        if found is None:
-            found = _playground_manifest_cache[key] = build_manifest(connectors)
-        return found
-
-
-def _warm_playground_manifest() -> None:
-    try:
-        _playground_manifest(get_factory().list_for_protocol("rest"))
-    except Exception:  # noqa: BLE001  # a failed warm-up only means the first page load builds it
-        logger.warning("Playground connector list warm-up failed", exc_info=True)
-
-
 def _mount_playground(app: FastAPI) -> None:
-    """Attach scenario API routes and static UI when playground is available."""
+    """Mount the local playground (``/playground/`` UI, assets and ``/playground/api/*``).
+
+    Opt-in (``NW_REST_PLAYGROUND_ENABLED``) and checkout-only; refused when REST auth is
+    configured unless ``NW_REST_PLAYGROUND_ALLOW_WITH_AUTH`` is also set.
+    """
     if not _playground_enabled():
         logger.info(
             "REST playground disabled",
@@ -148,82 +112,30 @@ def _mount_playground(app: FastAPI) -> None:
         logger.error(
             "REST playground NOT mounted: REST authentication is configured. "
             "Set NW_REST_PLAYGROUND_ALLOW_WITH_AUTH=true to mount it anyway "
-            "(/scenarios then requires credentials)."
+            "(its API is then public on this server)."
         )
         return
 
-    playground_dir = _REPO_ROOT / "playground"
     if str(_REPO_ROOT) not in sys.path:
         sys.path.append(str(_REPO_ROOT))
-
     try:
-        from playground.scenarios import router as scenarios_router  # noqa: E402
+        from playground.api import mount  # noqa: E402
     except ImportError as exc:
         logger.warning(
-            "Playground directory present but scenarios module could not be imported; skipping",
+            "Playground directory present but its API could not be imported; skipping",
             extra={"error": str(exc)},
         )
         return
 
-    app.include_router(scenarios_router)
+    # Looked up on each call, not bound now, so a patched get_factory/get_exposure (tests) is
+    # the one the playground sees too.
+    def factory() -> Any:
+        return get_factory()
 
-    # Playground feature-flags endpoint: lets the UI query server-side config.
-    from node_wire_runtime.identity import is_multitenancy_enabled
+    def exposure() -> Any:
+        return get_exposure()
 
-    @app.get("/playground/feature-flags", tags=["playground"], include_in_schema=False)
-    async def playground_feature_flags() -> Dict[str, Any]:
-        return {"multitenancy_enabled": is_multitenancy_enabled()}
-
-    @app.get("/playground/connectors", tags=["playground"], include_in_schema=False)
-    async def playground_connectors() -> Dict[str, Dict[str, Any]]:
-        # Simplified: every action's input schema in one response (about 3 MB for 2,400 actions).
-        # Fine for a local-only tool, so no per-action route; the schemas are built once, off the loop.
-        factory = get_factory()
-        connectors: Dict[str, Dict[str, Any]] = {}
-        rest = factory.list_for_protocol("rest")
-        classes = {c.connector_id: type(c) for c in rest}
-        exposure = get_exposure()
-        for entry in await asyncio.to_thread(_playground_manifest, rest):
-            cid = entry["connector_id"]
-            if not exposure.allows(cid, entry["action"]):
-                continue
-            record = connectors.setdefault(
-                cid,
-                {
-                    "actions": [],
-                    # Names and templates only, never values: the Add config dialog (multitenancy).
-                    "config_template": factory.config_template(cid),
-                    "secret_names": list(REQUIRED_SECRETS_BY_CONNECTOR.get(cid) or []),
-                },
-            )
-            record["actions"].append(
-                {
-                    "action": entry["action"],
-                    "input_schema": entry["input_schema"],
-                    "method": _http_method(classes[cid], entry["action"]),
-                }
-            )
-        return connectors
-
-    app.mount(
-        "/playground",
-        StaticFiles(directory=str(playground_dir), html=True),
-        name="playground",
-    )
-
-    # Build the connector list in the background when the server starts, so the first page load is fast too.
-    server_lifespan = app.router.lifespan_context
-
-    @asynccontextmanager
-    async def lifespan_with_warm_up(a: Any) -> AsyncIterator[Any]:
-        async with server_lifespan(a) as state:
-            warm_up = asyncio.get_running_loop().run_in_executor(None, _warm_playground_manifest)
-            try:
-                yield state
-            finally:
-                warm_up.cancel()
-
-    app.router.lifespan_context = lifespan_with_warm_up
+    mount(app, factory_getter=factory, exposure_getter=exposure)
     logger.info("REST playground mounted at /playground")
 
 
@@ -262,7 +174,7 @@ check_scope_policy_config()
 check_tenancy_config(("NW_REST_API_KEY",))
 FastAPIInstrumentor.instrument_app(app)
 _max_body_bytes = int(os.environ.get("NW_REST_MAX_BODY_BYTES", "10485760"))
-# Body limit runs outermost (added last); auth is next; protects /connectors/*, /scenarios/*, /v1/*.
+# Body limit runs outermost (added last); auth is next; protects /connectors/* and /v1/*.
 app.add_middleware(RestAuthMiddleware)
 app.add_middleware(MaxBodySizeMiddleware, max_body_bytes=_max_body_bytes)
 

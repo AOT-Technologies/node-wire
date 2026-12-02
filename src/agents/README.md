@@ -49,7 +49,7 @@ A modular factory system supporting diverse LLM backends:
 - **OpenRouter**: OpenAI-compatible endpoint; playground catalog defaults to
   `poolside/laguna-s-2.1:free`, `liquid/lfm-2.5-2.6b:free`,
   `nex-agi/nex-n2.5-pro:free`, and `inclusionai/ling-3.0-flash-fin:free`.
-- **Ollama**: Local OpenAI-compatible endpoint (playground **+ Add local model**).
+- **Ollama**: Local OpenAI-compatible endpoint (also a playground Chat model connection).
 
 ---
 
@@ -94,7 +94,7 @@ NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 # OPENROUTER_MODEL=poolside/laguna-s-2.1:free
 # OPENROUTER_MODELS=poolside/laguna-s-2.1:free,liquid/lfm-2.5-2.6b:free,nex-agi/nex-n2.5-pro:free,inclusionai/ling-3.0-flash-fin:free
 
-# Ollama (local OpenAI-compatible) — playground "+ Add local model" or LLM_PROVIDER=ollama
+# Ollama (local OpenAI-compatible) — LLM_PROVIDER=ollama
 # OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
 # OLLAMA_MODEL=qwen2.5:7b
 # OLLAMA_API_KEY=ollama

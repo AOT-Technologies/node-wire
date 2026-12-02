@@ -80,6 +80,9 @@ def _resolve_google_drive_auth(auth_cfg: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+_ENV_VAR_RE = r"\$\{([A-Za-z0-9_]+)(:(.*?))?\}"
+
+
 def _resolve_env_vars(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: _resolve_env_vars(v) for k, v in data.items()}
@@ -96,8 +99,35 @@ def _resolve_env_vars(data: Any) -> Any:
                 return default
             return match.group(0)
 
-        return re.sub(r"\$\{([A-Za-z0-9_]+)(:(.*?))?\}", replacer, data)
+        return re.sub(_ENV_VAR_RE, replacer, data)
     return data
+
+
+def _unresolved_env_vars(data: Any) -> List[str]:
+    """Names of ``${VAR}`` placeholders left in ``data`` after :func:`_resolve_env_vars`."""
+    if isinstance(data, dict):
+        return [n for v in data.values() for n in _unresolved_env_vars(v)]
+    if isinstance(data, list):
+        return [n for v in data for n in _unresolved_env_vars(v)]
+    if isinstance(data, str):
+        return [m.group(1) for m in re.finditer(_ENV_VAR_RE, data)]
+    return []
+
+
+def _skip_unresolved_bootstrap(connector_id: str, cfg_raw: Dict[str, Any]) -> bool:
+    """True (and warn) when the YAML entry still holds an unset ``${VAR}``.
+
+    The connector stays enabled but gets no ``__default__`` config, so one unset variable
+    never stops the whole host; a config can still be added at runtime.
+    """
+    missing = sorted(set(_unresolved_env_vars(cfg_raw)))
+    if not missing:
+        return False
+    logger.warning(
+        "Connector default config not bootstrapped: environment variable(s) not set",
+        extra={"connector_id": connector_id, "missing_env_vars": missing},
+    )
+    return True
 
 
 def _resolve_config_path(explicit: str | Path | None) -> str:
@@ -355,7 +385,7 @@ class ConnectorFactory:
                 )
                 continue
 
-            if bootstrap_enabled:
+            if bootstrap_enabled and not _skip_unresolved_bootstrap(connector_id, cfg_raw):
                 doc: Dict[str, Any] = {
                     "name": "default",
                     "default": True,
@@ -706,6 +736,76 @@ class ConnectorFactory:
                 self._evict_if_needed()
                 return inst
 
+    def register_connector(self, connector_id: str) -> None:
+        """Load a connector into this running process (hot-load a newly generated one).
+
+        Imports its ``node_wire_<id>.logic`` module (registering the class and its error map),
+        adds it to this process's ``NW_ALLOWED_CONNECTORS`` set, and reads its entry from
+        ``connectors.yaml`` (enabled, ``exposed_via``, settings) so it bootstraps a ``__default__``
+        config like the connectors loaded at startup. Tenants get no config: they add one.
+
+        Bindings that built routes or tool lists at startup (REST routes, ``/docs``) only see
+        it after a restart. Raises ``ValueError`` for an invalid id, ``LookupError`` when the
+        connector has no ``connectors.yaml`` entry, ``ImportError`` when its package is missing.
+        """
+        import importlib
+        import sys
+
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", connector_id or ""):
+            raise ValueError(f"invalid connector id {connector_id!r}")
+        allowed = {
+            x.strip() for x in os.environ.get("NW_ALLOWED_CONNECTORS", "").split(",") if x.strip()
+        }
+        if connector_id not in allowed:
+            allowed.add(connector_id)
+            os.environ["NW_ALLOWED_CONNECTORS"] = ",".join(sorted(allowed))
+        module = f"node_wire_{connector_id}.logic"
+        importlib.invalidate_caches()
+        if module in sys.modules:
+            importlib.reload(sys.modules[module])
+        else:
+            importlib.import_module(module)
+        if connector_id not in get_connector_registry():
+            raise ImportError(f"{module} did not register connector {connector_id!r}")
+
+        with open(self._config_path, "r", encoding="utf-8") as f:
+            raw = _resolve_env_vars(yaml.safe_load(f) or {})
+        cfg = (raw.get("connectors") or {}).get(connector_id)
+        if cfg is None:
+            raise LookupError(f"{connector_id!r} has no entry in {self._config_path}")
+        cfg_raw: Dict[str, Any] = dict(cfg)
+        exposed_via = list(cfg.get("exposed_via", []))
+        self._configs[connector_id] = ConnectorConfig(
+            id=connector_id,
+            enabled=bool(cfg.get("enabled", False)),
+            exposed_via=exposed_via,
+            raw=cfg_raw,
+        )
+        bootstrap = os.environ.get("NW_CONFIG_BOOTSTRAP_YAML", "true").strip().lower()
+        if (
+            self._configs[connector_id].enabled
+            and bootstrap not in ("0", "false", "no")
+            and not _skip_unresolved_bootstrap(connector_id, cfg_raw)
+        ):
+            doc: Dict[str, Any] = {
+                "name": "default",
+                "default": True,
+                "config": {
+                    k: v
+                    for k, v in cfg_raw.items()
+                    if k not in ("enabled", "exposed_via", "auth", "auth_schemes")
+                },
+                "auth": cfg_raw.get("auth", {}),
+                "auth_schemes": cfg_raw.get("auth_schemes", {}),
+                "exposed_via": exposed_via,
+            }
+            store = self._store
+            if store.get(DEFAULT_TENANT, connector_id, "default") is None:
+                store.create(DEFAULT_TENANT, connector_id, doc)
+            else:
+                store.update(DEFAULT_TENANT, connector_id, "default", doc)
+        logger.info("Connector registered at runtime", extra={"connector_id": connector_id})
+
     def is_exposed(self, connector_id: str, protocol: str) -> bool:
         """Whether ``connector_id`` may be reached over ``protocol``.
 
@@ -718,20 +818,21 @@ class ConnectorFactory:
         return protocol in cfg.exposed_via
 
     def config_template(self, connector_id: str) -> Dict[str, Dict[str, Any]]:
-        """The connector's YAML settings as a tenant config doc: ``{"config", "auth"}``.
+        """The connector's YAML settings as a tenant config doc: ``{"config", "auth", "auth_schemes"}``.
 
-        ``auth`` is the YAML auth block (secret *names* only, never values: ``connectors.yaml``
-        holds no secrets). ``config`` is every other setting, minus the YAML gating keys.
-        Empty for a connector with no YAML entry.
+        ``auth`` is the YAML auth block and ``auth_schemes`` its named extra schemes (secret
+        *names* only, never values: ``connectors.yaml`` holds no secrets). ``config`` is every
+        other setting, minus the YAML gating keys. Empty for a connector with no YAML entry.
         """
         cfg = self._configs.get(connector_id)
         if cfg is None:
-            return {"config": {}, "auth": {}}
+            return {"config": {}, "auth": {}, "auth_schemes": {}}
         raw = dict(cfg.raw)
         auth = raw.pop("auth", None) or {}
-        for key in ("enabled", "exposed_via", "auth_schemes"):
+        auth_schemes = raw.pop("auth_schemes", None) or {}
+        for key in ("enabled", "exposed_via"):
             raw.pop(key, None)
-        return {"config": raw, "auth": auth}
+        return {"config": raw, "auth": auth, "auth_schemes": auth_schemes}
 
     def _lock_for(self, key: Tuple[str, str, str]) -> asyncio.Lock:
         with self._locks_guard:
@@ -828,6 +929,19 @@ class ConnectorFactory:
         if protocol not in cfg.exposed_via:
             return None
         return self._default_instance(connector_id)
+
+    def enabled_ids(self, protocol: str) -> List[str]:
+        """Ids enabled in YAML, exposed on ``protocol`` and registered, configured or not.
+
+        Unlike :meth:`list_for_protocol` this includes connectors with no ``__default__``
+        config yet (e.g. a required ``${VAR}`` was unset), so a UI can offer to set one up.
+        """
+        registry = get_connector_registry()
+        return [
+            cid
+            for cid, cfg in self._configs.items()
+            if cfg.enabled and protocol in cfg.exposed_via and cid in registry
+        ]
 
     def list_for_protocol(self, protocol: str) -> List[BaseConnector]:
         result: List[BaseConnector] = []

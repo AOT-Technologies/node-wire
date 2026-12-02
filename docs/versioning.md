@@ -38,7 +38,11 @@ The stability guarantee covers the surface enumerated in the
 - Any module, class, function, or attribute whose name begins with `_`.
 - Anything in internal modules not re-exported from a package's `__init__`.
 - Generated code (`*_pb2.py`, `*_pb2_grpc.py`) beyond the documented gRPC service contract.
-- Test suites, the `playground/` package, build/packaging scripts, and CI config.
+- Test suites, build/packaging scripts, and CI config.
+- The local playground: the `playground/` folder, its `/playground/*` routes and API, the
+  `nw playground` command and its flags, its SQLite schema, and its variables
+  (`NW_REST_PLAYGROUND_*`, `NW_PLAYGROUND_*`, `NW_CLAUDE_BIN`). It is checkout-only and ships in no
+  package.
 - Exact log message text, internal telemetry attribute names, and temp-file layouts.
 
 If you depend on something not listed as public, pin an exact version and expect

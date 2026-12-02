@@ -62,7 +62,7 @@ export NW_REST_AUTH_DISABLED=true   # local dev only — otherwise /connectors/*
 MODE=API uv run node-wire
 ```
 
-Open the [Swagger UI](http://localhost:8000/docs), or the [playground](http://localhost:8000/playground/) for interactive connector demos.
+Open the [Swagger UI](http://localhost:8000/docs). To try connectors in a browser instead, run `uv run nw playground` (see [the playground](#try-connectors-in-the-playground)).
 
 To install the packages instead of a source checkout, `pip install node-wire-connectors` installs the runtime and every public connector. See [Client consumption model](docs/packaging.md#client-consumption-model) for installing a subset.
 
@@ -213,9 +213,18 @@ The MCP binding adds features that matter when the caller is a model:
 
 ### Try connectors in the playground
 
-The REST API ships a [playground](http://localhost:8000/playground/) with
-interactive demos for the shipped connectors: pick a connector, choose any of its actions, fill the form and run it,
-and watch the pipeline and the technical audit log.
+The playground is a local web app for a checkout. Start it from the repository
+root (needs Node 22+ and pnpm, `corepack enable`):
+
+```bash
+uv run nw playground
+```
+
+It builds its frontend when that changed, serves on `127.0.0.1` and opens the
+browser. Set up connector configs per tenant and test the connection, call any
+action, chat with a model that uses the connectors as tools, wire actions into
+circuits, and build new connectors from an OpenAPI spec or with Claude Code.
+See [`playground/README.md`](playground/README.md).
 
 ## The `nw` CLI
 

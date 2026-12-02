@@ -12,7 +12,6 @@ import sys
 import uvicorn
 from dotenv import load_dotenv
 
-from bindings.mcp_server.server import McpServer
 from node_wire_runtime.log_sanitization import install_sanitizing_log_filter
 from node_wire_runtime.observability import init_observability
 
@@ -58,6 +57,9 @@ def main() -> None:
     elif mode == "MCP":
         # For the POC we just start a simple process that can be interacted
         # with manually or via a thin wrapper; a full JSON-RPC loop is out of scope.
+        # Imported here: the MCP SDK costs ~1 s of startup, and API mode never needs it.
+        from bindings.mcp_server.server import McpServer
+
         server = McpServer()
         logger.info(
             "MCP server ready (list_tools available)",

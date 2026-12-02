@@ -1,93 +1,230 @@
-#
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-#
+"""E2E harness: a real `nw playground` server (temp SQLite + data dir), stub Claude Code, a fake
+local model, and Playwright pages. Run: `uv run pytest tests/playground --no-cov` (needs Node 22 +
+pnpm for the on-demand frontend build and `playwright install chromium`)."""
+
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import socket
-import threading
+import subprocess
+import sys
 import time
+import urllib.request
 from pathlib import Path
+from typing import Any, Iterator
 
-from dotenv import load_dotenv
-import httpx
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 
-# tests/conftest.py restricts NW_ALLOWED_CONNECTORS to the narrow CI-safe set and
-# points NW_CONFIG_PATH at a fixture yaml that disables salesforce/slack.
-# Playground integration tests hit real external services and need the full allowlist
-# and the real config/connectors.yaml, so override those values here before any app
-# import occurs.
-os.environ["NW_ALLOWED_CONNECTORS"] = (
-    "http_generic,smtp,stripe,google_drive,fhir_epic,fhir_cerner,salesforce,slack,slack_api"
-)
-os.environ["NW_CONFIG_PATH"] = str(_REPO_ROOT / "config" / "connectors.yaml")
-os.environ["NW_REST_LOAD_DOTENV"] = "true"
+from stubs import fake_llm  # noqa: E402
 
-# Load .env before any app imports so connectors initialise with real credentials.
-load_dotenv(override=False)
+CONNECTORS = "http_generic,smtp,slack,fhir_epic"
 
 
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args):
-    """Override Playwright launch arguments dynamically via environment variables."""
-    env_val = (
-        os.getenv("PLAYGROUND_HEADED") or os.getenv("HEADED") or os.getenv("PLAYWRIGHT_HEADLESS")
-    )
-    is_headed = False
-    if env_val:
-        env_val_lower = env_val.lower().strip()
-        if env_val_lower in ("true", "1", "yes"):
-            is_headed = True
-        elif env_val_lower in ("false", "0", "no") and os.getenv("PLAYWRIGHT_HEADLESS"):
-            is_headed = True
-    return {**browser_type_launch_args, "headless": not is_headed}
-
-
-@pytest.fixture(scope="session")
-def api_server_url():
-    """Start the real FastAPI server on a free port and yield its base URL.
-
-    The playground UI is served at /playground/ and the scenarios API at
-    /scenarios/*, so browser fetch() calls with relative paths resolve
-    correctly without any Playwright route interception.
-    """
-    import uvicorn  # noqa: PLC0415
-    from bindings.rest_api.app import app as rest_app  # noqa: PLC0415
-
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+def free_port() -> int:
+    with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+        return s.getsockname()[1]
 
-    config = uvicorn.Config(rest_app, host="127.0.0.1", port=port, log_level="error")
-    server = uvicorn.Server(config)
 
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
+def wait_ready(url: str, timeout: float = 240) -> float:
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as r:
+                if r.status == 200:
+                    return time.monotonic() - t0
+        except Exception:
+            time.sleep(0.05)
+    raise TimeoutError(url)
 
+
+def server_env(data_dir: Path, **extra: str) -> dict[str, str]:
+    # Not the unit-test suite's settings (tests/conftest.py points NW_CONFIG_PATH at a fixture).
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(
+            ("NW_REST_API_KEY", "NW_REST_JWT", "NW_CONFIG_PATH", "NW_JWT_", "NW_PLAYGROUND_")
+        )
+    }
+    env.update(
+        {
+            "NW_PLAYGROUND_DATA_DIR": str(data_dir),
+            "NW_MULTITENANCY_ENABLED": "true",
+            "NW_REST_AUTH_DISABLED": "true",
+            "NW_REST_LOAD_DOTENV": "false",
+            "NW_ALLOWED_CONNECTORS": CONNECTORS,
+            "NW_CLAUDE_BIN": str(HERE / "stubs" / "claude_stub.py"),
+            "NW_RATE_LIMIT_DISABLED": "true",
+            "NW_PLAYGROUND_SECRETS_DIR": str(data_dir.parent / "secrets"),
+            # Not the checkout's config/tenants.yaml: every run starts with no saved configs.
+            "NW_TENANTS_PATH": str(data_dir.parent / "tenants.yaml"),
+            "GROQ_API_KEY": "",
+            "OPENAI_API_KEY": "",
+            "ANTHROPIC_API_KEY": "",
+            **extra,
+        }
+    )
+    return env
+
+
+def start_server(env: dict[str, str], port: int) -> subprocess.Popen[bytes]:
+    # The server gets its own copy of the file descriptor, so ours can close right away.
+    with open(Path(env["NW_PLAYGROUND_DATA_DIR"]).parent / f"server-{port}.log", "wb") as log:
+        return subprocess.Popen(
+            ["uv", "run", "--no-sync", "nw", "playground", "--no-open", "--port", str(port)],
+            cwd=REPO,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+
+@pytest.fixture(scope="session")
+def fake_model() -> Iterator[str]:
+    server, url = fake_llm.start()
+    yield url
+    server.shutdown()
+
+
+@pytest.fixture(scope="session")
+def server(tmp_path_factory: pytest.TempPathFactory, fake_model: str) -> Iterator[dict[str, Any]]:
+    data = tmp_path_factory.mktemp("playground-data")
+    port = free_port()
+    env = server_env(data, OLLAMA_BASE_URL=fake_model)
+    proc = start_server(env, port)
     base = f"http://127.0.0.1:{port}"
-    with httpx.Client(timeout=2) as probe:
-        for _ in range(60):
-            try:
-                probe.get(f"{base}/health")
-                break
-            except Exception:
-                time.sleep(0.3)
-        else:
-            pytest.fail("FastAPI server did not start within 18 seconds")
-
-    yield base
-
-    server.should_exit = True
-    thread.join(timeout=5)
+    try:
+        try:
+            wait_ready(f"{base}/playground/", timeout=180)
+        except TimeoutError:
+            log = data.parent / f"server-{port}.log"
+            raise TimeoutError(log.read_text(errors="replace")[-3000:]) from None
+        yield {"base": base, "ui": f"{base}/playground", "data": data, "env": env, "port": port}
+    finally:
+        os.killpg(proc.pid, 15)
+        proc.wait(timeout=20)
 
 
-@pytest.fixture
-def playground_page(page, api_server_url: str):
-    """Navigate to the playground served by the real FastAPI server."""
-    page.goto(f"{api_server_url}/playground/")
-    page.wait_for_load_state("domcontentloaded")
-    return page
+def api(base: str, method: str, path: str, body: Any = None, tenant: str | None = "acme") -> Any:
+    headers = {"Content-Type": "application/json"}
+    if tenant:
+        headers["X-Tenant-ID"] = tenant
+    req = urllib.request.Request(
+        base + path,
+        method=method,
+        headers=headers,
+        data=None if body is None else json.dumps(body).encode(),
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as exc:
+        raise AssertionError(f"{method} {path} → {exc.code}: {exc.read()[:500]!r}") from None
+
+
+@pytest.fixture(scope="session")
+def seeded(server: dict[str, Any]) -> dict[str, Any]:
+    """Tenant acme with HTTP + SMTP configs; tenant beta with HTTP only."""
+    b = server["base"]
+    api(
+        b,
+        "POST",
+        "/v1/connectors/http_generic/configs",
+        {"name": "default", "default": True, "config": {}},
+    )
+    api(
+        b,
+        "POST",
+        "/v1/connectors/smtp/configs",
+        {
+            "name": "default",
+            "default": True,
+            "config": {
+                "host": "smtp.example.com",
+                "port": 587,
+                "from_email": "noreply@example.com",
+            },
+            "auth": {
+                "provider": "static_credentials",
+                "username_secret": "SMTP_USERNAME",
+                "password_secret": "SMTP_PASSWORD",
+            },
+            "secrets": {"SMTP_USERNAME": "user", "SMTP_PASSWORD": "pass-word-123"},
+        },
+    )
+    api(
+        b,
+        "POST",
+        "/v1/connectors/http_generic/configs",
+        {"name": "default", "default": True, "config": {}},
+        tenant="beta",
+    )
+    return server
+
+
+@pytest.fixture()
+def page_at(seeded: dict[str, Any], page: Any) -> Any:
+    """A Playwright page with tenant acme selected; console errors fail the test."""
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("localStorage.setItem('nw-tenant', 'acme')")
+    page.set_default_timeout(15_000)
+
+    def go(path: str) -> Any:
+        page.goto(seeded["ui"] + path)
+        return page
+
+    go.page = page  # type: ignore[attr-defined]
+    go.errors = errors  # type: ignore[attr-defined]
+    yield go
+    assert not errors, errors
+
+
+def wait_for(fn: Any, timeout: float = 30, every: float = 0.2) -> Any:
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        v = fn()
+        if v:
+            return v
+        time.sleep(every)
+    raise TimeoutError("condition not met")
+
+
+def git_status() -> str:
+    return subprocess.run(
+        ["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True
+    ).stdout
+
+
+def axe(page: Any) -> list[dict[str, Any]]:
+    src = (REPO / "playground" / "web" / "node_modules" / "axe-core" / "axe.min.js").read_text()
+    page.add_script_tag(content=src)
+    res = page.evaluate(
+        "async () => (await axe.run(document, {runOnly: ['wcag2a','wcag2aa']})).violations"
+    )
+    return [{"id": v["id"], "nodes": len(v["nodes"]), "help": v["help"]} for v in res]
+
+
+__all__ = [
+    "api",
+    "wait_for",
+    "git_status",
+    "axe",
+    "server_env",
+    "start_server",
+    "free_port",
+    "wait_ready",
+    "REPO",
+    "shutil",
+]

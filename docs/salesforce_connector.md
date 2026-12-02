@@ -63,7 +63,7 @@ Add the following to your `config/connectors.yaml`:
 connectors:
   salesforce:
     enabled: true          # the shipped config has this off: set it to true to use the connector
-    exposed_via: ["rest"]  # add grpc and mcp only together with an exposure profile (below)
+    exposed_via: ["rest"]  # add grpc and mcp only together with an exposure profile (see "Limiting what a deployment can do")
     # api_version: v68.0   # optional; v68.0 is the default
     auth:
       provider: oauth2
@@ -120,9 +120,20 @@ If registered via MCP, the agent can call the advertised tool `salesforce_create
 
 ## Playground interface
 
-When the connector is enabled, the Node Wire playground shows a **Salesforce** card that lists every action of the connector (150).
-Pick an action, fill its fields and run it. Open the playground at `http://localhost:8000/playground/` (when running locally), then select
-**Connectors** → **Salesforce**. Salesforce is off in the shipped config, so set `enabled: true` first (see below).
+To try Salesforce in the local playground, start it with `uv run nw playground` (see
+[Installation](installation.md#playground)), then open **Connectors** → **Salesforce**. The
+connector ships disabled, so it is listed only after you enable it in `config/connectors.yaml`
+(see the next section).
+
+- **Configuration** creates a config for the current tenant with the OAuth secrets (token URL,
+  client ID, client secret, refresh token) and runs **Test connection**, which calls the read-only
+  `describe_global` action.
+- **Docs** lists every action with its input and output fields, and a **Try it** form that runs the
+  action against a config you pick. Actions hidden by the active exposure profile are labelled and
+  can still be run here.
+
+Once a config is Ready, circuit steps can use Salesforce actions. Chat can use them only when the
+connector is exposed on `mcp`.
 
 ## Limiting what a deployment can do
 
@@ -134,12 +145,12 @@ has Salesforce **disabled** and on REST only. Before you turn on `grpc` or `mcp`
 |---|---|---|
 | `salesforce-readonly` | 101 | Every read (`GET`) plus five reads that use a request body, with no password actions. Nothing changes in the org |
 | `salesforce-records` | 37 | Create, read, update and delete records, query, search and describe, plus the 8 lead and contact actions. No bulk deletes, no passwords |
-| `salesforce-lending` | 10 | Query, read and describe any object, plus `create_record` and `update_record`. No deletes, no lead or contact actions. Use with `write_allow` (below) |
+| `salesforce-lending` | 10 | Query, read and describe any object, plus `create_record` and `update_record`. No deletes, no lead or contact actions. Use with `write_allow` (see [Commercial lending: `write_allow`](#commercial-lending-write_allow)) |
 | `salesforce-leads-contacts` | 8 | Only the original lead and contact actions |
 | `salesforce-bulk` | 17 | Only Bulk API 2.0 |
 
 `NW_EXPOSE_PROFILE` is enforced on REST, gRPC and MCP alike (a hidden action is not listed and is refused if called), so the safe setting is
-not just a comment. It is one name for the whole server: a loaded connector with no file of that name exposes nothing. See
+not only a comment. It is one name for the whole server: a loaded connector with no file of that name exposes nothing. See
 [Action exposure profiles](exposure.md).
 
 Also use a Salesforce user with only the permissions the deployment needs: the connector can do whatever that user can.
@@ -165,7 +176,7 @@ NW_EXPOSE_PROFILE=salesforce-lending
 
 With it set, a write to an unlisted object, a write that includes an unlisted field, and every delete are refused with `POLICY_DENIED` before any
 request reaches Salesforce. The lead and contact actions obey it too. Unset, nothing is limited. It covers the record actions only, so keep the
-other write actions (composite, bulk, upsert) hidden with the profile. It is a second lock: also set field-level security as below.
+other write actions (composite, bulk, upsert) hidden with the profile. It is a second lock: also set field-level security, as in **Salesforce org setup** (step 2).
 
 **Attach the memo** with two `create_record` calls: `ContentVersion` (`Title`, `PathOnClient`, base64 `VersionData`; about 37 MB at most), then
 `ContentDocumentLink` (`ContentDocumentId` from `SELECT ContentDocumentId FROM ContentVersion WHERE Id = '...'`, `LinkedEntityId` = the loan Id).

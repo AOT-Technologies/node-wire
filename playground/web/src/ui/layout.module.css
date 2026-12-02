@@ -1,0 +1,35 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .stack { display: flex; flex-direction: column; min-width: 0; }
+  .inline { display: flex; flex-direction: row; min-width: 0; }
+  .inline[data-wrap="true"] { flex-wrap: wrap; }
+  .grid { display: grid; min-width: 0; }
+  .grid[data-columns="fixed"] { grid-template-columns: repeat(var(--nw-grid-cols), minmax(0, 1fr)); }
+  .grid[data-columns="auto"][data-min="card"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nw-size-grid-card)), 1fr)); }
+  .grid[data-columns="auto"][data-min="tile"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nw-size-grid-tile)), 1fr)); }
+  .grid[data-columns="auto"][data-min="narrow"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nw-size-grid-narrow)), 1fr)); }
+
+  [data-align="start"]:is(.stack, .inline) { align-items: flex-start; }
+  [data-align="center"]:is(.stack, .inline) { align-items: center; }
+  [data-align="end"]:is(.stack, .inline) { align-items: flex-end; }
+  [data-align="baseline"]:is(.stack, .inline) { align-items: baseline; }
+  [data-align="stretch"]:is(.stack, .inline) { align-items: stretch; }
+  [data-justify="start"]:is(.stack, .inline) { justify-content: flex-start; }
+  [data-justify="center"]:is(.stack, .inline) { justify-content: center; }
+  [data-justify="end"]:is(.stack, .inline) { justify-content: flex-end; }
+  [data-justify="between"]:is(.stack, .inline) { justify-content: space-between; }
+
+  [data-gap="0"]:is(.stack, .inline, .grid) { gap: 0; }
+  [data-gap="1"]:is(.stack, .inline, .grid) { gap: var(--nw-space-1); }
+  [data-gap="2"]:is(.stack, .inline, .grid) { gap: var(--nw-space-2); }
+  [data-gap="3"]:is(.stack, .inline, .grid) { gap: var(--nw-space-3); }
+  [data-gap="4"]:is(.stack, .inline, .grid) { gap: var(--nw-space-4); }
+  [data-gap="5"]:is(.stack, .inline, .grid) { gap: var(--nw-space-5); }
+  [data-gap="6"]:is(.stack, .inline, .grid) { gap: var(--nw-space-6); }
+  [data-gap="8"]:is(.stack, .inline, .grid) { gap: var(--nw-space-8); }
+  [data-gap="10"]:is(.stack, .inline, .grid) { gap: var(--nw-space-10); }
+  [data-gap="12"]:is(.stack, .inline, .grid) { gap: var(--nw-space-12); }
+  [data-gap="16"]:is(.stack, .inline, .grid) { gap: var(--nw-space-16); }
+  [data-gap="24"]:is(.stack, .inline, .grid) { gap: var(--nw-space-24); }
+}

@@ -22,9 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The playground now builds the list of connectors and actions once per server process, in the background when the server starts, instead of on
-  every page load. With all connectors enabled (2,445 actions) the Connectors view no longer waits about 3 seconds each time (a request now takes
-  about 0.04 s), and a "Loading connectors…" card shows while the first build runs. A failed load is reported on that card.
+- **Breaking: `NW_API_KEYS_FILE` hashes are now scrypt.** Each entry's `hash` is `scrypt$` + 64 hex characters from
+  `node_wire_runtime.caller_identity.hash_api_key(key)`; a plain SHA-256 hash fails startup naming the entry. Re-hash existing
+  keys (the keys themselves do not change). The hash of each recently presented token is cached, so scrypt runs once per
+  distinct key. See [Tenancy](docs/architecture/tenancy.md#tenant-bound-api-keys).
 - **`node-wire-fhir-cerner` is rebuilt with 129 actions** (was 5): every R4 read, search, create, update, patch and delete that Oracle's
   Millennium FHIR R4 documentation lists, the CCD, `$docref`, health cards, charge item and batch operations, and the group and patient
   bulk exports. The five original actions keep their names, inputs and Cerner rules (CodeSet 72, charset, authenticator, context period).
@@ -49,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/scenarios/salesforce-*` routes, and their Playwright tests (`tests/playground/stripe/`, `slack/` and `salesforce/`). Each connector now
   shows as the generic playground card with all of its actions: Stripe 650 (the old panel reached 5), Salesforce 150 (it reached 8). The
   Slack card is the 174-action `slack_api` connector, shown as "Slack"; the older 3-action `slack` connector has no playground card. The
-  HTTP Connector keeps its IT-ops panel. Mock-based browser tests for the Stripe and Slack cards are in `tests/playground/generic_cards/`.
+  HTTP Connector keeps its IT-ops panel.
 - The playground's hand-coded "Google Drive & IAM Vault" panel, its `POST /scenarios/gdrive-archival` route and its Playwright tests
   (`tests/playground/gdrive/`). Google Drive now shows as the generic playground card, with every action of the connector.
 

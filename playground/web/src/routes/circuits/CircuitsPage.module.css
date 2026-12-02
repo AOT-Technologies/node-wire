@@ -1,0 +1,11 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .lede { display: block; max-width: calc(var(--nw-size-prose) - var(--nw-space-24) - var(--nw-space-6)); }
+  .filters {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--nw-space-3) var(--nw-space-4);
+  }
+  .tile { display: inline-flex; }
+  .search { flex: 0 1 var(--nw-size-panel); min-width: var(--nw-size-grid-tile); }
+  .spacer { flex-grow: 1; }
+}

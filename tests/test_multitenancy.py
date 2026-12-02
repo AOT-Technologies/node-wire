@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import threading
@@ -24,7 +23,11 @@ from bindings.grpc_server.auth import verify_grpc_token_and_identity
 from bindings.rest_api.app import app, get_factory
 from bindings.rest_api.auth import verify_rest_token_and_identity
 from node_wire_runtime import BaseConnector, sdk_action
-from node_wire_runtime.caller_identity import api_key_registry_claims, load_api_key_registry
+from node_wire_runtime.caller_identity import (
+    api_key_registry_claims,
+    hash_api_key,
+    load_api_key_registry,
+)
 from node_wire_runtime.config_store import (
     DEFAULT_TENANT,
     ConfigNameConflictError,
@@ -608,11 +611,11 @@ def test_resolve_tenant_id_enabled_env_pin_wins(monkeypatch: pytest.MonkeyPatch)
 
 
 def _write_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *keys: tuple[str, str, str]):
-    """``keys`` are ``(key_id, secret, tenant)``; only the SHA-256 of the secret is stored."""
+    """``keys`` are ``(key_id, secret, tenant)``; only the hash of the secret is stored."""
     entries = [
         {
             "key_id": key_id,
-            "hash": hashlib.sha256(secret.encode()).hexdigest(),
+            "hash": hash_api_key(secret),
             "tenant": tenant,
             "scopes": ["mcp:test.scope", "nw:config:read"],
         }
@@ -646,8 +649,8 @@ def test_registry_rejects_default_tenant(tmp_path: Path, monkeypatch: pytest.Mon
         load_api_key_registry()
 
 
-_GOOD_HASH = hashlib.sha256(b"secret").hexdigest()
-_GOOD_ENTRY = {"key_id": "good", "hash": hashlib.sha256(b"other").hexdigest(), "tenant": "acme"}
+_GOOD_HASH = hash_api_key("secret")
+_GOOD_ENTRY = {"key_id": "good", "hash": hash_api_key("other"), "tenant": "acme"}
 
 
 def _registry_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: object) -> None:
@@ -667,7 +670,9 @@ def _registry_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: obj
         ({"hash": _GOOD_HASH, "tenant": "acme"}, "'key_id'"),
         ({"key_id": "k", "tenant": "acme"}, "'hash'"),
         ({"key_id": "k", "hash": "", "tenant": "acme"}, "'hash'"),
-        ({"key_id": "k", "hash": "not-a-digest", "tenant": "acme"}, "SHA-256 hex digest"),
+        ({"key_id": "k", "hash": "not-a-digest", "tenant": "acme"}, "scrypt$<64 hex>"),
+        # A plain SHA-256 hex digest (the old format) fails startup instead of never matching.
+        ({"key_id": "k", "hash": "a" * 64, "tenant": "acme"}, "no longer accepted"),
         ({"key_id": "k", "hash": _GOOD_HASH, "tenant": " __default__ "}, "__default__"),
         (
             {"key_id": "k", "hash": _GOOD_HASH, "tenant": "acme", "scopes": "nw:config:read"},
@@ -708,7 +713,7 @@ def test_a_blank_tenant_key_never_becomes_a_tenantless_key(
 def test_registry_rejects_duplicate_entries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
 ):
-    other = {"key_id": "second", "hash": hashlib.sha256(b"another").hexdigest(), "tenant": "beta"}
+    other = {"key_id": "second", "hash": hash_api_key("another"), "tenant": "beta"}
     other[field] = _GOOD_ENTRY[field]  # the same key (or id) bound to a second tenant
     _registry_file(tmp_path, monkeypatch, [_GOOD_ENTRY, other])
 
@@ -752,8 +757,34 @@ def test_registry_lookup_maps_each_key_to_its_own_entry(
     assert api_key_registry_claims("") is None
 
 
+def test_hash_api_key_is_scrypt_and_stable() -> None:
+    first = hash_api_key("k-123")
+    assert first.startswith("scrypt$") and len(first) == len("scrypt$") + 64
+    assert first == hash_api_key("k-123") != hash_api_key("k-124")
+
+
+def test_a_repeated_token_is_hashed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """scrypt runs once per distinct token: every bearer token passes the registry check first."""
+    from node_wire_runtime import caller_identity
+
+    _write_registry(tmp_path, monkeypatch, ("acme-prod", "acme-secret", "acme"))
+    caller_identity._presented_key_hash.cache_clear()
+    calls: list[str] = []
+    real = caller_identity.hash_api_key
+    monkeypatch.setattr(caller_identity, "hash_api_key", lambda k: calls.append(k) or real(k))
+    for _ in range(3):
+        assert api_key_registry_claims("acme-secret") is not None
+        assert api_key_registry_claims("a.jwt.token") is None
+    assert calls == ["acme-secret", "a.jwt.token"]
+    caller_identity._presented_key_hash.cache_clear()
+
+
 def test_registry_normalises_a_valid_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    entry = {"key_id": " k ", "hash": _GOOD_HASH.upper(), "tenant": " acme "}
+    entry = {
+        "key_id": " k ",
+        "hash": "scrypt$" + _GOOD_HASH.removeprefix("scrypt$").upper(),
+        "tenant": " acme ",
+    }
     _registry_file(tmp_path, monkeypatch, [entry])
 
     claims = api_key_registry_claims("secret")
@@ -996,7 +1027,7 @@ def test_rest_config_missing_tenant_returns_400(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_rest_config_create_upserts_on_conflict(monkeypatch: pytest.MonkeyPatch):
-    """POST create is create-or-update for playground per-connector Add config."""
+    """POST create is create-or-update (the playground's config form saves through it)."""
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
     factory = _config_factory()
     factory.store.create("acme", "slack", _doc("dup", default=True))

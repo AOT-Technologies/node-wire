@@ -263,3 +263,26 @@ def test_build_refuses_a_hand_written_connector_id_before_staging(tmp_path: Path
     assert (hand_written / "logic.py").read_text() == "class SlackConnector: ...\n"
     # The hand-written declaration is intact: nothing was imported.
     assert tp.REQUIRED_SECRETS_BY_CONNECTOR.get("slack") == ["SLACK_BOT_TOKEN"]
+
+
+def test_check_only_generates_into_scratch_and_touches_nothing(tmp_path: Path) -> None:
+    root = _mini_root(tmp_path)
+    before = sorted(p.relative_to(root) for p in root.rglob("*"))
+    scratch = tmp_path / "scratch"
+    report = tmp_path / "report.json"
+    code = run_build(
+        spec=str(FIXTURES / "demo_pets.openapi.yaml"),
+        connector_id="demo_pets",
+        node_wire_root=root,
+        no_mcp=True,
+        wire=True,
+        report_path=report,
+        check_only=True,
+        scratch_dir=scratch,
+    )
+    assert code == 0
+    assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
+    assert (scratch / "src" / "node_wire_demo_pets" / "logic.py").is_file()
+    import json
+
+    assert json.loads(report.read_text())["gate"]["ok"] is True
