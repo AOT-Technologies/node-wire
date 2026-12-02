@@ -241,31 +241,22 @@ class ChatService:
 
     # ---- chats ---------------------------------------------------------------------------
     async def chat_view(self, chat_id: str) -> dict[str, Any]:
-        row = await self.pg.db.one("SELECT * FROM chats WHERE id=?", (chat_id,))
+        # One read, in the reader thread: decoding every tool output (and attachment list) of a
+        # long chat is real work, and it must not stall the event loop.
+        view = await self.pg.db.read(lambda c: _chat_snapshot(c, chat_id))
+        if view is None:
+            raise not_found("chat")
+        view["working"] = chat_id in self._turns
+        view["transport"] = self.transport()
+        view["messages"] = view.pop("_messages")
+        return view
+
+    async def switches(self, chat_id: str) -> dict[str, bool]:
+        """Just the chat's connector switches (no messages)."""
+        row = await self.pg.db.one("SELECT connector_switches FROM chats WHERE id=?", (chat_id,))
         if row is None:
             raise not_found("chat")
-        msgs = await self.pg.db.all(
-            "SELECT * FROM chat_messages WHERE chat_id=? ORDER BY ord", (chat_id,)
-        )
-        calls = await self.pg.db.all(
-            "SELECT t.* FROM chat_tool_calls t JOIN chat_messages m ON m.id=t.message_id WHERE m.chat_id=?"
-            " ORDER BY t.ord",
-            (chat_id,),
-        )
-        by_msg: dict[str, list[dict[str, Any]]] = {}
-        for c in calls:
-            by_msg.setdefault(c["message_id"], []).append(tool_call_view(c))
-        return {
-            "id": row["id"],
-            "title": row["title"],
-            "model": row["model"],
-            "connector_switches": loads(row["connector_switches"], {}),
-            "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
-            "working": chat_id in self._turns,
-            "transport": self.transport(),
-            "messages": [message_view(m, by_msg.get(m["id"], [])) for m in msgs],
-        }
+        return loads(row["connector_switches"], {})
 
     def busy(self, chat_id: str) -> bool:
         return chat_id in self._turns or chat_id in self._claimed
@@ -323,9 +314,16 @@ class ChatService:
                         stamp,
                     ),
                 )
+            # The listing keeps name/size/safety; the content goes to chat_attachments (only the
+            # model's history reads it).
+            meta = [{k: v for k, v in a.items() if k != "content"} for a in clean]
             c.execute(
                 "INSERT INTO chat_messages (id, chat_id, ord, role, tenant, text, attachments, created_at) VALUES (?,?,?,?,?,?,?,?)",
-                (user_id, chat_id, ord_ + 1, "user", tenant, text, dumps(clean), stamp),
+                (user_id, chat_id, ord_ + 1, "user", tenant, text, dumps(meta), stamp),
+            )
+            c.executemany(
+                "INSERT INTO chat_attachments (message_id, ord, content) VALUES (?,?,?)",
+                [(user_id, i, a["content"]) for i, a in enumerate(clean)],
             )
             c.execute(
                 "INSERT INTO chat_messages (id, chat_id, ord, role, tenant, text, status, created_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -408,16 +406,23 @@ class ChatService:
         from agents.llm_base import LLMMessage
 
         msgs = await self.pg.db.all(
-            "SELECT * FROM chat_messages WHERE chat_id=? ORDER BY ord", (chat_id,)
+            "SELECT id, role, text, attachments FROM chat_messages WHERE chat_id=? ORDER BY ord",
+            (chat_id,),
         )
+        files = await self.pg.db.all(
+            "SELECT a.message_id, a.ord, a.content FROM chat_attachments a"
+            " JOIN chat_messages m ON m.id = a.message_id WHERE m.chat_id=?",
+            (chat_id,),
+        )
+        bodies = {(f["message_id"], f["ord"]): f["content"] for f in files}
         out: list[Any] = []
         for m in msgs:
             if m["id"] == upto_message:
                 break
             if m["role"] == "user":
                 content = m["text"] or ""
-                for a in loads(m["attachments"], []):
-                    body = str(a.get("content", ""))
+                for i, a in enumerate(loads(m["attachments"], [])):
+                    body = str(bodies.get((m["id"], i), ""))
                     found = a.get("safety")
                     if found is None:  # attached before the safety check existed
                         found = content_safety.scan(body)
@@ -703,6 +708,44 @@ def _check_attachments(attachments: list[dict[str, Any]] | None) -> list[dict[st
             }
         )
     return out
+
+
+_MESSAGE_COLUMNS = "id, role, tenant, text, attachments, tokens, status, created_at"
+_CALL_COLUMNS = (
+    "t.id, t.message_id, t.tool, t.connector_id, t.action, t.tenant, t.config, t.input, t.output,"
+    " t.error, t.safety, t.status, t.duration_ms, t.created_at"
+)
+
+
+def _chat_snapshot(c: Any, chat_id: str) -> dict[str, Any] | None:
+    """The chat with its messages and tool calls (``working``/``transport`` added by the caller)."""
+    row = c.execute(
+        "SELECT id, title, model, connector_switches, created_at, updated_at FROM chats WHERE id=?",
+        (chat_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    msgs = c.execute(
+        f"SELECT {_MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id=? ORDER BY ord",  # nosec B608 - fixed columns
+        (chat_id,),
+    ).fetchall()
+    calls = c.execute(
+        f"SELECT {_CALL_COLUMNS} FROM chat_tool_calls t JOIN chat_messages m ON m.id=t.message_id"  # nosec B608 - fixed columns
+        " WHERE m.chat_id=? ORDER BY t.ord",
+        (chat_id,),
+    ).fetchall()
+    by_msg: dict[str, list[dict[str, Any]]] = {}
+    for call in calls:
+        by_msg.setdefault(call["message_id"], []).append(tool_call_view(dict(call)))
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "model": row["model"],
+        "connector_switches": loads(row["connector_switches"], {}),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "_messages": [message_view(dict(m), by_msg.get(m["id"], [])) for m in msgs],
+    }
 
 
 def message_view(m: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any]:

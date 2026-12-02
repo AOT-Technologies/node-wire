@@ -295,12 +295,19 @@ async def _test(pg: Playground, cls: Any, tenant: str, cid: str, name: str) -> d
     provider = getattr(
         instance, "_secret_provider", None
     )  # playground-only: check presence, never read out
+    # Network-backed providers (Azure Key Vault) make one round trip per read: not on the loop.
+    blocking = bool(getattr(provider, "blocking_io", False))
     missing_secrets = []
     for s in fields["secrets"]:
         if not s["required"]:
             continue
         try:
-            value = provider.get_secret(s["key"]) if provider is not None else None
+            if provider is None:
+                value = None
+            elif blocking:
+                value = await asyncio.to_thread(provider.get_secret, s["key"])
+            else:
+                value = provider.get_secret(s["key"])
         except Exception:  # noqa: BLE001
             value = None
         if not value:

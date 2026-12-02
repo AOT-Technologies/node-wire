@@ -122,8 +122,7 @@ def build_router(pg: Playground) -> APIRouter:
     async def tools(request: Request, chat_id: str) -> dict[str, Any]:
         """Connectors this chat may use for the tenant (settings dialog): set up + switch state."""
         tenant = tenant_of(request)
-        view = await chat.chat_view(chat_id)
-        switches = view["connector_switches"]
+        switches = await chat.switches(chat_id)
         records = await asyncio.to_thread(pg.factory().store.list, tenant)
         configured = {c["connector_id"] for c in records}
         defaults = {c["connector_id"]: c["name"] for c in records if c.get("default")}

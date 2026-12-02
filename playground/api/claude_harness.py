@@ -12,6 +12,7 @@ session) → ``draft-openapi.yaml`` + ``build-summary.md``. The developer's own 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -225,7 +226,8 @@ async def _run_stage(
 ) -> tuple[_Stream, int]:
     job = await svc.load(job_id)
     work = (
-        prepare_workdir(svc, job)
+        # Copies the skill and the resources: off the event loop.
+        await asyncio.to_thread(prepare_workdir, svc, job)
         if not resume or not job["state"].get("workdir")
         else Path(job["state"]["workdir"])
     )
@@ -368,7 +370,7 @@ async def run_review(svc: Any, job_id: str) -> None:
             review = json.loads((work / "review.json").read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             reason = "the agent didn't write a valid review.json"
-    _copy_back(svc, job_id, work, ["review.json"])
+    await asyncio.to_thread(_copy_back, svc, job_id, work, ["review.json"])
     job = await _finish(svc, job_id, stream)
     st = job["state"]
     if reason:
@@ -409,7 +411,8 @@ async def run_build(svc: Any, job_id: str) -> None:
 
 async def apply_actions(svc: Any, job_id: str) -> None:
     job = await svc.load(job_id)
-    pending = job["state"].get("pending_actions") or {}
+    read = job["state"].get("pending_actions")
+    pending = read or {}
     leave, restore = pending.get("leave_out") or [], pending.get("restore") or []
     if not leave and not restore:
         await svc._finish_step(job, ok=True)
@@ -441,7 +444,9 @@ async def apply_actions(svc: Any, job_id: str) -> None:
     for n in restore:
         left.pop(n, None)
     job["state"]["left_out"] = list(left.values())
-    await svc.save(job)  # the step is already running (BuildService._launch)
+    # The step is already running (BuildService._launch). Clears only the request it read: one
+    # sent since stays pending for the next step.
+    await svc.save(job, consumed={"pending_actions": read})
     await _build_like(svc, job_id, prompt, stage=job["stage"])
 
 
@@ -464,7 +469,9 @@ async def _build_like(
     reason = _outcome(stream, code)
     if reason is None and not (work / "draft-openapi.yaml").is_file():
         reason = "the agent didn't write draft-openapi.yaml"
-    _copy_back(svc, job_id, work, ["draft-openapi.yaml", "build-summary.md", "review.json"])
+    await asyncio.to_thread(
+        _copy_back, svc, job_id, work, ["draft-openapi.yaml", "build-summary.md", "review.json"]
+    )
     job = await _finish(svc, job_id, stream)
     if reason:
         await svc._finish_step(job, ok=False, error=reason)
