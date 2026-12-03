@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { AlertDialog, Button, Chip, EmptyState, Icon, IconButton, Inline, InlineStatus, Menu, Spinner, Stack, StatusDot, Text, TextInput } from '../../ui';
+import { AlertDialog, Button, EmptyState, Icon, IconButton, Inline, InlineStatus, Menu, Spinner, Stack, StatusDot, Text, TextInput } from '../../ui';
 import { ApiError, del, get, post, put } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { keys, useCircuit, useCircuits, useEffectiveTenant, useRuns } from '../../lib/queries';
@@ -138,7 +138,6 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
           <Button variant="text" size="sm" icon="chevron-left" onClick={() => navigate({ to: '/circuits' })}>Circuits</Button>
           <CircuitPicker id={id} name={name} />
           <Text role="caption" as="span">{save === 'saving' ? 'Saving…' : save === 'error' ? 'Not saved: retrying on next change' : save === 'conflict' ? 'Reloaded: it changed elsewhere' : 'Saved automatically'}</Text>
-          <Chip tone="neutral">Runs as <code>{tenant}</code></Chip>
           <span className={css.spacer} />
           {needConfig > 0 && (
             <Button variant="quiet" size="sm" icon="alert-triangle" iconTone="run" onClick={() => firstConfigWarn && goTo(firstConfigWarn)}>

@@ -27,6 +27,7 @@ export {
   type CardProps, type TileProps, type CalloutProps, type CalloutKind, type InlineStatusProps, type EmptyStateProps, type DisclosureProps, type KeyValueProps,
 } from './surfaces';
 export { CodeBlock, CopyButton, useCopy, type CodeBlockProps } from './CodeBlock';
+export { JsonTree, type JsonTreeProps } from './JsonTree';
 export { LiveLog, DropZone, type LiveLogProps, type DropZoneProps } from './feeds';
 export { OptionButton, type OptionButtonProps } from './OptionButton';
 export { Breadcrumb, Stepper, ListRow, type BreadcrumbProps, type StepperProps, type ListRowProps } from './nav';
