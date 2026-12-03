@@ -40,6 +40,7 @@ from .config_store import (
     ConfigNotFoundError,
     ConfigStoreError,
     DefaultDeletionError,
+    TenantDisabledError,
 )
 from .errors import CATALOGUE, ErrorCode, ErrorMapper
 from .models import ConnectorResponse, ErrorCategory
@@ -82,6 +83,7 @@ _register(TenantMismatchError, ErrorCode.TENANT_MISMATCH)
 _register(TenantIdentityMismatchError, ErrorCode.TENANT_IDENTITY_MISMATCH)
 _register(MissingTenantError, ErrorCode.MISSING_TENANT)
 _register(ConfigNotFoundError, ErrorCode.CONFIG_NOT_FOUND)
+_register(TenantDisabledError, ErrorCode.TENANT_DISABLED)
 _register(ConfigNameConflictError, ErrorCode.CONFIG_NAME_CONFLICT)
 _register(DefaultDeletionError, ErrorCode.CONFIG_DEFAULT_REQUIRED)
 _register(ConfigStoreError, ErrorCode.CONFIG_INVALID)

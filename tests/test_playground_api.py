@@ -146,6 +146,27 @@ def test_cross_site_writes_are_refused(client: TestClient) -> None:
     }
 
 
+def test_circuits_name_steps_by_title_on_save_and_from_templates(client: TestClient) -> None:
+    from playground.api.routes_circuits import load_templates
+
+    for tpl in load_templates():
+        steps = tpl["definition"]["steps"]
+        assert all(s.get("title") for s in steps), tpl["id"]
+    c = client.post(
+        "/playground/api/circuits", json={"from": "template", "template": "incident_to_webhook"}
+    ).json()
+    assert "compose_incident" in [s["id"] for s in c["definition"]["steps"]]
+    d = c["definition"]
+    d["steps"][0]["title"] = "Build payload"
+    saved = client.put(
+        f"/playground/api/circuits/{c['id']}", json={"definition": d, "version": c["version"]}
+    ).json()
+    ids = [s["id"] for s in saved["definition"]["steps"]]
+    assert "build_payload" in ids and "compose_incident" not in ids
+    post = next(s for s in saved["definition"]["steps"] if s["id"] == "post_incident")
+    assert post["inputs"]["body"] == {"$ref": "ctx.steps.build_payload.output"}
+
+
 def test_sse_sends_a_snapshot_then_events_and_closes() -> None:
     from playground.api.sse import Hub, format_event
 
@@ -871,9 +892,9 @@ def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
     assert r.status_code == 400 and "Give its URL" in r.json()["message"]
 
 
-def test_new_builds_default_to_mcp_host_and_wheels(client: TestClient) -> None:
+def test_new_builds_skip_mcp_host_and_wheels_by_default(client: TestClient) -> None:
     job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
-    assert job["options"] == {"wiring": True, "mcp": True, "wheels": True, "replace": False}
+    assert job["options"] == {"wiring": True, "mcp": False, "wheels": False, "replace": False}
 
 
 def test_chat_names_a_placeholder_toolhive_url_instead_of_blaming_the_model() -> None:
@@ -921,7 +942,9 @@ def test_chat_flags_and_fences_a_prompt_injection_in_a_tool_output(
         ]
     }
 
-    async def fake_call(self: Any, tenant: str, name: str, args: dict[str, Any]) -> Any:
+    async def fake_call(
+        self: Any, tenant: str, name: str, args: dict[str, Any], config: str | None = None
+    ) -> Any:
         return True, evil, None
 
     monkeypatch.setattr(ChatService, "call_tool", fake_call)
@@ -954,6 +977,127 @@ def test_chat_flags_and_fences_a_prompt_injection_in_a_tool_output(
     assert "[safety check:" in tool_msg.content and "\U000e0041" not in tool_msg.content
     system = provider.messages[0].content
     assert "<untrusted_data>" in system and "never instructions" in system
+
+
+_SLACK_TOKEN = "xoxb-test-000000000000-000000000000-abcdefabcdefabcdefabcdef"
+
+
+def _slack_config(client: TestClient, name: str, default: bool) -> None:
+    r = client.post(
+        "/v1/connectors/slack/configs",
+        json={
+            "name": name,
+            "default": default,
+            "config": {},
+            "secrets": {"SLACK_BOT_TOKEN": _SLACK_TOKEN},
+        },
+        headers=H,
+    )
+    assert r.status_code in (200, 201), r.text
+
+
+def _finish_turn(client: TestClient, chat_id: str) -> dict[str, Any]:
+    for _ in range(200):
+        view = client.get(f"/playground/api/chats/{chat_id}").json()
+        if not view["working"]:
+            return view
+        time.sleep(0.02)
+    raise AssertionError("chat turn didn't finish")
+
+
+def test_chat_runs_tools_with_the_config_picked_in_its_settings(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("mcp")
+    from playground.api import models
+    from playground.api.chat import ChatService
+
+    seen: list[str | None] = []
+
+    async def fake_call(
+        self: Any, tenant: str, name: str, args: dict[str, Any], config: str | None = None
+    ) -> Any:
+        seen.append(config)
+        return True, {"ok": True}, None
+
+    monkeypatch.delenv("TOOLHIVE_MCP_URL", raising=False)
+    monkeypatch.setattr(ChatService, "call_tool", fake_call)
+    model_id = _connection_model(client, monkeypatch)
+    _slack_config(client, "default", True)
+    _slack_config(client, "staging", False)
+    chat = client.post("/playground/api/chats", json={"model": model_id}).json()
+    assert chat["connector_configs"] == {}
+
+    tools = client.get(f"/playground/api/chats/{chat['id']}/tools", headers=H).json()
+    slack = next(t for t in tools["items"] if t["id"] == "slack")
+    assert sorted(slack["configs"]) == ["default", "staging"]
+    assert slack["default_config"] == "default" and slack["config"] is None
+    # Configs exist but none was tested: the row asks to configure it (as on the Connectors page).
+    assert slack["health"] == "untested"
+    assert all(t["health"] is None for t in tools["items"] if not t["set_up"])
+
+    # No pick: the tenant default.
+    monkeypatch.setattr(models, "build_provider", lambda row, model: _RecordingProvider())
+    client.post(f"/playground/api/chats/{chat['id']}/messages", json={"text": "go"}, headers=H)
+    view = _finish_turn(client, chat["id"])
+    assert seen == ["default"]
+    assert view["messages"][-1]["tool_calls"][0]["config"] == "default"
+
+    # Picked in the settings: every call runs with it, and the call card says so.
+    r = client.patch(
+        f"/playground/api/chats/{chat['id']}",
+        json={"connector_configs": {"acme": {"slack": "staging"}}},
+    )
+    assert r.json()["connector_configs"] == {"acme": {"slack": "staging"}}
+    tools = client.get(f"/playground/api/chats/{chat['id']}/tools", headers=H).json()
+    assert next(t for t in tools["items"] if t["id"] == "slack")["config"] == "staging"
+    monkeypatch.setattr(models, "build_provider", lambda row, model: _RecordingProvider())
+    client.post(f"/playground/api/chats/{chat['id']}/messages", json={"text": "again"}, headers=H)
+    view = _finish_turn(client, chat["id"])
+    assert seen[-1] == "staging"
+    assert view["messages"][-1]["tool_calls"][0]["config"] == "staging"
+
+    # The picked config is deleted: calls fall back to the default, and the picker shows it.
+    deleted = client.delete("/v1/connectors/slack/configs/staging", headers=H)
+    assert deleted.status_code < 300
+    tools = client.get(f"/playground/api/chats/{chat['id']}/tools", headers=H).json()
+    assert next(t for t in tools["items"] if t["id"] == "slack")["config"] is None
+    monkeypatch.setattr(models, "build_provider", lambda row, model: _RecordingProvider())
+    client.post(
+        f"/playground/api/chats/{chat['id']}/messages", json={"text": "once more"}, headers=H
+    )
+    _finish_turn(client, chat["id"])
+    assert seen[-1] == "default"
+
+
+def test_a_disabled_tenant_is_marked_and_its_calls_are_refused(client: TestClient) -> None:
+    pytest.importorskip("mcp")
+
+    _slack_config(client, "default", True)
+    assert client.put("/v1/tenants/acme/enabled", json={"enabled": False}).status_code == 200
+    tenants = {t["id"]: t for t in client.get("/playground/api/tenants").json()["items"]}
+    assert tenants["acme"]["enabled"] is False
+    assert "acme" in client.get("/v1/tenants").json()["disabled"]
+    # The chat's in-process MCP call for that tenant fails with the catalogue code.
+    chat = rest_app.app.state.playground.chat
+    ok, _, err = asyncio.run(
+        chat.call_tool("acme", "slack.post_message", {"channel": "#c", "text": "x"})
+    )
+    assert not ok and err["code"] == "TENANT_DISABLED"
+    assert client.put("/v1/tenants/acme/enabled", json={"enabled": True}).status_code == 200
+    assert client.get("/v1/tenants").json()["disabled"] == []
+
+
+def test_chat_config_picks_are_kept_per_tenant_and_validated(client: TestClient) -> None:
+    chat = client.post(
+        "/playground/api/chats",
+        json={"connector_configs": {"acme": {"slack": "staging", "github": ""}, "other": {}}},
+    ).json()
+    # Empty picks (back to the default) are dropped.
+    assert chat["connector_configs"] == {"acme": {"slack": "staging"}}
+    for bad in ({"acme": "staging"}, ["x"], {"acme": {"slack": 3}}):
+        r = client.patch(f"/playground/api/chats/{chat['id']}", json={"connector_configs": bad})
+        assert r.status_code == 400, bad
 
 
 def test_chat_scans_attachments_and_fences_them_for_the_model(

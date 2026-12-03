@@ -775,3 +775,33 @@ def test_streamable_http_get_is_not_served(monkeypatch: pytest.MonkeyPatch) -> N
         )
 
     assert response.status_code == 405
+
+
+@pytest.mark.asyncio
+async def test_mt_disabled_tenant_is_hidden_from_listing_and_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    server = McpServer(connector_ids=["http_generic"])
+    for tenant in ("acme", "other"):
+        server._factory.store.create(
+            tenant, "http_generic", {"name": "default", "default": True, "config": {}, "auth": {}}
+        )
+    server._factory.store.set_tenant_enabled("other", False)
+    listed = await server.invoke_tool("nw_list_tenants", {})
+    assert "other" not in str(listed) and "acme" in str(listed)
+    with pytest.raises(NodeWireError) as selected:
+        await server.invoke_tool("nw_select_tenant", {"tenant_id": "other"})
+    assert selected.value.code == ErrorCode.TENANT_DISABLED
+    # A call that names the tenant directly (per-request header path) is refused too.
+    from bindings.mcp_server import server as mcp_server_module
+
+    token = mcp_server_module._session_tenant_ctx.set("other")
+    try:
+        with pytest.raises(NodeWireError) as called:
+            await server.invoke_tool(
+                "http_generic.request", {"method": "GET", "url": "https://example.com"}
+            )
+    finally:
+        mcp_server_module._session_tenant_ctx.reset(token)
+    assert called.value.code == ErrorCode.TENANT_DISABLED

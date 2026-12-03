@@ -14,7 +14,7 @@ import { NoTenant } from '../shared/NoTenant';
 import { ChatRail } from './ChatRail';
 import { ChatSettings } from './ChatSettings';
 import { useChat, useChatTools, useDraftTools, chatToolsKey, type ChatTool } from './chatQueries';
-import { agentStatus, connectorsOnLabel, modelLabel, transportLine, withPendingTurn } from './chatState';
+import { agentStatus, connectorsOnLabel, modelLabel, transportLine, withConfig, withPendingTurn } from './chatState';
 import { Composer, type Attachment } from './Composer';
 import { Thread } from './Thread';
 import css from './ChatPage.module.css';
@@ -39,6 +39,7 @@ function ChatFrame(props: {
   onModel: (id: string) => void;
   tools: ChatTool[] | undefined;
   onSwitch: (id: string, on: boolean) => void;
+  onConfig: (id: string, config: string | null) => void;
   transport: string | null | undefined;
   working: boolean;
   sending: boolean;
@@ -79,7 +80,7 @@ function ChatFrame(props: {
           onSend={props.onSend} onStop={() => props.onStop?.()} stopping={!!props.stopping} />
       </div>
       <ChatSettings open={settings} onClose={() => setSettings(false)} model={model} onModel={props.onModel}
-        tools={props.tools} tenant={tenant} onSwitch={props.onSwitch} transport={props.transport} />
+        tools={props.tools} tenant={tenant} onSwitch={props.onSwitch} onConfig={props.onConfig} transport={props.transport} />
     </section>
   );
 }
@@ -95,14 +96,18 @@ function StartScreen() {
   const connectors = useConnectors().data;
   const [picked, setPicked] = useState<string | null>(null);
   const [switches, setSwitches] = useState<Record<string, boolean>>({});
+  const [configs, setConfigs] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState('');
-  const tools = useDraftTools(switches);
+  const tools = useDraftTools(switches, configs);
   const model = picked ?? models?.default ?? null;
   const ready = (tools ?? []).filter((t) => t.enabled);
 
   const start = useMutation({
     mutationFn: async ({ text, attachments }: { text: string; attachments: Attachment[] }) => {
-      const chat = await post<Chat>('chats', { model, connector_switches: switches });
+      // Only picks that still exist for this tenant (the tenant may have changed since).
+      const picks = Object.fromEntries((tools ?? []).filter((t) => t.config).map((t) => [t.id, t.config as string]));
+      const connector_configs = tenant && Object.keys(picks).length ? { [tenant]: picks } : {};
+      const chat = await post<Chat>('chats', { model, connector_switches: switches, connector_configs });
       qc.setQueryData(keys.chat(chat.id), chat);
       const ids = await post<{ message_id: string; user_message_id: string }>(`chats/${chat.id}/messages`, { text, attachments });
       qc.setQueryData<Chat>(keys.chat(chat.id), (prev) => withPendingTurn(prev ?? chat, ids,
@@ -121,7 +126,9 @@ function StartScreen() {
 
   return (
     <ChatFrame title="New chat" models={models} model={model} onModel={setPicked} tools={tools}
-      onSwitch={(id, on) => setSwitches((s) => ({ ...s, [id]: on }))} transport={status?.mcp_transport}
+      onSwitch={(id, on) => setSwitches((s) => ({ ...s, [id]: on }))}
+      onConfig={(id, config) => setConfigs((c) => { const next = { ...c }; if (config) next[id] = config; else delete next[id]; return next; })}
+      transport={status?.mcp_transport}
       working={false} sending={start.isPending} error={errorText(start.error)} draft={draft} setDraft={setDraft}
       onSend={async (text, attachments) => { try { await start.mutateAsync({ text, attachments }); return true; } catch { return false; } }}>
       <div className={css.start}>
@@ -155,9 +162,11 @@ function ChatThread({ chatId }: { chatId: string }) {
   const chat = q.data;
 
   const update = useMutation({
-    mutationFn: (body: Partial<Pick<Chat, 'model' | 'connector_switches'>>) => patch<Chat>(`chats/${chatId}`, body),
+    mutationFn: (body: Partial<Pick<Chat, 'model' | 'connector_switches' | 'connector_configs'>>) => patch<Chat>(`chats/${chatId}`, body),
     onSuccess: (view) => {
-      qc.setQueryData<Chat>(keys.chat(chatId), (prev) => (prev ? { ...prev, model: view.model, connector_switches: view.connector_switches } : view));
+      qc.setQueryData<Chat>(keys.chat(chatId), (prev) => (prev
+        ? { ...prev, model: view.model, connector_switches: view.connector_switches, connector_configs: view.connector_configs }
+        : view));
       qc.invalidateQueries({ queryKey: chatToolsKey(chatId, tenant) });
       qc.invalidateQueries({ queryKey: keys.chats });
     },
@@ -197,6 +206,7 @@ function ChatThread({ chatId }: { chatId: string }) {
     <ChatFrame title={chat?.title ?? 'Loading…'} models={models} model={chat?.model ?? null}
       onModel={(model) => update.mutate({ model })} tools={toolsQ.data?.items}
       onSwitch={(id, on) => update.mutate({ connector_switches: { ...switches, [id]: on } })}
+      onConfig={(id, config) => tenant && update.mutate({ connector_configs: withConfig(chat?.connector_configs, tenant, id, config) })}
       transport={chat?.transport ?? toolsQ.data?.transport} working={!!chat?.working} sending={send.isPending}
       error={errorText(send.error ?? update.error ?? stop.error ?? retry.error)} draft={draft} setDraft={setDraft}
       onSend={async (text, attachments) => { try { await send.mutateAsync({ text, attachments }); return true; } catch { return false; } }}

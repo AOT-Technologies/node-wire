@@ -16,6 +16,7 @@
       {
         "id": "read_patient",
         "kind": "connector",
+        "title": "Read patient",
         "connector_id": "fhir_epic",
         "action": "read_patient",
         "config": "tenant_default",
@@ -27,7 +28,7 @@
         "on_error": "stop"
       },
       {
-        "id": "check_active",
+        "id": "patient_active",
         "kind": "condition",
         "title": "Patient active?",
         "match": "all",
@@ -42,6 +43,7 @@
       {
         "id": "summarize",
         "kind": "llm",
+        "title": "Summarize",
         "model": "claude/sonnet",
         "action": "summarize",
         "inputs": {
@@ -55,6 +57,7 @@
       {
         "id": "notify_team",
         "kind": "connector",
+        "title": "Notify team",
         "connector_id": "slack",
         "action": "post_message",
         "config": "tenant_default",
@@ -69,6 +72,7 @@
       {
         "id": "email_records",
         "kind": "connector",
+        "title": "Email records",
         "connector_id": "smtp",
         "action": "send_email",
         "config": "tenant_default",
@@ -89,15 +93,15 @@
       {
         "from": "read_patient",
         "port": "ok",
-        "to": "check_active"
+        "to": "patient_active"
       },
       {
-        "from": "check_active",
+        "from": "patient_active",
         "port": "true",
         "to": "summarize"
       },
       {
-        "from": "check_active",
+        "from": "patient_active",
         "port": "false",
         "to": "email_records"
       },
@@ -116,7 +120,7 @@
         "x": 310,
         "y": 144
       },
-      "check_active": {
+      "patient_active": {
         "x": 310,
         "y": 264
       },

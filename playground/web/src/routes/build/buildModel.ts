@@ -25,8 +25,7 @@ export function connectorIdError(id: string): string | undefined {
   return CONNECTOR_ID_RE.test(id) ? undefined : 'Lowercase letters, digits and _; starts with a letter.';
 }
 
-/** The MCP host bundles the connector's wheels, so ticking it builds them too (as the server does). */
-/** Config wiring is always on; the MCP host needs the wheels. */
+/** Config wiring is always on; the MCP host bundles the connector's wheels, so it builds them too (as the server does). */
 export function effectiveOptions(o: BuildOptions): BuildOptions {
   return { ...o, wiring: true, wheels: o.wheels || o.mcp };
 }

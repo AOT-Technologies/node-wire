@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from conftest import api
+from playwright.sync_api import expect
 
 
 def test_browse_connectors_and_filter(page_at: Any) -> None:
@@ -70,9 +71,11 @@ def test_create_and_delete_a_tenant_with_placeholders(page_at: Any, seeded: dict
     assert row.get_by_role(
         "button", name="Rename e2e-tenant · coming in a later phase"
     ).is_disabled()
-    assert row.get_by_role(
-        "switch", name="Disable e2e-tenant · coming in a later phase"
-    ).is_disabled()
+    switch = row.get_by_role("switch", name="e2e-tenant enabled")
+    assert switch.is_checked()
+    switch.click()
+    expect(switch).not_to_be_checked()
+    assert "e2e-tenant" in api(seeded["base"], "GET", "/v1/tenants")["disabled"]
     row.get_by_role("button", name="Delete e2e-tenant").click()
     page.get_by_role("alertdialog").get_by_role("textbox").fill("e2e-tenant")
     page.get_by_role("button", name="Delete tenant").click()

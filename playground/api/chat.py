@@ -5,7 +5,8 @@
 
 Tools run in-process by default (the same ``ConnectorFactory``); ``TOOLHIVE_MCP_URL`` switches to
 the ToolHive proxy, with no silent fallback. The header tenant goes on every call; the agent can't
-switch tenants (the tenant tools are hidden) and each connector uses the tenant's default config.
+switch tenants (the tenant tools are hidden). Each connector uses the config picked for it in the
+chat's settings (``chats.connector_configs``, per tenant), else the tenant's default config.
 No write approvals in v1: every tool call runs, and each is shown live with context, input, output.
 """
 
@@ -38,8 +39,8 @@ ATTACHMENT_MAX_BYTES = 1_000_000
 
 SYSTEM_PROMPT = (
     "You are the node-wire playground assistant. You call node-wire connector tools to answer.\n"
-    "- You act as tenant {tenant}; every tool call uses that tenant's default config for the "
-    "connector. You can't change tenant or config.\n"
+    "- You act as tenant {tenant}; every tool call uses the config the user picked for the "
+    "connector in this chat's settings. You can't change tenant or config.\n"
     "- Use the exact tool names and JSON arguments from the tool list. Don't invent ids: if you "
     "need an id the user didn't give, ask for it.\n"
     "- When a tool fails, explain the error code and what the user can do (often: set up or fix "
@@ -183,16 +184,20 @@ class ChatService:
         return ToolHiveMcpClient(url, extra_headers={"X-Tenant-ID": tenant})
 
     async def call_tool(
-        self, tenant: str, name: str, args: dict[str, Any]
+        self, tenant: str, name: str, args: dict[str, Any], config: str | None = None
     ) -> tuple[bool, Any, dict[str, Any] | None]:
-        """Run one tool as ``tenant``. Returns ``(ok, output, error_view)``."""
+        """Run one tool as ``tenant`` with ``config`` (None = the tenant's default config).
+        Returns ``(ok, output, error_view)``."""
         from node_wire_runtime.errors import reject
 
+        # The model can't pick the tenant or config: whatever it sent is dropped.
         args = {
             k: v
             for k, v in (args or {}).items()
             if v is not None and k not in ("config_name", "tenant_id")
         }
+        if config:
+            args["config_name"] = config
         if self.transport() == "proxy":
             client = self._proxy_client(tenant)
             try:
@@ -257,6 +262,28 @@ class ChatService:
         if row is None:
             raise not_found("chat")
         return loads(row["connector_switches"], {})
+
+    async def configs(self, chat_id: str, tenant: str) -> dict[str, str]:
+        """The configs picked in this chat for ``tenant``'s connectors (connector id -> name)."""
+        row = await self.pg.db.one("SELECT connector_configs FROM chats WHERE id=?", (chat_id,))
+        if row is None:
+            raise not_found("chat")
+        picked = loads(row["connector_configs"], {}).get(tenant)
+        return dict(picked) if isinstance(picked, dict) else {}
+
+    def resolve_config(self, tenant: str, cid: str, picked: str | None) -> str | None:
+        """The config a call to ``cid`` runs with: the picked one while it still exists, else the
+        tenant's default. None when the tenant has no config for it."""
+        store = self.pg.factory().store
+        if picked:
+            try:
+                return store.resolve(tenant, cid, picked).name
+            except Exception:  # noqa: BLE001 - deleted since it was picked: use the default
+                pass
+        try:
+            return store.resolve(tenant, cid, None).name
+        except Exception:  # noqa: BLE001
+            return None
 
     def busy(self, chat_id: str) -> bool:
         return chat_id in self._turns or chat_id in self._claimed
@@ -453,6 +480,8 @@ class ChatService:
             chat = await self.pg.db.one("SELECT * FROM chats WHERE id=?", (chat_id,))
             assert chat is not None
             switches = loads(chat["connector_switches"], {})
+            picked = loads(chat["connector_configs"], {}).get(tenant)
+            picked = picked if isinstance(picked, dict) else {}
             tools = await self.tools_for(tenant, switches)
             provider = await self._provider(chat["model"])
             messages = [LLMMessage(role="system", content=SYSTEM_PROMPT.format(tenant=tenant))]
@@ -492,7 +521,7 @@ class ChatService:
                 for call in calls:
                     call_ord += 1
                     result_text = await self._run_call(
-                        chat_id, reply_id, tenant, call.name, call.arguments, call_ord
+                        chat_id, reply_id, tenant, call.name, call.arguments, call_ord, picked
                     )
                     messages.append(
                         LLMMessage(
@@ -541,16 +570,22 @@ class ChatService:
             hub.publish(topic, "turn_finished", {"message_id": reply_id, "status": status})
 
     async def _run_call(
-        self, chat_id: str, reply_id: str, tenant: str, name: str, args: dict[str, Any], ord_: int
+        self,
+        chat_id: str,
+        reply_id: str,
+        tenant: str,
+        name: str,
+        args: dict[str, Any],
+        ord_: int,
+        picked: dict[str, str] | None = None,
     ) -> str:
         call_id = new_id("call")
         cid, action = self._split(name)
-        config = None
-        if cid:
-            try:
-                config = self.pg.factory().store.resolve(tenant, cid, None).name
-            except Exception:  # noqa: BLE001
-                config = None
+        config = (
+            await asyncio.to_thread(self.resolve_config, tenant, cid, (picked or {}).get(cid))
+            if cid
+            else None
+        )
         stamp = now()
         masked = mask(args or {})
         await self.pg.db.execute(
@@ -588,7 +623,7 @@ class ChatService:
             self._raw_args.popitem(last=False)
         t0 = time.monotonic()
         try:
-            ok, output, err = await self.call_tool(tenant, name, args)
+            ok, output, err = await self.call_tool(tenant, name, args, config)
         except asyncio.CancelledError:
             # Stop during the call: settle it, or it stays "running" until the next restart.
             err = {"code": "CANCELLED", "category": "BUSINESS", "message": "stopped by the user"}
@@ -720,7 +755,8 @@ _CALL_COLUMNS = (
 def _chat_snapshot(c: Any, chat_id: str) -> dict[str, Any] | None:
     """The chat with its messages and tool calls (``working``/``transport`` added by the caller)."""
     row = c.execute(
-        "SELECT id, title, model, connector_switches, created_at, updated_at FROM chats WHERE id=?",
+        "SELECT id, title, model, connector_switches, connector_configs, created_at, updated_at"
+        " FROM chats WHERE id=?",
         (chat_id,),
     ).fetchone()
     if row is None:
@@ -742,6 +778,7 @@ def _chat_snapshot(c: Any, chat_id: str) -> dict[str, Any] | None:
         "title": row["title"],
         "model": row["model"],
         "connector_switches": loads(row["connector_switches"], {}),
+        "connector_configs": loads(row["connector_configs"], {}),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "_messages": [message_view(dict(m), by_msg.get(m["id"], [])) for m in msgs],

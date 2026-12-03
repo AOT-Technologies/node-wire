@@ -78,6 +78,7 @@ Codes shipped in 1.0.0 keep their name and category through 1.x.
 | `TENANT_PIN_LOCKED` | `AUTH` | `nw_select_tenant` while `NW_MCP_TENANT_PIN_LOCKED=true` |
 | `TENANT_MISMATCH` | `AUTH` | A connector instance pinned to one tenant was run for another |
 | `TENANT_IDENTITY_MISMATCH` | `AUTH` | The credential's tenant disagrees with the requested tenant, the caller asked for the operator-only `__default__`, or a tenant-less credential sent a tenant header without `NW_TRUSTED_TENANT_HEADER` |
+| `TENANT_DISABLED` | `AUTH` | The tenant is switched off (`PUT /v1/tenants/{id}/enabled`). Its configs stay, but no connector runs for it; REST returns `403` |
 | `CONFIG_NOT_FOUND` | `AUTH` | No config for this tenant and connector, or an unknown config name (the two are indistinguishable on purpose) |
 | `CONFIG_NAME_CONFLICT` | `BUSINESS` | Creating a config whose name already exists |
 | `CONFIG_DEFAULT_REQUIRED` | `BUSINESS` | Deleting the default config without naming a new one |

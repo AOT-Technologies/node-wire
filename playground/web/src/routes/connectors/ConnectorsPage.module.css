@@ -5,5 +5,7 @@
   .lede { max-width: var(--nw-size-dialog); }
   .filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nw-space-3) var(--nw-space-4); padding-bottom: var(--nw-space-5); border-bottom: var(--nw-hairline) solid var(--nw-line); }
   .list { display: flex; flex-direction: column; }
+  /* Room for the list while it loads, so the footer isn't on screen and then pushed away. */
+  .loading { min-height: 60vh; }
   @media (max-width: 48rem) { .head { grid-template-columns: 1fr; } }
 }

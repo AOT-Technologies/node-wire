@@ -81,7 +81,7 @@ export default function ConnectorsPage() {
                 options={[{ value: 'name', label: 'Name A–Z' }, { value: 'setup', label: 'Set up first' }, { value: 'category', label: 'Category' }]} />
             </Inline>
           </div>
-          {q.isLoading ? <Text role="small" tone="muted">Loading connectors…</Text> : shown.length === 0 ? (
+          {q.isPending ? <div className={css.loading}><Text role="small" tone="muted">Loading connectors…</Text></div> : shown.length === 0 ? (
             <EmptyState icon="search" title="No connectors match" body="Clear the search or the filters." />
           ) : (
             <ul className={css.list} aria-label="Connectors">
