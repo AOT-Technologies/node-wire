@@ -455,6 +455,7 @@ export function TableDemo() {
   ];
   return (
     <>
+      <Text role="caption">With <code>onRowClick</code>, rows hover like ListRow: a rounded tint past the content edges, with the dividers beside it hidden.</Text>
       <DataTable label="Tenants" columns={cols} rows={TENANTS} rowKey={(r) => r.id} onRowClick={(r) => setPicked(r.id)} muted={(r) => !r.enabled} />
       {picked && <InlineStatus kind="info">Picked {picked}</InlineStatus>}
       <DataTable label="Tenants (compact, empty)" density="sm" columns={cols} rows={[]} rowKey={(r) => r.id} empty="No tenants yet." />

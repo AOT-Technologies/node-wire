@@ -76,8 +76,10 @@ database.
 - **Connectors** and **Connector detail**: the Configuration tab creates configs for the header
   tenant and runs **Test connection**. The Docs tab shows the README and every action, each with a
   **Try it** form.
-- **Tenants**: list, search, create and delete tenants. Rename and enable/disable are shown but
-  disabled until a later release.
+- **Tenants**: list, search, create, enable or disable, and delete tenants. A disabled tenant keeps
+  its configs, but its connector calls are refused and the header's tenant switcher doesn't offer
+  it; disabling the current tenant switches the header to another one. Rename is shown but disabled
+  until a later release.
 - **Chat**: a model calls the connectors set up for the header tenant as tools.
 - **Circuits**, the circuit editor (called wire-kit in the UI) and the run view.
 - **Build a connector** and **Build with AI**.
@@ -167,13 +169,14 @@ in `playground/templates/`.
   "Fetch users" writes to `ctx.steps.fetch_users.output`. Renaming a step updates every input,
   template and condition that reads it. The editor won't run a circuit while a title is missing
   or duplicated. A step saved without a title gets one from its step id when the circuit loads.
-- A transform step builds an object from named fields. Each field is a value, a ctx path, a
-  `{{ ctx… }}` text template, or a [JSONata](https://docs.jsonata.org/overview) expression over
-  the run context, such as `ctx.trigger.sev = "high" ? "#oncall" : "#alerts"` or
-  `[ctx.steps.fetch_users.output.items[active].email]`. Expressions run on the server in a
-  separate worker process. The worker is stopped after about a second per expression, so an
-  infinite loop or a pathological regex can't stall the playground. A failing expression fails the
-  step, or follows its error output.
+- A transform step builds an object from named fields. Each field is **Text**, with `{{ ctx… }}`
+  placeholders, or an **Expression** in [JSONata](https://docs.jsonata.org/overview) over the run
+  context, such as `ctx.trigger.sev = "high" ? "#oncall" : "#alerts"` or
+  `[ctx.steps.fetch_users.output.items[active].email]`. Switching a field's kind converts it where
+  the result stays the same (a ctx path, a plain string, or text with placeholders). Expressions run
+  on the server in a separate worker process. The worker is stopped after about a second per
+  expression, so an infinite loop or a pathological regex can't stall the playground. A failing
+  expression fails the step, or follows its error output.
 - A connector step's config is **Tenant default** unless you pin one. Tenant default uses the
   default config of whichever tenant runs the circuit, so the circuit works for every tenant.
   A pinned config is looked up by name in the running tenant and warns when that tenant has no

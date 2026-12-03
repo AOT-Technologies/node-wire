@@ -1069,6 +1069,25 @@ def test_chat_runs_tools_with_the_config_picked_in_its_settings(
     assert seen[-1] == "default"
 
 
+def test_a_disabled_tenant_is_marked_and_its_calls_are_refused(client: TestClient) -> None:
+    pytest.importorskip("mcp")
+    import asyncio
+
+    _slack_config(client, "default", True)
+    assert client.put("/v1/tenants/acme/enabled", json={"enabled": False}).status_code == 200
+    tenants = {t["id"]: t for t in client.get("/playground/api/tenants").json()["items"]}
+    assert tenants["acme"]["enabled"] is False
+    assert "acme" in client.get("/v1/tenants").json()["disabled"]
+    # The chat's in-process MCP call for that tenant fails with the catalogue code.
+    chat = rest_app.app.state.playground.chat
+    ok, _, err = asyncio.run(
+        chat.call_tool("acme", "slack.post_message", {"channel": "#c", "text": "x"})
+    )
+    assert not ok and err["code"] == "TENANT_DISABLED"
+    assert client.put("/v1/tenants/acme/enabled", json={"enabled": True}).status_code == 200
+    assert client.get("/v1/tenants").json()["disabled"] == []
+
+
 def test_chat_config_picks_are_kept_per_tenant_and_validated(client: TestClient) -> None:
     chat = client.post(
         "/playground/api/chats",

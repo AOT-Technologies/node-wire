@@ -105,7 +105,7 @@ def build_router(pg: Playground) -> APIRouter:
             by: dict[str, list[str]] = {}
             for c in configs:
                 by.setdefault(c["connector_id"], []).append(c["name"])
-            out.append({"id": t, "connectors": by})
+            out.append({"id": t, "connectors": by, "enabled": store.is_tenant_enabled(t)})
         return {"items": out, "multitenancy": multitenant()}
 
     @r.get("/connectors")

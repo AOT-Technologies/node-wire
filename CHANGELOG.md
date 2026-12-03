@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written against API v68.0 (Winter '27). `api_version` can be set in `connectors.yaml` (default `v68.0`; it was a fixed `v58.0`).
   Four exposure profiles are in `expose/salesforce/`: `salesforce-readonly`, `salesforce-records`, `salesforce-leads-contacts`
   and `salesforce-bulk`. The playground shows a generic "Salesforce" card with every action (when the connector is enabled).
+- **Tenants can be disabled.** `PUT /v1/tenants/{tenant_id}/enabled` (`{"enabled": false}`, needs `nw:platform:admin`)
+  switches a tenant off without deleting it: its configs and secrets stay, but every connector call for it fails with the new
+  `TENANT_DISABLED` code (`AUTH`; `403` on REST) on REST, gRPC and MCP. `GET /v1/tenants` adds a `disabled` list,
+  `nw_list_tenants` leaves disabled tenants out and `nw_select_tenant` refuses them, and the list is saved in `tenants.yaml`
+  (`disabled_tenants`). The runtime adds `ConnectorConfigStore.set_tenant_enabled()` / `is_tenant_enabled()` /
+  `disabled_tenants()` and exports `TenantDisabledError`. The playground's Tenants screen switch now works, and the header's
+  tenant switcher hides disabled tenants.
 - **Playground Chat: a config per connector.** Chat settings shows a config picker for each connector that has more than one
   config for the header tenant. The choice applies to that chat only and is kept per tenant; a picked config that is later deleted
   falls back to the tenant's default. Each tool call shows the config it ran with. Adds playground database migration

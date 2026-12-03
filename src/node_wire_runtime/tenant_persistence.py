@@ -619,7 +619,10 @@ def save_tenants(store: ConnectorConfigStore) -> None:
                 )
             secrets = mirror
         path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"tenants": tenants, "secrets": secrets}
+        payload: Dict[str, Any] = {"tenants": tenants, "secrets": secrets}
+        disabled = store.disabled_tenants()
+        if disabled:  # absent when none: files from before this key stay byte-identical
+            payload["disabled_tenants"] = disabled
         text = yaml.safe_dump(
             payload, default_flow_style=False, allow_unicode=True, sort_keys=False
         )
@@ -756,6 +759,11 @@ def load_tenants(store: ConnectorConfigStore) -> None:
                                     "config_name": name,
                                 },
                             )
+
+        # After the configs: only tenants that loaded can be disabled.
+        disabled = raw.get("disabled_tenants") or []
+        if isinstance(disabled, list):
+            store.restore_disabled([str(t) for t in disabled])
 
         global _nested_secrets_mirror
         _nested_secrets_mirror = {}

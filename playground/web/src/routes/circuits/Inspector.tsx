@@ -7,8 +7,9 @@ import { useConnector } from '../../lib/queries';
 import { DEFAULT_LLM_MODEL, normalizeModelId, splitLocal } from '../../lib/aiModels';
 import { ModelPicker } from '../models/ModelPicker';
 import type { CondOp, StepDef, StepRun, TriggerInput, Value } from '../../lib/types';
-import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isExpr, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
+import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
 import { jsonataError } from '../../lib/jsonataCheck';
+import { fieldKind, fieldSource, insertPath, switchKind, textValue, type FieldKind } from './transformFields';
 import { useEditor } from './editorStore';
 import { stepLabels } from '../../canvas/StepNode';
 import { humanise } from '../../lib/format';
@@ -248,63 +249,65 @@ function ConditionFields({ step, lookup }: { step: StepDef; lookup: ActionLookup
 }
 
 const JSONATA_DOCS = 'https://docs.jsonata.org/overview';
-const EXPR_STARTER = 'ctx.trigger';
 
-/** A JSONata expression over the run context, with a syntax check and a ctx path picker. */
-function ExpressionInput({ stepId, label, value, onChange, lookup }: {
-  stepId: string; label: string; value: string; onChange: (v: string) => void; lookup: ActionLookup;
+/** One transform field: name, Text or Expression, remove; then its editor with a { } path picker. */
+function TransformField({ stepId, index, name, value, lookup, onRename, onChange, onRemove }: {
+  stepId: string; index: number; name: string; value: Value; lookup: ActionLookup;
+  onRename: (name: string) => void; onChange: (v: Value) => void; onRemove: () => void;
 }) {
   const nodes = useEditor((s) => s.nodes);
   const edges = useEditor((s) => s.edges);
   const options = useMemo(() => ctxOptions(nodes, edges, stepId, lookup), [nodes, edges, stepId, lookup]);
+  const kind = fieldKind(value);
+  const source = fieldSource(value);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
+    if (kind !== 'expr') { setProblem(null); return undefined; }
     let live = true;
-    const t = setTimeout(() => { void jsonataError(value).then((p) => { if (live) setProblem(p); }); }, 250);
+    const t = setTimeout(() => { void jsonataError(source).then((p) => { if (live) setProblem(p); }); }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [value]);
+  }, [kind, source]);
+  const write = (text: string) => onChange(kind === 'expr' ? { $expr: text } : textValue(text));
+  const label = name || `field ${index + 1}`;
   return (
-    <Stack gap={1}>
-      <div className={css.valueRow}>
-        <TextArea aria-label={`${label} expression`} mono rows={3} autoGrow value={value} invalid={!!problem} spellCheck={false}
-          placeholder={'ctx.trigger.severity = "high" ? "#oncall" : "#alerts"'} onChange={(e) => onChange(e.target.value)} />
+    <div className={css.field}>
+      <div className={css.fieldHead}>
+        <TextInput aria-label={`Field ${index + 1} name`} mono size="sm" value={name} placeholder="name"
+          onChange={(e) => onRename(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} />
+        <Segmented label={`${label} kind`} size="sm" value={kind} onChange={(k) => onChange(switchKind(value, k as FieldKind))}
+          options={[{ value: 'text', label: 'Text' }, { value: 'expr', label: 'Expression' }]} />
+        <IconButton icon="trash" size="sm" label={`Remove ${label}`} onClick={onRemove} />
+      </div>
+      <div className={css.fieldBody}>
+        <TextArea aria-label={`${label} ${kind === 'expr' ? 'expression' : 'text'}`} mono={kind === 'expr'} rows={1} autoGrow
+          value={source} invalid={!!problem} spellCheck={kind === 'text'} onChange={(e) => write(e.target.value)}
+          placeholder={kind === 'expr' ? 'ctx.trigger.severity = "high" ? "#oncall" : "#alerts"' : 'Hello {{ ctx.trigger.name }}'} />
         <Combobox label={`Insert a ctx path into ${label}`} placeholder="Search ctx paths" emptyText="Nothing upstream yet"
           items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type, keywords: [o.group] }))}
-          onSelect={(p) => onChange(value.trim() ? `${value} ${p}` : p)}
+          onSelect={(path) => write(insertPath(kind, source, path))}
           trigger={<IconButton icon="braces" glyph="{ }" size="sm" variant="outline" label={`Insert a ctx path into ${label}`} />} />
       </div>
-      {problem
-        ? <InlineStatus kind="error">{problem}</InlineStatus>
-        : <Text role="caption">JSONata, evaluated against the run context. <a href={JSONATA_DOCS} target="_blank" rel="noreferrer">Syntax</a></Text>}
-    </Stack>
+      {problem && <InlineStatus kind="error">{problem}</InlineStatus>}
+    </div>
   );
 }
 
 function TransformFields({ step, lookup }: { step: StepDef; lookup: ActionLookup }) {
   const fields = Object.entries(step.fields ?? {});
   const set = (entries: [string, Value][]) => useEditor.getState().updateStep(step.id, { fields: Object.fromEntries(entries) });
+  const at = (i: number, entry: [string, Value]) => set(fields.map((f, j) => (j === i ? entry : f)));
   return (
-    <>
-      <Text role="small" tone="fg2">Each field is a value, a ctx path (keeps its type), a text template with <code>{'{{ ctx… }}'}</code>, or a JSONata expression that can branch, fall back, filter and build objects.</Text>
-      {fields.map(([name, value], i) => {
-        const mode = isExpr(value) ? 'expr' : isRef(value) ? 'path' : isTemplate(value) ? 'template' : 'value';
-        return (
-          <Stack key={i} gap={2}>
-            <Inline gap={2} align="center">
-              <TextInput aria-label={`Field ${i + 1} name`} mono size="sm" value={name} onChange={(e) => set(fields.map((f, j) => (j === i ? [e.target.value.replace(/[^A-Za-z0-9_]/g, ''), f[1]] : f)))} />
-              <IconButton icon="trash" size="sm" label={`Remove field ${name}`} onClick={() => set(fields.filter((_, j) => j !== i))} />
-            </Inline>
-            <Segmented label={`${name} kind`} size="sm" value={mode}
-              onChange={(m) => set(fields.map((f, j) => (j === i ? [f[0], m === 'template' ? { $template: '' } : m === 'path' ? { $ref: 'ctx.tenant' } : m === 'expr' ? { $expr: isRef(f[1]) ? f[1].$ref : EXPR_STARTER } : ''] : f)))}
-              options={[{ value: 'value', label: 'Value' }, { value: 'path', label: 'ctx path' }, { value: 'template', label: 'Template' }, { value: 'expr', label: 'Expression' }]} />
-            {isExpr(value)
-              ? <ExpressionInput stepId={step.id} label={name} value={value.$expr} lookup={lookup} onChange={(v) => set(fields.map((f, j) => (j === i ? [f[0], { $expr: v }] : f)))} />
-              : <ValueInput stepId={step.id} label={name} value={value} type="any" lookup={lookup} allowTemplate onChange={(v) => set(fields.map((f, j) => (j === i ? [f[0], v] : f)))} />}
-          </Stack>
-        );
-      })}
+    <Stack gap={3}>
+      <Text role="small" tone="fg2">
+        Each field becomes <code>output.&lt;name&gt;</code>. <strong>Text</strong> fills <code>{'{{ ctx… }}'}</code> placeholders;
+        an <strong>Expression</strong> is <a href={JSONATA_DOCS} target="_blank" rel="noreferrer">JSONata</a> over the run context.
+      </Text>
+      {fields.map(([name, value], i) => (
+        <TransformField key={i} stepId={step.id} index={i} name={name} value={value} lookup={lookup}
+          onRename={(n) => at(i, [n, value])} onChange={(v) => at(i, [name, v])} onRemove={() => set(fields.filter((_, j) => j !== i))} />
+      ))}
       <div><Button variant="outline" size="sm" icon="plus" onClick={() => set([...fields, [`field_${fields.length + 1}`, '']])}>Add field</Button></div>
       <OnError step={step} />
-    </>
+    </Stack>
   );
 }
