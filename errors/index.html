@@ -2905,6 +2905,11 @@ Codes shipped in 1.0.0 keep their name and category through 1.x.</p>
 <td>The credential's tenant disagrees with the requested tenant, the caller asked for the operator-only <code>__default__</code>, or a tenant-less credential sent a tenant header without <code>NW_TRUSTED_TENANT_HEADER</code></td>
 </tr>
 <tr>
+<td><code>TENANT_DISABLED</code></td>
+<td><code>AUTH</code></td>
+<td>The tenant is switched off (<code>PUT /v1/tenants/{id}/enabled</code>). Its configs stay, but no connector runs for it; REST returns <code>403</code></td>
+</tr>
+<tr>
 <td><code>CONFIG_NOT_FOUND</code></td>
 <td><code>AUTH</code></td>
 <td>No config for this tenant and connector, or an unknown config name (the two are indistinguishable on purpose)</td>

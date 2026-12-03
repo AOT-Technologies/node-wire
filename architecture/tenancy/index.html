@@ -940,6 +940,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#disabling-a-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disabling a tenant
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-tenant-is-resolved" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2712,6 +2723,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#disabling-a-tenant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disabling a tenant
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-the-tenant-is-resolved" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2942,6 +2964,23 @@ The format is shown in the <code>config/tenants.example.yaml</code> that <code>n
 <li>A store write takes effect on the next <code>get()</code>, because the cached instance for that config is
   dropped at once.</li>
 </ul>
+<h2 id="disabling-a-tenant">Disabling a tenant<a class="headerlink" href="#disabling-a-tenant" title="Anchor link to this section">&para;</a></h2>
+<p>A tenant can be switched off without deleting anything. Its configs and secrets stay, and they can
+still be read and edited, but every connector call for it fails with <code>TENANT_DISABLED</code> (<code>AUTH</code>) on
+REST (<code>403</code>), gRPC and MCP. The check is in the store's <code>resolve()</code>, which every call goes through.</p>
+<ul>
+<li>Switch it with <code>PUT /v1/tenants/{tenant_id}/enabled</code> and the body <code>{"enabled": false}</code> (or
+  <code>true</code>). It needs <code>nw:platform:admin</code>, and each change logs one <code>audit_event=config_change</code> line
+  (<code>tenant.disable</code> or <code>tenant.enable</code>). An unknown tenant returns <code>404</code>; <code>__default__</code> can't be
+  disabled (<code>400</code>).</li>
+<li><code>GET /v1/tenants</code> still lists every tenant under <code>tenants</code>, and the disabled ones under
+  <code>disabled</code>.</li>
+<li>The disabled list is saved in <code>tenants.yaml</code> (<code>disabled_tenants</code>, written only when it isn't
+  empty), so it survives a restart.</li>
+<li>Deleting a tenant's last config removes the tenant; if it is created again it starts enabled.</li>
+<li>In code: <code>ConnectorConfigStore.set_tenant_enabled()</code>, <code>is_tenant_enabled()</code> and
+  <code>disabled_tenants()</code>; <code>resolve()</code> raises <code>TenantDisabledError</code>.</li>
+</ul>
 <h2 id="how-the-tenant-is-resolved">How the tenant is resolved<a class="headerlink" href="#how-the-tenant-is-resolved" title="Anchor link to this section">&para;</a></h2>
 <p>The highest source wins:</p>
 <table>
@@ -3147,11 +3186,11 @@ and <code>nw-mcp-builder</code> hosts) adds these tools:</p>
 <tbody>
 <tr>
 <td><code>nw_list_tenants</code> <code>{connector_id?}</code></td>
-<td>Lists tenants with configs, plus <code>current_tenant_id</code> / <code>pinned_tenant_id</code>. <code>NW_MCP_ALLOWED_TENANTS</code> limits the list.</td>
+<td>Lists enabled tenants with configs, plus <code>current_tenant_id</code> / <code>pinned_tenant_id</code>. <code>NW_MCP_ALLOWED_TENANTS</code> limits the list.</td>
 </tr>
 <tr>
 <td><code>nw_select_tenant</code> <code>{tenant_id}</code></td>
-<td>Sets the session tenant for <strong>every connector</strong> on this process and returns its configs. On stdio it overrides the <code>NW_TENANT_ID</code> pin. On streamable-http the request's tenant still wins, so the selection does not change which tenant tool calls use. Rejected when <code>NW_MCP_TENANT_PIN_LOCKED=true</code>. Unknown tenants fail closed.</td>
+<td>Sets the session tenant for <strong>every connector</strong> on this process and returns its configs. On stdio it overrides the <code>NW_TENANT_ID</code> pin. On streamable-http the request's tenant still wins, so the selection does not change which tenant tool calls use. Rejected when <code>NW_MCP_TENANT_PIN_LOCKED=true</code>. Unknown tenants fail closed; a disabled tenant returns <code>TENANT_DISABLED</code>.</td>
 </tr>
 <tr>
 <td><code>nw_list_configs</code> <code>{connector_id?, tenant_id?}</code></td>

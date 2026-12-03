@@ -2881,7 +2881,7 @@ no binding exposes them. The playground UI calls the circuit editor "wire-kit"; 
 </tr>
 <tr>
 <td><strong>Step</strong></td>
-<td>One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a stable snake_case id. Edges leave a step by its <code>ok</code>, <code>error</code>, <code>true</code> or <code>false</code> port.</td>
+<td>One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a title, unique within the circuit, and its id is that title in snake_case ("Fetch users" is <code>fetch_users</code>). Renaming a step renames its id and every ctx path that reads it. Edges leave a step by its <code>ok</code>, <code>error</code>, <code>true</code> or <code>false</code> port.</td>
 </tr>
 <tr>
 <td><strong>Run</strong></td>
@@ -2889,7 +2889,7 @@ no binding exposes them. The playground UI calls the circuit editor "wire-kit"; 
 </tr>
 <tr>
 <td><strong>ctx</strong></td>
-<td>A run's data: <code>tenant</code>, <code>trigger.&lt;key&gt;</code>, and per step <code>steps.&lt;id&gt;.status</code>, <code>.output</code>, <code>.error</code> and (conditions only) <code>.result</code>. Step inputs are literals or one whole ctx path.</td>
+<td>A run's data: <code>tenant</code>, <code>trigger.&lt;key&gt;</code>, and per step <code>steps.&lt;id&gt;.status</code>, <code>.output</code>, <code>.error</code> and (conditions only) <code>.result</code>. Step inputs are literals or one whole ctx path. Transform fields can also be a <code>{{ ctx… }}</code> text template or a JSONata expression over the whole ctx.</td>
 </tr>
 </tbody>
 </table>

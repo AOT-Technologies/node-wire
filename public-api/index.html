@@ -3031,7 +3031,8 @@ major version bump.</p>
 <h3 id="runtime-config-store">Runtime config store<a class="headerlink" href="#runtime-config-store" title="Anchor link to this section">&para;</a></h3>
 <ul>
 <li><code>ConnectorConfigStore</code>, <code>ConfigRecord</code> — the per-(tenant, connector, config_name) runtime config store backing multi-tenant named configs.</li>
-<li><code>ConfigNotFoundError</code>, <code>ConfigNameConflictError</code>, <code>DefaultDeletionError</code> — config-store error types.</li>
+<li><code>ConfigNotFoundError</code>, <code>ConfigNameConflictError</code>, <code>DefaultDeletionError</code>, <code>TenantDisabledError</code> — config-store
+  error types. <code>TenantDisabledError</code> means the tenant is switched off (<code>TENANT_DISABLED</code>).</li>
 </ul>
 <h3 id="secrets">Secrets<a class="headerlink" href="#secrets" title="Anchor link to this section">&para;</a></h3>
 <ul>
