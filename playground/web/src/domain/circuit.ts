@@ -18,6 +18,8 @@ export type StepEdge = Edge<Record<string, never>, 'step'>;
 // ---- values -----------------------------------------------------------------------------
 export const isRef = (v: Value): v is { $ref: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).$ref === 'string' && Object.keys(v as object).length === 1;
 export const isTemplate = (v: Value): v is { $template: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).$template === 'string' && Object.keys(v as object).length === 1;
+/** A transform field written in JSONata; it sees the run context as `ctx`. */
+export const isExpr = (v: Value): v is { $expr: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as any).$expr === 'string' && Object.keys(v as object).length === 1;
 export const ref = (path: string) => ({ $ref: path });
 export function refStep(path: string): string | null {
   const m = /^ctx\.steps\.([A-Za-z0-9_]+)/.exec(path);
@@ -26,9 +28,14 @@ export function refStep(path: string): string | null {
 export function templatePaths(t: string): string[] {
   return [...t.matchAll(/\{\{\s*(ctx(?:\.[A-Za-z0-9_-]+|\[\d+\])*)\s*\}\}/g)].map((m) => m[1]);
 }
+/** The ctx paths an expression reads, cut to the step or trigger input (mirrors expression_refs). */
+export function expressionRefs(expr: string): string[] {
+  return [...expr.matchAll(/\bctx\.(steps\.[A-Za-z0-9_]+|trigger\.[A-Za-z0-9_]+|tenant)\b/g)].map((m) => `ctx.${m[1]}`);
+}
 export function valueRefs(v: Value): string[] {
   if (isRef(v)) return [v.$ref];
   if (isTemplate(v)) return templatePaths(v.$template);
+  if (isExpr(v)) return expressionRefs(v.$expr);
   return [];
 }
 export function stepRefs(s: StepDef): { field: string; path: string }[] {
@@ -106,11 +113,68 @@ export function stepNumbers(nodes: StepNode[], edges: StepEdge[]): Record<string
   return Object.fromEntries(topoOrder(nodes, edges).map((id, i) => [id, i]));
 }
 
-export function newStepId(base: string, existing: Set<string>): string {
-  const clean = base.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 's_$1').slice(0, 48) || 'step';
-  let id = clean; let n = 2;
-  while (existing.has(id) || id === TRIGGER) id = `${clean}_${n++}`;
-  return id;
+// ---- titles and step ids ----------------------------------------------------------------
+// A step's id is its title in snake_case ("Fetch users" → ctx.steps.fetch_users). Titles are
+// required and unique (by id). Mirrors engine.model.title_id / rename_steps.
+
+/** The step id a title gives ('' when it has no letters or digits). */
+export function titleId(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 's_$1').slice(0, 48).replace(/_+$/, '');
+}
+
+/** `base`, or `base 2`, `base 3`… : the first title whose id no other step has. */
+export function uniqueTitle(base: string, existing: Set<string>): string {
+  let title = base; let n = 2;
+  while (!titleId(title) || existing.has(titleId(title)) || titleId(title) === TRIGGER) title = `${base} ${n++}`;
+  return title;
+}
+
+/** Why a step can't have this title (null when it can). */
+export function titleProblem(nodes: StepNode[], stepId: string, title: string | undefined): string | null {
+  const t = (title ?? '').trim();
+  if (!t) return 'A title is required: it names the step in ctx paths.';
+  const id = titleId(t);
+  if (!id) return 'Use at least one letter or digit.';
+  if (id === TRIGGER) return '"Trigger" is reserved.';
+  if (nodes.some((n) => n.id !== stepId && n.id === id)) return `Another step already has this title (ctx.steps.${id}).`;
+  return null;
+}
+
+/** Rewrite every ctx path that reads a renamed step. */
+function renamePath(path: string, from: string, to: string): string {
+  return path.replace(/(ctx\.steps\.)([A-Za-z0-9_]+)/g, (m, head: string, id: string) => (id === from ? head + to : m));
+}
+function renameValue(v: Value, from: string, to: string): Value {
+  if (isRef(v)) return { $ref: renamePath(v.$ref, from, to) };
+  if (isTemplate(v)) return { $template: renamePath(v.$template, from, to) };
+  if (isExpr(v)) return { $expr: renamePath(v.$expr, from, to) };
+  return v;
+}
+function renameInStep(s: StepDef, from: string, to: string): StepDef {
+  const map = (o?: Record<string, Value>) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, renameValue(v, from, to)]));
+  return {
+    ...s,
+    id: s.id === from ? to : s.id,
+    ...(s.inputs ? { inputs: map(s.inputs) } : {}),
+    ...(s.fields ? { fields: map(s.fields) } : {}),
+    ...(s.rules ? { rules: s.rules.map((r) => ({ ...r, left: renamePath(r.left ?? '', from, to) })) } : {}),
+  };
+}
+
+/** Rename a step's id on the canvas: the node, its edges and every ctx path that reads it. */
+export function renameStep(nodes: StepNode[], edges: StepEdge[], from: string, to: string): { nodes: StepNode[]; edges: StepEdge[] } {
+  return {
+    nodes: nodes.map((n) => {
+      const step = n.data.step ? renameInStep(n.data.step, from, to) : null;
+      return { ...n, id: n.id === from ? to : n.id, data: { ...n.data, step } };
+    }),
+    edges: edges.map((e) => {
+      if (e.source !== from && e.target !== from) return e;
+      const source = e.source === from ? to : e.source;
+      const target = e.target === from ? to : e.target;
+      return { ...e, id: edgeId(source, e.sourceHandle ?? 'ok', target), source, target };
+    }),
+  };
 }
 
 // ---- types + ctx options ----------------------------------------------------------------
@@ -187,7 +251,7 @@ export function resolveType(nodes: StepNode[], path: string, lookup: ActionLooku
 }
 
 // ---- warnings ---------------------------------------------------------------------------
-export type WarnKind = 'config' | 'setup' | 'inputs' | 'type' | 'action' | 'errout' | 'ref' | 'edge';
+export type WarnKind = 'title' | 'config' | 'setup' | 'inputs' | 'type' | 'action' | 'errout' | 'ref' | 'edge';
 export interface Warning { kind: WarnKind; text: string; field?: string }
 export interface WarnContext {
   lookup: ActionLookup;
@@ -196,7 +260,7 @@ export interface WarnContext {
   configs: Record<string, string[]>;
   names: Record<string, string>;
 }
-export const HARD: WarnKind[] = ['config', 'setup', 'inputs', 'action', 'errout'];
+export const HARD: WarnKind[] = ['title', 'config', 'setup', 'inputs', 'action', 'errout'];
 
 export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnContext): Record<string, Warning[]> {
   const out: Record<string, Warning[]> = {};
@@ -204,6 +268,8 @@ export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnC
     const s = n.data.step;
     if (!s) continue;
     const w: Warning[] = [];
+    const titleIssue = titleProblem(nodes, n.id, s.title);
+    if (titleIssue) w.push({ kind: 'title', text: titleIssue });
     if (!incoming(edges, n.id).length) w.push({ kind: 'edge', text: 'not connected: never runs' });
     if (s.kind === 'connector') {
       const have = ctx.configs[s.connector_id ?? ''] ?? [];
@@ -225,7 +291,7 @@ export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnC
       const t = resolveType(nodes, path, ctx.lookup);
       if (input && t && typeMismatch(input.type, t)) w.push({ kind: 'type', field, text: `${field} expects ${input.type}, gets ${t}` });
     }
-    if ((s.kind === 'connector' || s.kind === 'llm') && s.on_error === 'error_output' && !outgoing(edges, n.id).some((e) => e.sourceHandle === 'error')) {
+    if ((s.kind === 'connector' || s.kind === 'llm' || s.kind === 'transform') && s.on_error === 'error_output' && !outgoing(edges, n.id).some((e) => e.sourceHandle === 'error')) {
       w.push({ kind: 'errout', text: 'error output not connected (acts like Stop)' });
     }
     if (w.length) out[n.id] = w;

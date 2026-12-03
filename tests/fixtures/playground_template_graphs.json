@@ -1,53 +1,53 @@
 {
- "active_patient_summary": [
-  [
-   "trigger",
-   "read_patient",
-   "check_active",
-   "summarize",
-   "notify_team",
-   "email_records"
+  "active_patient_summary": [
+    [
+      "trigger",
+      "read_patient",
+      "patient_active",
+      "summarize",
+      "notify_team",
+      "email_records"
+    ],
+    []
   ],
-  []
- ],
- "cerner_visit_note": [
-  [
-   "trigger",
-   "find_encounters",
-   "build_note",
-   "upload_note"
+  "cerner_visit_note": [
+    [
+      "trigger",
+      "find_encounters",
+      "build_note",
+      "upload_note"
+    ],
+    []
   ],
-  []
- ],
- "epic_visit_note": [
-  [
-   "trigger",
-   "find_encounters",
-   "build_note",
-   "upload_note"
+  "epic_visit_note": [
+    [
+      "trigger",
+      "find_encounters",
+      "build_note",
+      "upload_note"
+    ],
+    []
   ],
-  []
- ],
- "external_patient_viewer": [
-  [
-   "trigger",
-   "read_patient",
-   "encounters",
-   "doc_query",
-   "documents",
-   "chart",
-   "chart_without_documents"
+  "external_patient_viewer": [
+    [
+      "trigger",
+      "read_patient",
+      "encounters",
+      "document_query",
+      "documents",
+      "assemble_chart",
+      "chart_without_documents"
+    ],
+    []
   ],
-  []
- ],
- "incident_to_webhook": [
-  [
-   "trigger",
-   "compose",
-   "post_incident",
-   "failure_email",
-   "email_oncall"
-  ],
-  []
- ]
+  "incident_to_webhook": [
+    [
+      "trigger",
+      "compose_incident",
+      "post_incident",
+      "failure_email",
+      "email_oncall"
+    ],
+    []
+  ]
 }

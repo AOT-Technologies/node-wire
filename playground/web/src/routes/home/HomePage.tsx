@@ -3,7 +3,6 @@
 // Home (board 02): hero with the circuit-trace art, then three numbered cards. Static.
 import { Icon, LinkButton, Text, type IconName } from '../../ui';
 import { useStatus } from '../../lib/queries';
-import circuitArt from './assets/circuit-art.png';
 import css from './HomePage.module.css';
 
 interface Step {
@@ -46,6 +45,28 @@ const STEPS: readonly Step[] = [
   },
 ];
 
+/**
+ * The hero's circuit traces, inline: no request, sharp at any pixel density. Fitted to the former
+ * circuit-art.png (same geometry, ~0.02% of its pixels differ). The nested <svg> clips the traces
+ * at x=29 like the original's cut-off left edge, without an id.
+ */
+function CircuitArt() {
+  return (
+    <svg className={css.art} viewBox="0 0 858 640" width={858} height={640} fill="#d7dbde" aria-hidden="true" focusable="false">
+      <svg x={29} width={829} height={640} viewBox="29 0 829 640">
+        <path fill="none" stroke="#d7dbde" strokeWidth={11.75} strokeMiterlimit={10}
+          d="M285 144 209 220 209.25 419.5 -18.75 648 M373 192 373 244 429 299.75 429 360 135 654 M509 160 429 240 429 314.5 M697 232 271 658 M773 436 701 508 621 508 471 658 M661 576 624.75 612 516 612" />
+      </svg>
+      <circle cx={285} cy={144} r={34} />
+      <circle cx={509} cy={160} r={38.25} />
+      <circle cx={373} cy={192} r={22} />
+      <circle cx={697} cy={232} r={26} />
+      <circle cx={773} cy={436} r={26} />
+      <circle cx={661} cy={576} r={20} />
+    </svg>
+  );
+}
+
 export default function HomePage() {
   const repo = useStatus().data?.repo ?? 'https://github.com/AOT-Technologies/node-wire';
   return (
@@ -58,7 +79,7 @@ export default function HomePage() {
             <a className={css.github} href={repo} target="_blank" rel="noreferrer" data-control="">View on GitHub</a>
           </div>
         </div>
-        <img className={css.art} src={circuitArt} alt="" width={858} height={640} decoding="async" />
+        <CircuitArt />
       </section>
       <section aria-label="How it works">
         <ol className={css.cards}>

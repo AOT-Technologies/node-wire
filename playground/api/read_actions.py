@@ -41,6 +41,7 @@ PROBES: Mapping[str, tuple[str, Mapping[str, Any]]] = {
     "smtp": ("check_connection", {}),
     "postgres": ("ping", {}),
     "stripe": ("get_balance", {}),
+    "slack_api": ("auth_test", {}),
     "salesforce": ("describe_global", {}),
     "opensanctions": (
         "search_search_dataset_get",

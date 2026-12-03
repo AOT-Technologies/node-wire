@@ -90,7 +90,7 @@ def test_fix_then_retry_from_step_reuses_earlier_results(
     page.get_by_role("button", name="Run circuit").last.click()
     page.get_by_text("VALIDATION_ERROR").first.wait_for()
     page.get_by_test_id("step-shout").click()
-    field = page.get_by_role("textbox", name="out", exact=True)
+    field = page.get_by_role("textbox", name="out text", exact=True)
     field.fill("{{ ctx.steps.greet.output.msg }}!")
     page.get_by_text("Saved automatically").wait_for()
     page.wait_for_timeout(900)

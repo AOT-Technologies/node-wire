@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
-// Tenants (board 07): list, search, New tenant (real once its first config is saved), Delete; Rename and
-// Enable/disable are visible, disabled placeholders for a later phase.
+// Tenants (board 07): list, search, New tenant (real once its first config is saved), enable/disable,
+// Delete; Rename is a visible, disabled placeholder for a later phase. A disabled tenant keeps its
+// configs, but node-wire refuses its connector calls and the header switcher doesn't offer it.
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertDialog, Button, Callout, Chip, DataTable, Dialog, EmptyState, Field, Inline, SearchInput, Stack, Switch, Text, TextInput } from '../../ui';
-import { del, get } from '../../lib/api';
+import { del, get, put } from '../../lib/api';
 import { plural } from '../../lib/format';
-import { useStatus } from '../../lib/queries';
+import { keys, useStatus } from '../../lib/queries';
 import { TENANT_ID, useTenant } from '../../lib/tenant';
 import css from './TenantsPage.module.css';
 
 const LATER = 'coming in a later phase';
 
-interface TenantRow { id: string; connectors: Record<string, string[]>; draft?: boolean }
+interface TenantRow { id: string; connectors: Record<string, string[]>; draft?: boolean; enabled?: boolean }
 
 export default function TenantsPage() {
   const status = useStatus().data;
@@ -27,6 +28,8 @@ export default function TenantsPage() {
   const [deleting, setDeleting] = useState<TenantRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const real = list.data ?? [];
   const rows: TenantRow[] = [...real, ...drafts.filter((d) => !real.some((r) => r.id === d)).map((d) => ({ id: d, connectors: {}, draft: true }))]
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -42,6 +45,17 @@ export default function TenantsPage() {
     setCreating(false);
     setNewId('');
     navigate({ to: '/connectors' });
+  }
+
+  async function setEnabled(row: TenantRow, enabled: boolean) {
+    setSwitching(row.id); setSwitchError(null);
+    try {
+      await put(`/v1/tenants/${encodeURIComponent(row.id)}/enabled`, { enabled }, { tenant: null });
+      // The header list drops a disabled tenant; if it was the current one, the switcher moves on.
+      await Promise.all([qc.invalidateQueries({ queryKey: ['tenant-list'] }), qc.invalidateQueries({ queryKey: keys.tenants })]);
+    } catch (e) {
+      setSwitchError(`Couldn't ${enabled ? 'enable' : 'disable'} ${row.id}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally { setSwitching(null); }
   }
 
   async function remove(row: TenantRow) {
@@ -77,14 +91,15 @@ export default function TenantsPage() {
       <div className={css.head}>
         <Stack gap={3}>
           <Text role="h1">Tenants</Text>
-          <div className={css.lede}><Text role="body" tone="fg2">Create and delete tenants. Each tenant has its own connector configs and secrets, and the header tenant drives every screen.</Text></div>
+          <div className={css.lede}><Text role="body" tone="fg2">Create, disable and delete tenants. Each tenant has its own connector configs and secrets, and the header tenant drives every screen.</Text></div>
         </Stack>
         <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New tenant</Button>
       </div>
       <div className={css.toolbar}>
         <div className={css.search}><SearchInput label="Search tenants" placeholder="Search tenants" value={search} onChange={setSearch} /></div>
-        <Text role="code" tone="muted" as="span">{plural(rows.length, 'tenant')} · {rows.length} enabled</Text>
+        <Text role="code" tone="muted" as="span">{plural(rows.length, 'tenant')} · {rows.filter((r) => r.enabled !== false).length} enabled</Text>
       </div>
+      {switchError && <Callout kind="error">{switchError}</Callout>}
       <DataTable<TenantRow>
         label="Tenants"
         rows={shown}
@@ -94,7 +109,7 @@ export default function TenantsPage() {
           : <EmptyState icon="users" title="No tenants yet" body="Create one, then set up its first connector." />}
         columns={[
           { key: 'id', header: 'Tenant', rowHeader: true, render: (r) => (
-            <Inline gap={2} align="center"><Text role="code" as="span" strong>{r.id}</Text>
+            <Inline gap={2} align="center"><Text role="code" as="span" strong tone={r.enabled === false ? 'muted' : undefined}>{r.id}</Text>
               {r.id === tenant && <Chip tone="inverse">current</Chip>}
               {r.draft && <Chip tone="dashed">draft · no config yet</Chip>}</Inline>) },
           { key: 'connectors', header: 'Connectors set up', render: (r) => {
@@ -102,7 +117,10 @@ export default function TenantsPage() {
             return ids.length ? <Inline gap={2} wrap>{ids.map((c) => <Chip key={c} tone="code">{c}</Chip>)}</Inline> : <Text role="caption" as="span">None</Text>;
           } },
           { key: 'status', header: 'Status', width: 'md', render: (r) => (
-            <Switch checked onChange={() => undefined} disabled hideLabel label={`Disable ${r.id} · ${LATER}`} stateLabels={['Enabled', 'Disabled']} />
+            // A draft has no config yet, so there is nothing in node-wire to switch off.
+            <Switch checked={r.enabled !== false} disabled={r.draft || switching === r.id} hideLabel stateLabels={['Enabled', 'Disabled']}
+              label={r.draft ? `${r.id} is a draft: save its first config to enable or disable it` : `${r.id} enabled`}
+              onChange={(v) => void setEnabled(r, v)} />
           ) },
           { key: 'actions', header: 'Actions', width: 'lg', align: 'end', render: (r) => (
             <Inline gap={2} justify="end" wrap={false}>
@@ -112,7 +130,7 @@ export default function TenantsPage() {
           ) },
         ]}
       />
-      <Text role="caption">Tenant IDs are sent in the X-Tenant-ID header and can&apos;t be changed. Connector configs for each tenant are managed on the Connectors pages. Rename and Enable/disable are coming in a later phase; a new tenant becomes real once its first config is saved.</Text>
+      <Text role="caption">Tenant IDs are sent in the X-Tenant-ID header and can&apos;t be changed. Connector configs for each tenant are managed on the Connectors pages. A disabled tenant keeps its configs, but its connector calls are refused and the header doesn&apos;t offer it. Rename is coming in a later phase; a new tenant becomes real once its first config is saved.</Text>
       <Dialog open={creating} onClose={() => setCreating(false)} title="New tenant"
         footer={<Inline gap={3} justify="end"><Button variant="text" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={!newId || !!idError} onClick={create}>Create and set up connectors</Button></Inline>}>
         <form onSubmit={(e) => { e.preventDefault(); create(); }}>

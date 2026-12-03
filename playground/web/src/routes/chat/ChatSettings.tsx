@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
 // Chat settings: the chat's model (from the shared AI models providers; the picker's last row opens
-// the AI models dialog) and the connectors this chat may use.
-import { Button, Dialog, Inline, LinkButton, Stack, Switch, Text, Tile } from '../../ui';
+// the AI models dialog), the connectors this chat may use and which config each one runs with.
+import { Button, Dialog, Inline, LinkButton, Select, Stack, Switch, Text, TextLink, Tile } from '../../ui';
 import type { ChatTool } from './chatQueries';
-import { connectorsOnLabel, transportLine } from './chatState';
+import { configItems, configPick, configValue, connectorCaption, connectorsOnLabel, transportLine } from './chatState';
 import { ModelPicker } from '../models/ModelPicker';
 import css from './ChatPage.module.css';
 
@@ -16,10 +16,12 @@ export interface ChatSettingsProps {
   tools: ChatTool[] | undefined;
   tenant: string | null;
   onSwitch: (connectorId: string, on: boolean) => void;
+  /** Pick the config a connector uses in this chat; null = the tenant's default. */
+  onConfig: (connectorId: string, config: string | null) => void;
   transport: string | null | undefined;
 }
 
-export function ChatSettings({ open, onClose, model, onModel, tools, tenant, onSwitch, transport }: ChatSettingsProps) {
+export function ChatSettings({ open, onClose, model, onModel, tools, tenant, onSwitch, onConfig, transport }: ChatSettingsProps) {
   const on = (tools ?? []).filter((t) => t.enabled).length;
   return (
     <Dialog open={open} onClose={onClose} size="lg" title="Chat settings" description="Applies to this chat only."
@@ -44,20 +46,35 @@ export function ChatSettings({ open, onClose, model, onModel, tools, tenant, onS
             <Text role="small" tone="fg2">No connectors installed.</Text>
           ) : (
             <ul className={css.settingsList}>
-              {tools.map((t) => (
-                <li key={t.id} className={css.settingsRow}>
-                  <Tile text={t.monogram} size="sm" />
-                  <Stack gap={0}>
-                    <Text role="small" strong tone={t.set_up ? undefined : 'muted'}>{t.name}</Text>
-                    <Text role="caption">{t.set_up ? (t.default_config ? `config: ${t.default_config}` : 'Uses the tenant default config') : `Not set up for ${tenant ?? 'this tenant'}`}</Text>
-                  </Stack>
-                  {t.set_up ? (
-                    <Switch label={t.name} hideLabel checked={t.enabled} onChange={(v) => onSwitch(t.id, v)} />
-                  ) : (
-                    <LinkButton to="/connectors/$id" params={{ id: t.id }} variant="outline" size="sm">Set up</LinkButton>
-                  )}
-                </li>
-              ))}
+              {tools.map((t) => {
+                const many = t.set_up && (t.configs?.length ?? 0) > 1;
+                return (
+                  <li key={t.id} className={css.settingsRow}>
+                    <Tile text={t.monogram} size="sm" />
+                    <Stack gap={0}>
+                      <Text role="small" strong tone={t.set_up ? undefined : 'muted'}>{t.name}</Text>
+                      <Text role="caption">{t.set_up ? connectorCaption(t, tenant ?? 'this tenant') : `Not set up for ${tenant ?? 'this tenant'}`}</Text>
+                    </Stack>
+                    {t.set_up ? (
+                      <span className={css.rowActions}>
+                        {/* A config exists but none passed its connection test (a placeholder, or wrong credentials). */}
+                        {t.health && t.health !== 'ready' && (
+                          <Text role="small" as="span"><TextLink to="/connectors/$id" params={{ id: t.id }}>Configure</TextLink></Text>
+                        )}
+                        {/* Several configs: pick one for this chat, next to the switch it belongs with (off = disabled). */}
+                        {many && (
+                          <Select label={`Config for ${t.name}`} hideLabel variant="pill" size="sm" mono icon="settings"
+                            disabled={!t.enabled} value={configValue(t)} items={configItems(t)}
+                            onValueChange={(v) => onConfig(t.id, configPick(t, v))} />
+                        )}
+                        <Switch label={t.name} hideLabel checked={t.enabled} onChange={(v) => onSwitch(t.id, v)} />
+                      </span>
+                    ) : (
+                      <LinkButton to="/connectors/$id" params={{ id: t.id }} variant="outline" size="sm">Set up</LinkButton>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Stack>

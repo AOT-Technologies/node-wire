@@ -62,9 +62,9 @@ no binding exposes them. The playground UI calls the circuit editor "wire-kit"; 
 | Term | Meaning |
 |---|---|
 | **Circuit** | A saved, repeatable graph of steps joined by edges, started by hand with trigger inputs. Circuits are shared by all tenants. |
-| **Step** | One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a stable snake_case id. Edges leave a step by its `ok`, `error`, `true` or `false` port. |
+| **Step** | One node of a circuit: a connector action, a condition, a transform, or an LLM step. Each has a title, unique within the circuit, and its id is that title in snake_case ("Fetch users" is `fetch_users`). Renaming a step renames its id and every ctx path that reads it. Edges leave a step by its `ok`, `error`, `true` or `false` port. |
 | **Run** | One execution of a circuit as one tenant (the playground's header tenant), stored step by step. Retrying from a step makes a new run linked to the old one. |
-| **ctx** | A run's data: `tenant`, `trigger.<key>`, and per step `steps.<id>.status`, `.output`, `.error` and (conditions only) `.result`. Step inputs are literals or one whole ctx path. |
+| **ctx** | A run's data: `tenant`, `trigger.<key>`, and per step `steps.<id>.status`, `.output`, `.error` and (conditions only) `.result`. Step inputs are literals or one whole ctx path. Transform fields can also be a `{{ ctx… }}` text template or a JSONata expression over the whole ctx. |
 
 ## Next steps
 

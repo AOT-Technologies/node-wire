@@ -20,7 +20,7 @@ from node_wire_runtime.errors import ErrorCode, NodeWireError, reject
 from node_wire_runtime.exposure import ActionExposure
 from node_wire_runtime.connector_registry import auto_register
 from node_wire_runtime import ConnectorResponse
-from node_wire_runtime.config_store import ConfigNotFoundError
+from node_wire_runtime.config_store import ConfigNotFoundError, TenantDisabledError
 from node_wire_runtime.identity import (
     MissingTenantError,
     TenantIdentityMismatchError,
@@ -160,6 +160,10 @@ class ConnectorServiceServicer(connector_pb2_grpc.ConnectorServiceServicer):
             return self._rejected(not_available, request, tenant_id)
         except ActionNotExposed as exc:
             return self._rejected(exc, request, tenant_id)
+        except TenantDisabledError as exc:
+            return self._rejected(
+                NodeWireError(ErrorCode.TENANT_DISABLED, str(exc)), request, tenant_id
+            )
         except ConfigNotFoundError:
             return self._rejected(
                 NodeWireError(

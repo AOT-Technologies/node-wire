@@ -30,11 +30,61 @@ function precompress(): Plugin {
   };
 }
 
+/**
+ * Preload the faces every page paints with first. Without it the browser finds them only after
+ * the CSS has loaded (HTML → CSS → font), so they arrive after first paint and the text swaps.
+ */
+const FIRST_PAINT_FONTS = [/^poppins-latin-(400|500|600)-normal/, /^inter-tight-latin-700-normal/, /^jetbrains-mono-latin-600-normal/];
+function preloadFonts(): Plugin {
+  let base = '/';
+  return {
+    name: 'nw-preload-fonts',
+    apply: 'build',
+    configResolved(c) { base = c.base; },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        return Object.keys(ctx.bundle ?? {})
+          .filter((f) => f.endsWith('.woff2') && FIRST_PAINT_FONTS.some((re) => re.test(f.split('/').pop() ?? '')))
+          .sort()
+          .map((f) => ({ tag: 'link', injectTo: 'head' as const, attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `${base}${f}`, crossorigin: '' } }));
+      },
+    },
+  };
+}
+
+/**
+ * Inline the entry stylesheets into index.html, so first paint waits for no CSS request. Each one
+ * leaves a <link rel="stylesheet"> with the same href and an unsupported `type` behind: browsers
+ * never fetch a stylesheet of a type they don't support (HTML spec; `disabled` is still fetched),
+ * but Vite's lazy-route loader sees the href and knows the CSS is already on the page (it looks
+ * for link[rel=stylesheet] hrefs), so a later route never downloads it a second time.
+ */
+function inlineEntryCss(): Plugin {
+  let base = '/';
+  return {
+    name: 'nw-inline-entry-css',
+    apply: 'build',
+    configResolved(c) { base = c.base; },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        return html.replace(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"[^>]*>/g, (tag, href: string) => {
+          const asset = ctx.bundle?.[href.startsWith(base) ? href.slice(base.length) : href];
+          if (!asset || asset.type !== 'asset') return tag;
+          const css = String(asset.source).replace(/<\/style/gi, '<\\/style');
+          return `<style data-inlined="${href}">${css}</style><link rel="stylesheet" type="text/x-inlined" href="${href}">`;
+        });
+      },
+    },
+  };
+}
+
 const api = process.env.NW_PLAYGROUND_API ?? 'http://127.0.0.1:8000';
 
 export default defineConfig({
   base: '/playground/',
-  plugins: [react(), precompress()],
+  plugins: [react(), preloadFonts(), inlineEntryCss(), precompress()],
   build: {
     outDir: '../dist',
     emptyOutDir: true,

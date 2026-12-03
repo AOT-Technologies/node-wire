@@ -56,7 +56,8 @@ Stable top-level exports (`node_wire_runtime.__all__`):
 
 ### Runtime config store
 - `ConnectorConfigStore`, `ConfigRecord` — the per-(tenant, connector, config_name) runtime config store backing multi-tenant named configs.
-- `ConfigNotFoundError`, `ConfigNameConflictError`, `DefaultDeletionError` — config-store error types.
+- `ConfigNotFoundError`, `ConfigNameConflictError`, `DefaultDeletionError`, `TenantDisabledError` — config-store
+  error types. `TenantDisabledError` means the tenant is switched off (`TENANT_DISABLED`).
 
 ### Secrets
 - `SecretProvider` (base), `EnvSecretProvider`, `SecretNotFoundError`, `SecretProviderError`.

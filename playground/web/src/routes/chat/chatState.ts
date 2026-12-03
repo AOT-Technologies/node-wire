@@ -122,3 +122,38 @@ export function agentStatus(models: Models | undefined, model: string | null | u
 }
 
 export const connectorsOnLabel = (n: number) => `${n} connector${n === 1 ? '' : 's'} on`;
+
+type ConfigChoice = { configs?: string[]; default_config?: string | null; config?: string | null };
+
+/** The config picker's items: every config by name, the tenant's default marked as such. */
+export function configItems(t: ConfigChoice): { value: string; label: string; hint?: string }[] {
+  return (t.configs ?? []).map((name) => ({ value: name, label: name, hint: name === t.default_config ? 'tenant default' : undefined }));
+}
+
+/** The config the picker shows: the chat's pick, else the tenant default (what calls use). */
+export const configValue = (t: ConfigChoice): string => t.config ?? t.default_config ?? t.configs?.[0] ?? '';
+
+/** A pick to store: choosing the tenant default means "follow the default" (null), not a pinned name. */
+export const configPick = (t: ConfigChoice, name: string): string | null => (name === t.default_config ? null : name);
+
+/** `connector_configs` with one connector's pick for `tenant` set (null = back to the default). */
+export function withConfig(
+  all: Record<string, Record<string, string>> | undefined, tenant: string, connectorId: string, config: string | null,
+): Record<string, Record<string, string>> {
+  const picks = { ...(all?.[tenant] ?? {}) };
+  if (config) picks[connectorId] = config;
+  else delete picks[connectorId];
+  const next = { ...(all ?? {}) };
+  if (Object.keys(picks).length) next[tenant] = picks;
+  else delete next[tenant];
+  return next;
+}
+
+/** What a set-up connector's row says about its configs (the caption under its name). */
+export function connectorCaption(t: ConfigChoice & { health?: 'ready' | 'failed' | 'untested' | null }, tenant: string): string {
+  const n = t.configs?.length ?? 0;
+  const base = n > 1 ? `${n} configs for ${tenant}` : t.default_config ? `config: ${t.default_config}` : 'Uses the tenant default config';
+  if (t.health === 'failed') return `${base} · ${n > 1 ? 'none passed' : 'failed'} its test`;
+  if (t.health === 'untested') return `${base} · not tested yet`;
+  return base;
+}

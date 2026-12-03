@@ -34,5 +34,37 @@
   [data-width="lg"]:is(.th, .td) { width: var(--nw-size-col-lg); }
   .tr[data-muted="true"] .td { color: var(--nw-muted); }
   .tr[data-clickable="true"] { cursor: pointer; }
+
+  /* Clickable rows hover like ListRow: a rounded tint that bleeds past the content (--row-bleed)
+     so the text stays aligned with the page, and dividers drawn inset to the content edges that
+     hide beside the hovered row, so nothing cuts across the tint. */
+  /* The bleed is on the scroll box, not the table: the box clips its overflow, so a table wider
+     than it would have its tint cut back to the content edges (and scroll sideways). */
+  .wrap[data-clickable="true"] {
+    --row-bleed: var(--nw-space-3);
+    width: calc(100% + 2 * var(--row-bleed)); margin-inline: calc(-1 * var(--row-bleed));
+  }
+  .table[data-clickable="true"] { border-collapse: separate; border-spacing: 0; }
+  .table[data-clickable="true"] :is(.th, .td):first-child { padding-inline-start: calc(var(--nw-space-1) + var(--row-bleed)); }
+  .table[data-clickable="true"] :is(.th, .td):last-child { padding-inline-end: calc(var(--nw-space-1) + var(--row-bleed)); }
+  .table[data-clickable="true"] :is(.th, .td, .empty) { position: relative; border-color: transparent; }
+  .table[data-clickable="true"] :is(.th, .td, .empty)::after,
+  .table[data-clickable="true"] .th::before {
+    content: ""; position: absolute; inset-inline: 0; height: var(--nw-hairline);
+    background: var(--nw-line); pointer-events: none; transition: opacity var(--nw-dur-fast) var(--nw-ease);
+  }
+  .table[data-clickable="true"] :is(.th, .td, .empty)::after { bottom: 0; }
+  .table[data-clickable="true"] .th::before { top: 0; }
+  .table[data-clickable="true"] :is(.th, .td, .empty):first-child::after,
+  .table[data-clickable="true"] .th:first-child::before { inset-inline-start: var(--row-bleed); }
+  .table[data-clickable="true"] :is(.th, .td, .empty):last-child::after,
+  .table[data-clickable="true"] .th:last-child::before { inset-inline-end: var(--row-bleed); }
+  /* The tint is on the cells (a table row can't round its corners); the row's own inset shadow is off. */
+  .tr[data-clickable="true"]:hover { box-shadow: none; }
+  .tr[data-clickable="true"]:is(:hover, :focus-visible) .td { background: var(--nw-hover); }
+  .tr[data-clickable="true"] .td:first-child { border-start-start-radius: var(--nw-radius-control); border-end-start-radius: var(--nw-radius-control); }
+  .tr[data-clickable="true"] .td:last-child { border-start-end-radius: var(--nw-radius-control); border-end-end-radius: var(--nw-radius-control); }
+  .tr[data-clickable="true"]:is(:hover, :focus-visible) .td::after,
+  .tr:has(+ .tr[data-clickable="true"]:is(:hover, :focus-visible)) .td::after { opacity: 0; }
   .empty { padding: var(--nw-space-8) var(--nw-space-1); text-align: center; color: var(--nw-muted); border-bottom: var(--nw-hairline) solid var(--nw-line); }
 }

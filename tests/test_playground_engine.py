@@ -416,3 +416,175 @@ def test_claude_login_runs_never_see_dotenv_anthropic_settings(
     assert env["PATH_LIKE_KEEP"] == "kept"
     err = llm._classify('{"result": "Invalid API key · Fix external API key"}', "", 1)
     assert err.code == "LLM_AUTH" and "401" in err.message
+
+
+# ---- titles name the ctx path ----------------------------------------------------------
+
+
+def test_normalize_titles_names_steps_by_title_and_rewrites_every_reference() -> None:
+    from playground.engine.model import normalize_titles, title_id
+
+    assert title_id("Fetch  users!") == "fetch_users"
+    assert title_id("2nd call") == "s_2nd_call"
+    d = {
+        "trigger": {"kind": "manual", "inputs": []},
+        "steps": [
+            # Untitled (saved before titles were required): titled from its id, id kept.
+            {"id": "http_generic", "kind": "connector", "inputs": {}},
+            # Titled, id from the old numbering: renamed to the title's id.
+            {
+                "id": "http_generic_2",
+                "kind": "connector",
+                "title": "Fetch users",
+                "inputs": {"u": {"$ref": "ctx.steps.http_generic.output"}},
+            },
+            # Same title as an earlier step: numbered.
+            {"id": "x", "kind": "connector", "title": "fetch users", "inputs": {}},
+            {
+                "id": "note",
+                "kind": "transform",
+                "title": "Note",
+                "fields": {"t": {"$template": "{{ ctx.steps.http_generic_2.output.id }}"}},
+            },
+            {
+                "id": "check",
+                "kind": "condition",
+                "title": "Check",
+                "rules": [{"left": "ctx.steps.x.output.ok", "op": "equals"}],
+            },
+        ],
+        "edges": [
+            {"from": "trigger", "port": "ok", "to": "http_generic"},
+            {"from": "http_generic", "port": "ok", "to": "http_generic_2"},
+            {"from": "http_generic_2", "port": "ok", "to": "x"},
+        ],
+        "layout": {"http_generic_2": {"x": 1, "y": 2}},
+    }
+    out = normalize_titles(d)
+    assert [(s["id"], s["title"]) for s in out["steps"]] == [
+        ("http_generic", "Http generic"),
+        ("fetch_users", "Fetch users"),
+        ("fetch_users_2", "fetch users 2"),
+        ("note", "Note"),
+        ("check", "Check"),
+    ]
+    assert out["steps"][1]["inputs"]["u"] == {"$ref": "ctx.steps.http_generic.output"}
+    assert out["steps"][3]["fields"]["t"] == {"$template": "{{ ctx.steps.fetch_users.output.id }}"}
+    assert out["steps"][4]["rules"][0]["left"] == "ctx.steps.fetch_users_2.output.ok"
+    assert {"from": "fetch_users", "port": "ok", "to": "fetch_users_2"} in out["edges"]
+    assert out["layout"] == {"fetch_users": {"x": 1, "y": 2}}
+    assert validate(out) == [] or all(not i.blocking for i in validate(out))
+    # Conforming definitions are left as they are.
+    before = repr(out)
+    assert repr(normalize_titles(out)) == before
+
+
+# ---- JSONata expressions in transform fields --------------------------------------------
+
+X = lambda e: {"$expr": e}  # noqa: E731
+
+
+def transform(sid: str, fields: dict[str, Any], on_error: str = "stop") -> dict[str, Any]:
+    return {"id": sid, "kind": "transform", "title": sid, "fields": fields, "on_error": on_error}
+
+
+async def test_transform_expressions_branch_filter_and_build_objects() -> None:
+    from playground.engine.expressions import ExpressionWorker
+
+    worker = ExpressionWorker()
+    engine, store, _, _ = make(
+        {"read": {"ok": {"items": [{"email": "a@x", "on": True}, {"email": "b@x", "on": False}]}}},
+        expressions=worker,
+    )
+    d = circuit(
+        [
+            conn("read", "read"),
+            transform(
+                "shape",
+                {
+                    "channel": X('ctx.trigger.sev = "high" ? "#oncall" : "#alerts"'),
+                    "emails": X("[ctx.steps.read.output.items[on].email]"),
+                    "summary": X(
+                        '{"count": $count(ctx.steps.read.output.items), "tenant": ctx.tenant}'
+                    ),
+                    "fallback": X('$exists(ctx.trigger.missing) ? ctx.trigger.missing : "none"'),
+                    "plain": R("ctx.trigger.sev"),
+                },
+            ),
+        ],
+        [edge("trigger", "read"), edge("read", "shape")],
+        inputs=["sev"],
+    )
+    try:
+        r = await run(engine, store, d, inputs={"sev": "high"})
+    finally:
+        await worker.close()
+    assert r["status"] == "succeeded", r["by"]["shape"]
+    assert r["by"]["shape"]["output"] == {
+        "channel": "#oncall",
+        "emails": ["a@x"],
+        "summary": {"count": 2, "tenant": "acme"},
+        "fallback": "none",
+        "plain": "high",
+    }
+
+
+async def test_a_failing_expression_fails_the_step_or_follows_its_error_output() -> None:
+    from playground.engine.expressions import ExpressionWorker
+
+    worker = ExpressionWorker()
+    engine, store, factory, _ = make({}, expressions=worker)
+    d = circuit(
+        [
+            transform("bad", {"x": X('$number("not a number") + 1')}, on_error="error_output"),
+            conn("handle", "notify", {"why": R("ctx.steps.bad.error.message")}),
+        ],
+        [edge("trigger", "bad"), edge("bad", "handle", "error")],
+    )
+    try:
+        r = await run(engine, store, d)
+    finally:
+        await worker.close()
+    err = r["by"]["bad"]["error"]
+    assert err["code"] == "EXPRESSION_ERROR" and err["message"].startswith("x: ")
+    assert r["by"]["handle"]["status"] == "ok"
+    assert factory.connector.calls[0]["why"] == err["message"]
+
+
+async def test_a_runaway_expression_is_stopped_and_the_worker_restarts() -> None:
+    from playground.engine.expressions import ExpressionError, ExpressionWorker
+
+    worker = ExpressionWorker(timeout_ms=100)
+    try:
+        assert await worker.evaluate({"warm": "1"}, {}) == {"warm": 1}  # started: no cold budget
+        # A catastrophic regex runs in C, out of reach of JSONata's own time limit.
+        with pytest.raises(ExpressionError) as exc:
+            await worker.evaluate({"x": '$match("' + "a" * 40 + '!", /(a+)+$/)'}, {})
+        assert exc.value.timeout
+        # An infinite loop hits JSONata's own limit; the worker is still usable afterwards.
+        with pytest.raises(ExpressionError) as loop:
+            await worker.evaluate({"y": "($f := function($v){ $f($v) }; $f(1))"}, {})
+        assert loop.value.field == "y" and not loop.value.timeout
+        assert await worker.evaluate({"z": "ctx.a * 2"}, {"a": 21}) == {"z": 42}
+    finally:
+        await worker.close()
+
+
+def test_expressions_are_checked_renamed_and_read_for_upstream_refs() -> None:
+    from playground.engine.model import normalize_titles
+
+    d = circuit(
+        [
+            conn("read", "read"),
+            transform("shape", {"a": X("ctx.steps.read.output.id &"), "b": X("ctx.steps.later.x")}),
+            transform("later", {"c": X("ctx.trigger.nope")}),
+        ],
+        [edge("trigger", "read"), edge("read", "shape"), edge("shape", "later")],
+    )
+    issues = {(i.step, i.kind, i.blocking): i.message for i in validate(d)}
+    assert any(k == ("shape", "expr", True) and m.startswith("a: ") for k, m in issues.items())
+    assert issues[("shape", "ref", False)] == "b: later is not upstream"
+    assert issues[("later", "ref", False)] == "c: trigger has no input 'nope'"
+    d["steps"][0]["title"] = "Read patient"
+    normalize_titles(d)
+    assert d["steps"][1]["fields"]["a"] == X("ctx.steps.read_patient.output.id &")

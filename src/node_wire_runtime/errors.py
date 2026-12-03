@@ -44,6 +44,7 @@ class ErrorCode:
     TENANT_PIN_LOCKED = "TENANT_PIN_LOCKED"
     TENANT_MISMATCH = "TENANT_MISMATCH"
     TENANT_IDENTITY_MISMATCH = "TENANT_IDENTITY_MISMATCH"
+    TENANT_DISABLED = "TENANT_DISABLED"
     CONFIG_NOT_FOUND = "CONFIG_NOT_FOUND"
     CONFIG_NAME_CONFLICT = "CONFIG_NAME_CONFLICT"
     CONFIG_DEFAULT_REQUIRED = "CONFIG_DEFAULT_REQUIRED"
@@ -70,6 +71,7 @@ CATALOGUE: Dict[str, ErrorCategory] = {
     ErrorCode.TENANT_PIN_LOCKED: ErrorCategory.AUTH,
     ErrorCode.TENANT_MISMATCH: ErrorCategory.AUTH,
     ErrorCode.TENANT_IDENTITY_MISMATCH: ErrorCategory.AUTH,
+    ErrorCode.TENANT_DISABLED: ErrorCategory.AUTH,
     # AUTH, not BUSINESS: an unknown config and an unknown scope are indistinguishable on
     # purpose (config names cannot be enumerated), and REST answers both with 403.
     ErrorCode.CONFIG_NOT_FOUND: ErrorCategory.AUTH,
