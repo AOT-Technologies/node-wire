@@ -54,16 +54,16 @@ describe('pickers', () => {
   const titles = (k: Parameters<typeof pickerGroups>[1]) => pickerGroups(models, k).map((g) => g.title);
   it('lists what each agent can run', () => {
     expect(titles('all')).toEqual(['Claude Code', 'Groq', 'anthropic-team · Anthropic']);
-    expect(titles('connections')).toEqual(['Groq', 'anthropic-team · Anthropic']);
     expect(titles('claude')).toEqual(['Claude Code', 'anthropic-team · Anthropic']);
     expect(pickerGroups(models, 'all', 'groq').map((g) => g.title)).not.toContain('Groq');
   });
   it('offers only the models turned on', () => {
-    expect(pickerGroups(models, 'connections')[0].items).toEqual([{ id: 'local/groq/llama-a', name: 'llama-a' }]);
+    expect(pickerGroups(models, 'all')[1].items).toEqual([{ id: 'local/groq/llama-a', name: 'llama-a' }]);
   });
   it('says when there are no providers', () => {
     const none = { ...models, local_models: [] };
-    expect(pickerGroups(none, 'connections')).toEqual([{ title: 'Providers', items: [], emptyText: 'No providers yet.' }]);
+    expect(pickerGroups(none, 'all').map((g) => g.title)).toEqual(['Claude Code', 'Providers']);
+    expect(pickerGroups(none, 'all')[1]).toEqual({ title: 'Providers', items: [], emptyText: 'No providers yet.' });
   });
   it('describes the picked model', () => {
     expect(describeModel(models, 'claude/opus')).toEqual({ name: 'Claude Opus', sub: 'claude/opus', kind: 'CLAUDE CODE' });
@@ -74,7 +74,7 @@ describe('pickers', () => {
     expect(modelProblem(models, 'local/groq/llama-a')).toBeNull();
     expect(modelProblem(models, 'local/groq/llama-b')).toMatch(/turned off in groq/);
     expect(modelProblem(models, 'local/gone/x')).toMatch(/gone was removed/);
-    expect(modelProblem(models, 'claude/sonnet', 'connections')).toMatch(/Chat needs a model from a provider/);
+    expect(modelProblem(models, 'claude/sonnet')).toBeNull();
     expect(modelProblem(models, 'local/groq/llama-a', 'claude')).toMatch(/Only Claude models/);
     expect(modelProblem({ ...models, claude_available: false }, 'sonnet')).toMatch(/isn’t installed/);
     expect(modelProblem(models, 'claude/haiku')).toMatch(/Claude Haiku is turned off in Claude Code/);

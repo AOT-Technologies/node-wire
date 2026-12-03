@@ -55,6 +55,20 @@ class Graph:
     steps: dict[str, dict[str, Any]]
     edges: list[dict[str, str]]
     layout: dict[str, dict[str, float]] = field(default_factory=dict)
+    # Edges by endpoint, in edge order: every lookup is O(degree), not a scan of all edges
+    # (validate walks ancestors per step, which made a scan O(V²·E)). ``edges`` is never
+    # mutated after construction.
+    _in: dict[str, list[dict[str, str]]] = field(
+        init=False, repr=False, compare=False, default_factory=dict
+    )
+    _out: dict[str, list[dict[str, str]]] = field(
+        init=False, repr=False, compare=False, default_factory=dict
+    )
+
+    def __post_init__(self) -> None:
+        for e in self.edges:
+            self._in.setdefault(e["to"], []).append(e)
+            self._out.setdefault(e["from"], []).append(e)
 
     @classmethod
     def from_definition(cls, definition: Mapping[str, Any]) -> "Graph":
@@ -75,18 +89,18 @@ class Graph:
         return cls(steps=steps, edges=edges, layout=dict(definition.get("layout") or {}))
 
     def incoming(self, sid: str) -> list[dict[str, str]]:
-        return [e for e in self.edges if e["to"] == sid]
+        return list(self._in.get(sid, ()))
 
     def outgoing(self, sid: str) -> list[dict[str, str]]:
-        return [e for e in self.edges if e["from"] == sid]
+        return list(self._out.get(sid, ()))
 
     def ancestors(self, sid: str) -> set[str]:
         out: set[str] = set()
         stack = [sid]
         while stack:
             cur = stack.pop()
-            for e in self.edges:
-                if e["to"] == cur and e["from"] not in out:
+            for e in self._in.get(cur, ()):
+                if e["from"] not in out:
                     out.add(e["from"])
                     stack.append(e["from"])
         return out
@@ -96,8 +110,8 @@ class Graph:
         stack = [sid]
         while stack:
             cur = stack.pop()
-            for e in self.edges:
-                if e["from"] == cur and e["to"] not in out:
+            for e in self._out.get(cur, ()):
+                if e["to"] not in out:
                     out.add(e["to"])
                     stack.append(e["to"])
         return out

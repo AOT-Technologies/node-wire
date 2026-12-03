@@ -399,3 +399,20 @@ async def test_retry_from_step_reuses_only_unchanged_upstream_ok_steps() -> None
         [conn("post", "post", {"v": R("ctx.steps.gone.output")})], [edge("trigger", "post")]
     )
     assert not engine.retry_plan(d3, first, "post").possible
+
+
+def test_claude_login_runs_never_see_dotenv_anthropic_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A placeholder ANTHROPIC_API_KEY in .env made Claude Code skip the login and fail with 401."""
+    from playground.engine import llm
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "your-anthropic-api-key")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://localhost:PORT")
+    monkeypatch.setenv("NW_SECRET", "x")
+    monkeypatch.setenv("PATH_LIKE_KEEP", "kept")
+    env = llm.login_run_env()
+    assert not any(k.startswith(("ANTHROPIC_", "NW_")) for k in env)
+    assert env["PATH_LIKE_KEEP"] == "kept"
+    err = llm._classify('{"result": "Invalid API key · Fix external API key"}', "", 1)
+    assert err.code == "LLM_AUTH" and "401" in err.message

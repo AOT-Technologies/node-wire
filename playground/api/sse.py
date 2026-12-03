@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import weakref
 from collections import defaultdict
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -21,14 +22,27 @@ HEARTBEAT_SECONDS = 15.0
 _CLOSE = object()
 
 
+_HUBS: "weakref.WeakSet[Hub]" = weakref.WeakSet()
+
+
 class Hub:
     def __init__(self) -> None:
         self._subs: dict[str, set[asyncio.Queue[Any]]] = defaultdict(set)
+        self._closing = False
+        _HUBS.add(self)
 
     def subscribe(self, topic: str) -> asyncio.Queue[Any]:
         queue: asyncio.Queue[Any] = asyncio.Queue()
+        if self._closing:  # the server is stopping: end the stream after its snapshot
+            queue.put_nowait(_CLOSE)
         self._subs[topic].add(queue)
         return queue
+
+    def close_everything(self) -> None:
+        """End every open stream, and any opened from now on (the server is shutting down)."""
+        self._closing = True
+        for topic in list(self._subs):
+            self.close(topic)
 
     def unsubscribe(self, topic: str, queue: asyncio.Queue[Any]) -> None:
         subs = self._subs.get(topic)
@@ -48,6 +62,14 @@ class Hub:
 
     def subscribers(self, topic: str) -> int:
         return len(self._subs.get(topic, ()))
+
+
+def close_all_streams() -> None:
+    """End every open SSE stream at once. Called when shutdown starts: uvicorn waits for open
+    responses before it runs the app's shutdown, and a stream only ends when its tab closes, so
+    one open page would otherwise hold the server up indefinitely. Tabs reconnect on their own."""
+    for hub in list(_HUBS):
+        hub.close_everything()
 
 
 def format_event(event: str, data: Any) -> str:

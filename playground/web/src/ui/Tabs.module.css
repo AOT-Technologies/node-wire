@@ -8,8 +8,25 @@
     gap: var(--nw-space-4);
     border-bottom: var(--nw-hairline) solid var(--nw-line);
   }
-  .list { display: flex; gap: var(--nw-space-1); min-width: 0; overflow-x: auto; }
-  .end { margin-left: auto; display: flex; align-items: center; gap: var(--nw-space-3); }
+  /* Scrolls sideways when the tabs don't fit (trackpad; arrow keys bring the focused tab into view)
+     without showing a scrollbar. overflow-x: auto makes overflow-y auto too, so the padding holds
+     the active underline that hangs over the bar's border (and the margin keeps it on that border):
+     without it the list overflows by 1px and shows a vertical scrollbar. */
+  .list {
+    display: flex;
+    gap: var(--nw-space-1);
+    /* Tabs keep their width while there's room; the end content gives way first (min-width: 0). */
+    flex-shrink: 0;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: var(--nw-hairline);
+    margin-bottom: calc(var(--nw-hairline) * -1);
+    scrollbar-width: none;
+  }
+  .list::-webkit-scrollbar { display: none; }
+  .end { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: var(--nw-space-3); }
   .tab {
     position: relative;
     min-height: var(--nw-control-h);

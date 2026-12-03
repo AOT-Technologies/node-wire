@@ -1,7 +1,9 @@
 /* SPDX-FileCopyrightText: 2026 AOT Technologies */
 /* SPDX-License-Identifier: Apache-2.0 */
 @layer components {
-  .wrap { width: 100%; overflow-x: auto; }
+  /* position: relative keeps the visually hidden caption (position: absolute) inside this scroll
+     box; otherwise it escapes to the page and can stretch a full-screen layout into scrolling. */
+  .wrap { position: relative; width: 100%; overflow-x: auto; }
   .table { width: 100%; border-collapse: collapse; font-size: var(--nw-text-14); }
   .th {
     padding: var(--nw-space-3) var(--nw-space-1);

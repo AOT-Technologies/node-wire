@@ -75,6 +75,7 @@
   .markdown li + li { margin-top: var(--nw-space-1); }
   .markdown table { display: block; overflow-x: auto; border-collapse: collapse; font: var(--nw-role-small); }
   .markdown th, .markdown td { padding: var(--nw-space-2) var(--nw-space-3); border: var(--nw-hairline) solid var(--nw-line); text-align: left; }
+  .markdown .inlineImage { max-width: 100%; max-height: var(--nw-size-log-lg); border-radius: var(--nw-radius-control); }
   .markdown blockquote { padding-left: var(--nw-space-4); border-left: var(--nw-control-border) solid var(--nw-line-2); }
 
   /* composer */

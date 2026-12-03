@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from playground.api import models, sse
 from playground.api.data import dumps, new_id, now
 from playground.api.errors import not_found, validation
-from playground.api.routes_models import check_model
+from playground.api.routes_models import check_model, claude_models
 from playground.api.state import Playground, tenant_of
 
 
@@ -22,7 +22,11 @@ def build_router(pg: Playground) -> APIRouter:
     chat = pg.chat
 
     async def default_model() -> str | None:
-        options = models.options(await pg.db.all("SELECT * FROM local_models ORDER BY name"))
+        from playground.engine import llm
+
+        claude = await claude_models(pg) if llm.claude_bin() else []
+        rows = await pg.db.all("SELECT * FROM local_models ORDER BY name")
+        options = models.options(rows, claude)
         return options[0]["id"] if options else None
 
     @r.get("/chats")
@@ -36,7 +40,7 @@ def build_router(pg: Playground) -> APIRouter:
     async def create_chat(body: dict = Body(default={})) -> dict[str, Any]:
         model = body.get("model") or await default_model()
         if body.get("model"):
-            problem = await check_model(pg, str(model))
+            problem = await check_model(pg, str(model), allow_claude=True)
             if problem:
                 raise validation(problem)
         chat_id, stamp = new_id("chat"), now()
@@ -61,7 +65,7 @@ def build_router(pg: Playground) -> APIRouter:
             params.append(title[:80])
         if "model" in body:
             model_id = str(body["model"] or "").strip()
-            problem = await check_model(pg, model_id)
+            problem = await check_model(pg, model_id, allow_claude=True)
             if problem:
                 raise validation(problem)
             sets.append("model=?")
@@ -118,8 +122,7 @@ def build_router(pg: Playground) -> APIRouter:
     async def tools(request: Request, chat_id: str) -> dict[str, Any]:
         """Connectors this chat may use for the tenant (settings dialog): set up + switch state."""
         tenant = tenant_of(request)
-        view = await chat.chat_view(chat_id)
-        switches = view["connector_switches"]
+        switches = await chat.switches(chat_id)
         records = await asyncio.to_thread(pg.factory().store.list, tenant)
         configured = {c["connector_id"] for c in records}
         defaults = {c["connector_id"]: c["name"] for c in records if c.get("default")}

@@ -61,6 +61,9 @@ RESOURCE_EXTS = (".json", ".txt", ".http", ".har", ".pdf", ".yaml", ".yml", ".md
 LOG_TAIL = 400
 GEN_TIMEOUT = 30 * 60.0
 STOP_GRACE = 15.0  # seconds a step gets to stop on Cancel/Discard
+# State keys requests set while a step runs (_patch_state: update_ai, set_actions). A step's
+# save never writes them from its own, possibly stale, copy (see BuildService.save).
+PATCHED_KEYS = ("notes", "model", "pending_actions")
 
 
 def display_command(argv: list[str]) -> str:
@@ -108,25 +111,49 @@ class BuildService:
         state = loads(row["state"], {})
         return {**row, "state": state, "touched": loads(row["touched"], [])}
 
-    async def save(self, job: dict[str, Any], *, event: str = "stage_changed") -> dict[str, Any]:
+    async def save(
+        self,
+        job: dict[str, Any],
+        *,
+        event: str = "stage_changed",
+        consumed: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Write ``job``. Keys requests patch while a step runs (:data:`PATCHED_KEYS`) keep their
+        stored value, read in the same transaction, so a step saving the copy it loaded earlier
+        can't undo a patch that landed in between. ``consumed`` names patched keys this save
+        replaces on purpose, with the value the step read: the replacement lands only if the key
+        hasn't changed since (a newer request stays for the next step)."""
         stamp = now()
-        await self.pg.db.execute(
-            "UPDATE build_jobs SET stage=?, status=?, argv=?, session_id=?, touched=?, state=?, cost_usd=?,"
-            " duration_ms=?, updated_at=?, finished_at=? WHERE id=?",
-            (
-                job["stage"],
-                job["status"],
-                job.get("argv"),
-                job.get("session_id"),
-                dumps(job.get("touched") or []),
-                dumps(job["state"]),
-                job.get("cost_usd"),
-                job.get("duration_ms"),
-                stamp,
-                job.get("finished_at"),
-                job["id"],
-            ),
-        )
+        state = job["state"]
+
+        def write(c: Any) -> None:
+            row = c.execute("SELECT state FROM build_jobs WHERE id=?", (job["id"],)).fetchone()
+            stored = loads(row["state"], {}) if row is not None else {}
+            for key in PATCHED_KEYS:
+                if key not in stored:
+                    continue
+                if consumed is not None and key in consumed and stored[key] == consumed[key]:
+                    continue
+                state[key] = stored[key]
+            c.execute(
+                "UPDATE build_jobs SET stage=?, status=?, argv=?, session_id=?, touched=?, state=?,"
+                " cost_usd=?, duration_ms=?, updated_at=?, finished_at=? WHERE id=?",
+                (
+                    job["stage"],
+                    job["status"],
+                    job.get("argv"),
+                    job.get("session_id"),
+                    dumps(job.get("touched") or []),
+                    dumps(state),
+                    job.get("cost_usd"),
+                    job.get("duration_ms"),
+                    stamp,
+                    job.get("finished_at"),
+                    job["id"],
+                ),
+            )
+
+        await self.pg.db.write(write)
         job["updated_at"] = stamp
         view = self.view(job)
         self.pg.hub.publish(f"build:{job['id']}", event, view)
@@ -134,10 +161,7 @@ class BuildService:
 
     def view(self, job: dict[str, Any]) -> dict[str, Any]:
         st = job["state"]
-        log_file = self.folder(job["id"]) / "log.txt"
-        tail: list[str] = []
-        if log_file.is_file():
-            tail = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-LOG_TAIL:]
+        tail = log_tail(self.folder(job["id"]) / "log.txt", LOG_TAIL)
         return {
             "id": job["id"],
             "kind": job["kind"],
@@ -470,7 +494,9 @@ class BuildService:
         job = await self.load(job_id)
         cid = job["connector_id"]
         edits = EditLog.from_dict(job["state"].get("edits"))
-        snapshot_before(
+        # Copies and hashes whole packages: off the event loop (SSE streams keep flowing).
+        await asyncio.to_thread(
+            snapshot_before,
             edits,
             self.folder(job_id) / "backup",
             list(WIRED_FILES),
@@ -490,7 +516,7 @@ class BuildService:
             timeout=GEN_TIMEOUT,
         )
         job = await self.load(job_id)
-        snapshot_after(edits)
+        await asyncio.to_thread(snapshot_after, edits)
         job["state"]["edits"] = edits.as_dict()
         job["touched"] = edits.touched()
         job["duration_ms"] = int((time.monotonic() - t0) * 1000)
@@ -625,11 +651,14 @@ class BuildService:
         async def run() -> None:
             j = await self.load(job_id)
             edits = EditLog.from_dict(j["state"].get("edits"))
-            snapshot_before(
-                edits, self.folder(job_id) / "backup", [], [f"expose/{cid}"], replace=False
-            )
+            backup = self.folder(job_id) / "backup"
             rel = f"expose/{cid}/{profile}.yaml"
-            snapshot_before(edits, self.folder(job_id) / "backup", [rel], [], replace=False)
+
+            def before() -> None:
+                snapshot_before(edits, backup, [], [f"expose/{cid}"], replace=False)
+                snapshot_before(edits, backup, [rel], [], replace=False)
+
+            await asyncio.to_thread(before)
             j["state"]["edits"] = edits.as_dict()
             await self.save(j)  # recorded before it runs, so Discard cleans up even a crash
             self._note(job_id, f"$ {display_command(argv)}")
@@ -642,7 +671,7 @@ class BuildService:
                 timeout=300,
             )
             j = await self.load(job_id)
-            snapshot_after(edits)
+            await asyncio.to_thread(snapshot_after, edits)
             j["state"]["edits"] = edits.as_dict()
             j["touched"] = edits.touched()
             if code == 0:
@@ -763,7 +792,8 @@ class BuildService:
             }
             argv = self.gen_all_argv(cid, str(spec), opts)
             edits = EditLog.from_dict(job["state"].get("edits"))
-            snapshot_before(
+            await asyncio.to_thread(
+                snapshot_before,
                 edits,
                 self.folder(job_id) / "backup",
                 list(WIRED_FILES),
@@ -783,7 +813,7 @@ class BuildService:
                 timeout=GEN_TIMEOUT,
             )
             job = await self.load(job_id)
-            snapshot_after(edits)
+            await asyncio.to_thread(snapshot_after, edits)
             job["state"]["edits"] = edits.as_dict()
             job["touched"] = edits.touched()
             if code != 0:
@@ -846,7 +876,7 @@ class BuildService:
                 "build %s: discarding while its step is still winding down", single_line(job_id)
             )
         job = await self.load(job_id)
-        result = revert(EditLog.from_dict(job["state"].get("edits")))
+        result = await asyncio.to_thread(revert, EditLog.from_dict(job["state"].get("edits")))
         # Published at some point (maybe regenerated since): it is still loaded in this server.
         was_published = bool(job["state"].get("publish"))
         job["state"]["discard"] = {
@@ -861,7 +891,7 @@ class BuildService:
         job["finished_at"] = now()
         workdir = job["state"].get("workdir")
         if workdir:
-            shutil.rmtree(workdir, ignore_errors=True)
+            await asyncio.to_thread(shutil.rmtree, workdir, ignore_errors=True)
         return await self.save(job, event="build_finished")
 
     async def cancel(self, job_id: str) -> dict[str, Any]:
@@ -1045,6 +1075,28 @@ class BuildService:
         if not failed:
             raise validation("No failed checks to fix.")
         return await self._launch(job, "fix", lambda: claude_harness.run_fix(self, job_id, failed))
+
+
+def log_tail(path: Path, lines: int, chunk: int = 64 * 1024) -> list[str]:
+    """``path.read_text().splitlines()[-lines:]``, reading only the end of the file.
+
+    Every job save sends the log tail, and a build log can be megabytes: read a window from the
+    end, doubling it until it holds more than ``lines`` lines (the first one may be cut), or the
+    whole file. ``[]`` when there is no log yet.
+    """
+    try:
+        with path.open("rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            want = chunk
+            while True:
+                start = max(0, size - want)
+                f.seek(start)
+                found = f.read(size - start).decode("utf-8", errors="replace").splitlines()
+                if start == 0 or len(found) > lines:
+                    return found[-lines:]
+                want *= 2
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return []
 
 
 def hot_load(factory: Any, cid: str) -> None:

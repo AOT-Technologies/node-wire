@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A stand-in for the Claude Code CLI in e2e tests (NW_CLAUDE_BIN).
 
-LLM step (``--output-format json``): prints one JSON result; "sleep-for-cancel" in the prompt
+LLM step and chat (``--output-format json``): prints one JSON result (chat: a tool call, then an
+answer); "sleep-for-cancel" in the prompt
 makes it hang so a run can be cancelled. Build with AI (``stream-json``): Review mode writes
 review.json; Build mode copies the widgets fixture spec to draft-openapi.yaml and applies
 "Leave these actions out" by dropping those operations.
@@ -33,6 +34,25 @@ def emit(ev: dict) -> None:
 if fmt == "json":
     if "sleep-for-cancel" in prompt:
         time.sleep(120)
+    if "tool-calling loop" in prompt:
+        # Chat: call the first listed tool once, then answer from its result.
+        listing = re.search(r"Tools:\n(\[.*?\n\])", prompt, re.S)
+        tools = json.loads(listing.group(1)) if listing else []
+        if tools and '"tool_result"' not in prompt:
+            reply = {"tool_calls": [{"name": tools[0]["name"], "arguments": {}}]}
+        else:
+            reply = {"answer": "Stub chat answer."}
+        print(
+            json.dumps(
+                {
+                    "type": "result",
+                    "is_error": False,
+                    "result": json.dumps(reply),
+                    "usage": {"input_tokens": 10, "output_tokens": 5},
+                }
+            )
+        )
+        sys.exit(0)
     if "Extract fields" in prompt:
         print(
             json.dumps(

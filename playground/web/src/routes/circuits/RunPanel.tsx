@@ -53,8 +53,8 @@ export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanva
     <>
       <Tabs value={tab} onValueChange={setTab} label="Run panel"
         items={[{ value: 'run', label: errors ? `Run · ${errors} error${errors === 1 ? '' : 's'}` : 'Run' }, { value: 'ctx', label: 'Context (ctx)' }]}
-        end={<Inline gap={3} align="center">
-          <Text role="code" tone="muted" as="span">{runMeta(has ? run : null, numbers)}</Text>
+        end={<Inline gap={3} align="center" wrap={false}>
+          <Text role="code" tone="muted" as="span" truncate>{runMeta(has ? run : null, numbers)}</Text>
           <IconButton icon={open ? 'chevron-down' : 'chevron-up'} variant="outline" size="sm" label={open ? 'Collapse run panel' : 'Expand run panel'} onClick={onToggle} />
         </Inline>}>
         {open && (

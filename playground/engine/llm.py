@@ -19,7 +19,6 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import tempfile
 from typing import Any, Awaitable, Callable, Mapping
 
@@ -42,6 +41,16 @@ class LlmError(Exception):
         self.category = category
         self.message = message
         self.attempts = attempts
+
+
+# Not passed to a ``claude/<model>`` run: NW_ settings, and ANTHROPIC_* (an API key, auth token or
+# base URL in node-wire's .env is for providers, and Claude Code would put it ahead of the login).
+LOGIN_RUN_HIDDEN_ENV = ("NW_", "ANTHROPIC_")
+
+
+def login_run_env() -> dict[str, str]:
+    """The environment for Claude Code running on the developer's own login."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(LOGIN_RUN_HIDDEN_ENV)}
 
 
 def claude_bin() -> str | None:
@@ -147,6 +156,13 @@ def build_prompt(action: str, inputs: Mapping[str, Any]) -> str:
 
 def _classify(stdout: str, stderr: str, returncode: int) -> LlmError:
     blob = f"{stdout}\n{stderr}".lower()
+    if "invalid api key" in blob or "401" in blob:
+        return LlmError(
+            "LLM_AUTH",
+            "AUTH",
+            "Claude Code rejected its credentials (401). Run `claude` once to log in again; "
+            "an ANTHROPIC_API_KEY in Claude Code's own environment also takes precedence over the login.",
+        )
     if "not logged in" in blob or "login" in blob or "invalid api key" in blob or "/login" in blob:
         return LlmError(
             "LLM_AUTH", "AUTH", "Claude Code isn't logged in. Run `claude` once to log in."
@@ -158,7 +174,7 @@ def _classify(stdout: str, stderr: str, returncode: int) -> LlmError:
 
 async def _once(argv: list[str], prompt: str, timeout: float) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="nw-llm-") as cwd:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("NW_")}
+        env = login_run_env()
         proc = await asyncio.create_subprocess_exec(
             *argv,
             cwd=cwd,
@@ -190,11 +206,13 @@ async def _once(argv: list[str], prompt: str, timeout: float) -> dict[str, Any]:
 
 
 def _kill(proc: asyncio.subprocess.Process) -> None:
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError, OSError):
-        with contextlib.suppress(ProcessLookupError):  # already gone
-            proc.kill()
+    # The whole tree: on Windows `claude` is often claude.cmd, and killing cmd.exe alone would
+    # leave Claude running with our pipes open.
+    from playground.engine.proc import kill_tree
+
+    kill_tree(proc.pid)
+    with contextlib.suppress(ProcessLookupError):  # already gone
+        proc.kill()
 
 
 def _cli_model(model: str) -> str | None:

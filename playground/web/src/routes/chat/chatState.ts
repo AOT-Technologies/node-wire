@@ -112,13 +112,13 @@ export function modelLabel(models: Models | undefined, id: string | null | undef
   return local ? `${local.provider} · ${local.model}` : id;
 }
 
-/** The header status: "Agent online" only when the chat's model is turned on in a provider. */
+/** The header status: "Agent online" only when the chat's model is turned on in AI models. */
 export function agentStatus(models: Models | undefined, model: string | null | undefined, working: boolean): { status: 'ok' | 'run' | 'idle'; text: string } {
   if (working) return { status: 'run', text: 'Working' };
   if (!models) return { status: 'idle', text: 'Checking the model' };
   if (models.options.length === 0 && models.local_models.length === 0) return { status: 'idle', text: 'No model connected' };
   if (!model) return { status: 'idle', text: 'No model picked' };
-  return modelProblem(models, model, 'connections') ? { status: 'idle', text: 'Model unavailable' } : { status: 'ok', text: 'Agent online' };
+  return modelProblem(models, model) ? { status: 'idle', text: 'Model unavailable' } : { status: 'ok', text: 'Agent online' };
 }
 
 export const connectorsOnLabel = (n: number) => `${n} connector${n === 1 ? '' : 's'} on`;

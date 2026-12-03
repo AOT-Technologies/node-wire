@@ -24,9 +24,13 @@ import time
 import urllib.request
 import webbrowser
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 HASH_FILE = ".build-hash"
+# Shutdown (Ctrl+C): seconds uvicorn waits for open requests, then seconds before the process ends
+# even if a background call (a model or connector request in a worker thread) is still running.
+SHUTDOWN_GRACE = 3
+SHUTDOWN_DEADLINE = 10.0
 INSTALL_HASH_FILE = ".nw-install-hash"
 _SKIP_DIRS = {"node_modules", "dist", ".vite", "coverage", "test-results"}
 _MIN_NODE = 22
@@ -260,11 +264,72 @@ def run(
     log(f"Playground: {url}")
     if open_browser:
         _open_when_ready(url, f"http://127.0.0.1:{api_port}/playground/api/status")
-    import uvicorn
-
     from bindings.rest_api.app import app as rest_app
 
-    uvicorn.run(rest_app, host="127.0.0.1", port=api_port, log_level="info")
+    serve(rest_app, api_port, log)
+
+
+def _exit_now(code: int) -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:  # noqa: BLE001
+            pass
+    os._exit(code)
+
+
+def _close_streams() -> None:
+    try:
+        from playground.api.sse import close_all_streams
+    except ImportError:  # pragma: no cover - playground not importable
+        return
+    close_all_streams()
+
+
+def serve(app: object, port: int, log: Callable[[str], None]) -> None:
+    """Run the server until Ctrl+C, and make sure Ctrl+C actually stops it, on Windows too.
+
+    Ctrl+C 1: open SSE streams (Build, Chat, Run pages) end at once, since uvicorn would otherwise
+    wait for them indefinitely ("Waiting for connections to close"). Other requests get
+    SHUTDOWN_GRACE seconds. If the process is still alive SHUTDOWN_DEADLINE seconds later (a
+    worker thread stuck in a model or HTTP call, which Python waits for at exit), it ends anyway.
+    Ctrl+C 2: ends the process straight away.
+    """
+    import asyncio
+    import uvicorn
+
+    class PlaygroundServer(uvicorn.Server):
+        def handle_exit(self, sig: int, frame: object) -> None:
+            if self.should_exit:
+                log("Stopping now.")
+                _exit_now(130)
+            super().handle_exit(sig, frame)  # type: ignore[arg-type]
+            log("Stopping the playground… (press Ctrl+C again to quit now)")
+            try:
+                asyncio.get_running_loop().call_soon_threadsafe(_close_streams)
+            except RuntimeError:  # no loop running in this thread
+                _close_streams()
+
+            def deadline() -> None:
+                time.sleep(SHUTDOWN_DEADLINE)
+                log(
+                    f"Still stopping after {SHUTDOWN_DEADLINE:.0f} s (a background call didn't finish); quitting."
+                )
+                _exit_now(130)
+
+            threading.Thread(target=deadline, name="nw-playground-deadline", daemon=True).start()
+
+    config = uvicorn.Config(
+        app,  # type: ignore[arg-type]
+        host="127.0.0.1",
+        port=port,
+        log_level="info",
+        timeout_graceful_shutdown=SHUTDOWN_GRACE,
+    )
+    try:
+        PlaygroundServer(config).run()
+    except KeyboardInterrupt:  # uvicorn re-raises the Ctrl+C it handled once it has shut down
+        pass
 
 
 def _run_dev(
@@ -279,11 +344,19 @@ def _run_dev(
         "NW_PLAYGROUND_API": f"http://127.0.0.1:{api_port}",
         "NW_PLAYGROUND_VITE_PORT": str(vite_port),
     }
+    # Its own process group (POSIX session / Windows process group): Ctrl+C reaches only this
+    # process, which then stops Vite itself. On Windows that also keeps Ctrl+C away from
+    # pnpm.cmd, where cmd.exe would stop and ask "Terminate batch job (Y/N)?".
+    group: dict[str, Any] = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
+        if sys.platform == "win32"
+        else {"start_new_session": True}
+    )
     vite = subprocess.Popen(  # nosec B603 - fixed argv
         [pnpm, "dev", "--port", str(vite_port), "--strictPort"],
         cwd=root / "playground" / "web",
         env=env,
-        start_new_session=True,
+        **group,
     )
     url = f"http://127.0.0.1:{vite_port}{path}"
     log(f"Playground (dev, HMR): {url}  ·  API on :{api_port}")
@@ -297,6 +370,8 @@ def _run_dev(
             host="127.0.0.1",
             port=api_port,
             reload=True,
+            # Open SSE streams would otherwise hold shutdown (and each reload) indefinitely.
+            timeout_graceful_shutdown=SHUTDOWN_GRACE,
             reload_dirs=[str(root / "src"), str(root / "playground")],
             # Builds write generated connectors into src/node_wire_<id>/ and packages/: reloading
             # then would drop SSE streams and the hot-loaded connector mid-flow.
@@ -308,12 +383,31 @@ def _run_dev(
                 "src/node_wire_*/*",
             ],
         )
+    except KeyboardInterrupt:
+        # Ctrl+C is the normal way to stop the dev server; the finally block still stops Vite.
+        pass
     finally:
-        if sys.platform == "win32":
-            vite.terminate()
-        else:
-            try:
-                os.killpg(vite.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                vite.terminate()
-        vite.wait(timeout=10)
+        _stop_tree(vite)
+
+
+def _stop_tree(proc: "subprocess.Popen[bytes]") -> None:
+    """Stop ``proc`` and its children. On Windows ``pnpm`` is pnpm.cmd: terminate() would end
+    cmd.exe and leave Vite's node process running, so end the whole tree with taskkill."""
+    if proc.poll() is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(  # nosec B603 B607 - fixed argv, pid is an int
+            ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
