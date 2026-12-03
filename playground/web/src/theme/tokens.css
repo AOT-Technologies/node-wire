@@ -89,6 +89,7 @@
     --nw-size-node-w: 200px;
     --nw-size-node-h: 76px;
     --nw-size-dot: 8px;
+    --nw-size-scrollbar: 6px;     /* thin overlay-free scrollbars (dialog bodies) */
     /* Component library (ui/) */
     --nw-size-control-xs: 24px;   /* inline icon buttons, step numbers */
     --nw-size-check: 20px;        /* checkbox box, radio ring */

@@ -294,6 +294,18 @@ def _reference_tail(path: Path, lines: int) -> list[str]:
         ("ü" * 70_000) + "\n" + "\n".join(f"t {i}" for i in range(10)),  # one huge line
         "\n" * 1000,
     ],
+    # Short ids: by default pytest would use the content itself, and on Windows the test id goes
+    # into PYTEST_CURRENT_TEST, which can't exceed 32,767 characters.
+    ids=[
+        "empty",
+        "one-line",
+        "three-lines",
+        "1000-lines",
+        "over-64kb",
+        "crlf",
+        "huge-line",
+        "blank-lines",
+    ],
 )
 async def test_view_log_tail_matches_reading_the_whole_file(
     svc: BuildService, content: str

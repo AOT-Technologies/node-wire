@@ -29,7 +29,7 @@
      the content, and the content column stays exactly where the header and footer are. The
      vertical inset keeps focus rings at its top and bottom from being clipped. */
   .body {
-    --scrollbar: 6px;
+    --scrollbar: var(--nw-size-scrollbar);
     display: flex; flex-direction: column; gap: var(--nw-space-4); min-width: 0;
     flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
     margin: calc(-1 * var(--nw-space-1)) calc(-1 * var(--nw-space-6));

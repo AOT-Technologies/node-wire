@@ -1058,7 +1058,8 @@ def test_chat_runs_tools_with_the_config_picked_in_its_settings(
     assert view["messages"][-1]["tool_calls"][0]["config"] == "staging"
 
     # The picked config is deleted: calls fall back to the default, and the picker shows it.
-    assert client.delete("/v1/connectors/slack/configs/staging", headers=H).status_code < 300
+    deleted = client.delete("/v1/connectors/slack/configs/staging", headers=H)
+    assert deleted.status_code < 300
     tools = client.get(f"/playground/api/chats/{chat['id']}/tools", headers=H).json()
     assert next(t for t in tools["items"] if t["id"] == "slack")["config"] is None
     monkeypatch.setattr(models, "build_provider", lambda row, model: _RecordingProvider())
@@ -1071,7 +1072,6 @@ def test_chat_runs_tools_with_the_config_picked_in_its_settings(
 
 def test_a_disabled_tenant_is_marked_and_its_calls_are_refused(client: TestClient) -> None:
     pytest.importorskip("mcp")
-    import asyncio
 
     _slack_config(client, "default", True)
     assert client.put("/v1/tenants/acme/enabled", json={"enabled": False}).status_code == 200
