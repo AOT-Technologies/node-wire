@@ -1,0 +1,252 @@
+{
+  "summary": {
+    "id": "companies_house",
+    "spec_source": "G:\\SPACE\\node-wire\\playground\\.data\\jobs\\build_beb0dcd3ebbc\\spec.json",
+    "spec_version": "2.0",
+    "generator_version": "1.1.2",
+    "spec_content_hash": "5f451c2b997bbb99e6d2c55334d046576f8c346ae39981a3dc0aaf3ea1a9d805",
+    "error": null,
+    "total_operations": 34,
+    "generated": 33,
+    "soft_dropped": 1,
+    "deprecated": 0,
+    "coverage_warning": false,
+    "default_base_url": "https://api.company-information.service.gov.uk"
+  },
+  "generated_actions": [
+    {
+      "name": "get_search",
+      "method": "GET",
+      "path": "/search",
+      "auth": true
+    },
+    {
+      "name": "get_search_companies",
+      "method": "GET",
+      "path": "/search/companies",
+      "auth": true
+    },
+    {
+      "name": "get_search_officers",
+      "method": "GET",
+      "path": "/search/officers",
+      "auth": true
+    },
+    {
+      "name": "get_search_disqualified_officers",
+      "method": "GET",
+      "path": "/search/disqualified-officers",
+      "auth": true
+    },
+    {
+      "name": "get_dissolved_search_companies",
+      "method": "GET",
+      "path": "/dissolved-search/companies",
+      "auth": true
+    },
+    {
+      "name": "get_alphabetical_search_companies",
+      "method": "GET",
+      "path": "/alphabetical-search/companies",
+      "auth": true
+    },
+    {
+      "name": "get_advanced_search_companies",
+      "method": "GET",
+      "path": "/advanced-search/companies",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_officers",
+      "method": "GET",
+      "path": "/company/{company_number}/officers",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_appointments",
+      "method": "GET",
+      "path": "/company/{company_number}/appointments/{appointment_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_registers",
+      "method": "GET",
+      "path": "/company/{company_number}/registers",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_filing_history",
+      "method": "GET",
+      "path": "/company/{company_number}/filing-history/{transaction_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_filing_history_1",
+      "method": "GET",
+      "path": "/company/{company_number}/filing-history",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_exemptions",
+      "method": "GET",
+      "path": "/company/{company_number}/exemptions",
+      "auth": true
+    },
+    {
+      "name": "get_disqualified_officers_natural_officer_id",
+      "method": "GET",
+      "path": "/disqualified-officers/natural/{officer_id}",
+      "auth": true
+    },
+    {
+      "name": "get_disqualified_officers_corporate_officer_id",
+      "method": "GET",
+      "path": "/disqualified-officers/corporate/{officer_id}",
+      "auth": true
+    },
+    {
+      "name": "get_officers_officer_id_appointments",
+      "method": "GET",
+      "path": "/officers/{officer_id}/appointments",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_charges",
+      "method": "GET",
+      "path": "/company/{company_number}/charges",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_charges_charge_id",
+      "method": "GET",
+      "path": "/company/{company_number}/charges/{charge_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_insolvency",
+      "method": "GET",
+      "path": "/company/{company_number}/insolvency",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_uk_establishments",
+      "method": "GET",
+      "path": "/company/{company_number}/uk-establishments",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_1",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/individual/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_2",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/individual-beneficial-owner/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_3",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/corporate-entity/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_4",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/corporate-entity-beneficial-owner/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_5",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/legal-person/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_6",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/legal-person-beneficial-owner/{notification_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_7",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control-statements",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_8",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control-statements/{statement_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_9",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/super-secure/{super_secure_id}",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number_persons_with_10",
+      "method": "GET",
+      "path": "/company/{company_number}/persons-with-significant-control/super-secure-beneficial-owner/{super_secure_id}",
+      "auth": true
+    },
+    {
+      "name": "get_persons_with_significant_control_psc_id",
+      "method": "GET",
+      "path": "/persons-with-significant-control/{psc_id}/notifications",
+      "auth": true
+    },
+    {
+      "name": "get_company_company_number",
+      "method": "GET",
+      "path": "/company/{company_number}",
+      "auth": true
+    }
+  ],
+  "skipped": [
+    {
+      "method": "get",
+      "path": "/company/{company_number}/registered-office-address",
+      "operation_id": null,
+      "reason": "mutualTLS, apiKey-in-cookie, or unknown scheme"
+    }
+  ],
+  "auth": {
+    "scheme_name": "basic",
+    "provider": "static_token",
+    "tier": "self_managed",
+    "secret_key": "COMPANIES_HOUSE_BASIC_AUTH",
+    "secret_keys": [
+      "COMPANIES_HOUSE_BASIC_AUTH"
+    ],
+    "yaml": {
+      "provider": "static_token",
+      "secret_key": "COMPANIES_HOUSE_BASIC_AUTH",
+      "prefix": "Basic",
+      "encoding": "base64"
+    },
+    "notes": []
+  },
+  "notes": [],
+  "gate": {
+    "ok": true,
+    "import_ok": true,
+    "pytest_ok": true,
+    "message": "clean build",
+    "pytest_output": ".................................                                        [100%]\n33 passed in 1.51s\n"
+  },
+  "wire": {
+    "ok": true,
+    "wired": true
+  }
+}

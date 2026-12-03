@@ -48,6 +48,9 @@ PROBES: Mapping[str, tuple[str, Mapping[str, Any]]] = {
         {"dataset": "default", "q": "nodewireprobe", "limit": 1},
     ),
     "fineract": ("retrieve_currencies", {}),
+    # plaid: nearly every action is a POST, so the generated-connector pick lands on an FDX GET.
+    # This reads the public sandbox bank (needs no customer token) and checks the key headers.
+    "plaid": ("institutions_get_by_id", {"institution_id": "ins_109508", "country_codes": ["US"]}),
     # experian_businesses: deliberately no probe — every action is a billed credit-report POST.
 }
 

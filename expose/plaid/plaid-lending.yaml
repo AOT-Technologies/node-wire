@@ -1,0 +1,20 @@
+# Edit select/exclude, then run: nw expose resolve. The runtime reads only `actions`.
+connector: plaid
+connector_version: 1.0.0
+profile: plaid-lending
+select:
+- name:accounts_get
+- name:accounts_balance_get
+- name:transactions_sync
+- name:transactions_get
+- name:transactions_recurring_get
+- name:item_get
+- name:institutions_get_by_id
+actions:
+- accounts_balance_get
+- accounts_get
+- institutions_get_by_id
+- item_get
+- transactions_get
+- transactions_recurring_get
+- transactions_sync
