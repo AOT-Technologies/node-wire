@@ -7,8 +7,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from node_wire_runtime import RestResponseOutput
-
 
 def _drop_titles(schema: dict[str, Any]) -> None:
     """Remove the model and field titles Pydantic generates; names already say it."""
