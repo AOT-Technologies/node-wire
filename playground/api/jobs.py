@@ -76,6 +76,9 @@ class JobRunner:
                     "NO_COLOR": "1",
                     "TERM": "dumb",
                     "PYTHONUNBUFFERED": "1",
+                    # Simplified: a piped Python on Windows writes cp1252, which cannot print
+                    # characters like "→" that generator output holds; the pump reads UTF-8.
+                    "PYTHONUTF8": "1",
                 },
                 stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
