@@ -5,12 +5,12 @@
 import { useEffect } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { IconButton, Inline, Select, Text } from '../ui';
+import { DeferredSelect, IconButton, Inline, Text } from '../ui';
 import { useStatus, useTenants } from '../lib/queries';
 import { useTenant } from '../lib/tenant';
 import { useTheme } from '../lib/theme';
 import { AiModelsButton } from './models/AiModelsButton';
-import { AiModelsDialog } from './models/AiModelsDialog';
+import { AiModelsDialogMount } from './models/AiModelsDialogMount';
 import css from './AppShell.module.css';
 
 const NAV = [
@@ -31,13 +31,19 @@ export function TenantSwitcher() {
     if (!status?.multitenancy || !tenants.data) return;
     if (!tenant || !all.includes(tenant)) setTenant(all[0] ?? null);
   }, [status?.multitenancy, tenants.data, tenant, all.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!status?.multitenancy) return null;
+  // Until /status answers, show the remembered tenant (disabled) instead of nothing: the pill
+  // popping in later widened the header and pushed the page down (layout shift).
+  // isPending, not !data: a failed tenants request must leave the switcher usable.
+  const loading = !status || (status.multitenancy && tenants.isPending);
+  if (status && !status.multitenancy) return null;
+  // DeferredSelect: the header is on every page, so Radix Select loads on first use, not up front.
   return (
-    <Select
+    <DeferredSelect
       label="Tenant"
       variant="pill"
       icon="building"
       mono
+      disabled={loading}
       value={tenant ?? ''}
       placeholder="No tenant yet"
       onValueChange={(v) => {
@@ -47,6 +53,7 @@ export function TenantSwitcher() {
         qc.invalidateQueries({ queryKey: ['connector'] });
       }}
       items={[
+        ...(loading && tenant && !all.includes(tenant) ? [{ value: tenant, label: tenant, group: 'Tenants' }] : []),
         ...all.map((t) => ({ value: t, label: t, group: 'Tenants', hint: drafts.includes(t) && !(tenants.data ?? []).includes(t) ? 'draft' : undefined })),
         { value: MANAGE, label: 'Manage tenants' },
       ]}
@@ -70,8 +77,9 @@ export function AppShell() {
               <circle cx="21" cy="14" r="4.5" fill="currentColor" />
               <line x1="11.5" y1="14" x2="16.5" y2="14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
             </svg>
-            <span className={css.wordmark}>node-wire</span>
-            <span className={css.divider} aria-hidden="true" />
+            {/* The spaces keep the visible text "node-wire Playground", which the label starts with. */}
+            <span className={css.wordmark}>node-wire</span>{' '}
+            <span className={css.divider} aria-hidden="true" />{' '}
             <Text role="small" tone="muted" as="span">Playground</Text>
           </Link>
           <TenantSwitcher />
@@ -98,7 +106,7 @@ export function AppShell() {
       <main id="main" className={css.main} tabIndex={-1}>
         <Outlet />
       </main>
-      <AiModelsDialog />
+      <AiModelsDialogMount />
       {!fullBleed && (
         <footer className={css.footer}>
           <Inline gap={4} justify="between" wrap>

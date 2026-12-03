@@ -17,8 +17,11 @@ import { ChecksPanel, DiscardButton, DiscardedPanel, ErrorNote, JobStatus, Publi
 import { useAct, useBuildJob } from './useBuildJob';
 import css from './Build.module.css';
 
-/** New builds also build the Python wheels and the MCP host (the server defaults to the same). */
-export const DEFAULT_OPTS: BuildOptions = { wiring: true, mcp: true, wheels: true, replace: false };
+/**
+ * New builds skip the wheels and the standalone MCP server (the server defaults to the same): the
+ * playground calls connectors through its own in-process MCP server, so it needs neither.
+ */
+export const DEFAULT_OPTS: BuildOptions = { wiring: true, mcp: false, wheels: false, replace: false };
 
 export default function BuildCliPage() {
   const [tab, setTab] = useState('run');
@@ -237,9 +240,9 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
             <Stack gap={4}>
               <fieldset className={css.fieldset}>
                 <legend className={css.legend}><Text role="small" strong as="span" tone="fg2">Also build</Text></legend>
-                <CheckboxRow title="Python wheels" description={opts.mcp ? 'Built because MCP host is ticked' : 'Installable packages for the connector (slower)'} checked={eff.wheels} disabled={opts.mcp} onChange={(v) => opt('wheels', v)}
-                  hint={opts.mcp ? 'The MCP host bundles these wheels, so they are built whenever MCP host is ticked. Untick MCP host to choose.' : undefined} />
-                <CheckboxRow title="MCP host" description="So agents can call the connector (builds the wheels too)" checked={opts.mcp} onChange={(v) => opt('mcp', v)} />
+                <CheckboxRow title="Python wheels" description={opts.mcp ? 'Built because Standalone MCP server is ticked' : 'Installable packages for the connector (slower)'} checked={eff.wheels} disabled={opts.mcp} onChange={(v) => opt('wheels', v)}
+                  hint={opts.mcp ? 'The standalone MCP server bundles these wheels, so they are built whenever it is ticked. Untick Standalone MCP server to choose.' : undefined} />
+                <CheckboxRow title="Standalone MCP server (for Docker/ToolHive)" description="Not needed to use the connector here: chat already reaches it over MCP (builds the wheels too)" checked={opts.mcp} onChange={(v) => opt('mcp', v)} />
               </fieldset>
               <CodeBlock title="Command" code={commandLines(command)} wrap />
             </Stack>

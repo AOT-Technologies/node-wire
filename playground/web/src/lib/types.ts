@@ -17,6 +17,8 @@ export type SetupStatus = 'ready' | 'not_configured' | 'not_set_up';
 export interface ConnectorSummary {
   id: string; name: string; description: string; category: string; monogram: string;
   action_count: number; status: SetupStatus; configs: string[];
+  /** Which of `configs` is the tenant's default. */
+  default_config?: string | null;
   /** How many of `configs` passed Test connection (and are unchanged since). */
   ready_configs?: number;
   /** How many of `configs` failed their last Test connection (and are unchanged since). */
@@ -124,6 +126,8 @@ export interface ChatMessage {
 }
 export interface Chat {
   id: string; title: string; model: string | null; connector_switches: Record<string, boolean>;
+  /** Config picked per connector, per tenant ({tenant: {connector: config}}); none = the default. */
+  connector_configs?: Record<string, Record<string, string>>;
   created_at: string; updated_at: string; working: boolean; transport: string; messages: ChatMessage[];
 }
 export interface ModelOption { id: string; label: string; provider: string; model: string; note: string | null; source: string }

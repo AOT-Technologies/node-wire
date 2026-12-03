@@ -1,6 +1,9 @@
 {
   "name": "node-wire-playground",
   "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
   "type": "module",
   "packageManager": "pnpm@9.12.0",
   "engines": {
@@ -24,6 +27,7 @@
     "@tanstack/react-router": "^1.130.0",
     "@xyflow/react": "13.0.3",
     "cmdk": "^1.1.1",
+    "jsonata": "^2.3.0",
     "lucide-react": "^1.80.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

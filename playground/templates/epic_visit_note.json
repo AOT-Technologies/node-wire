@@ -21,6 +21,7 @@
       {
         "id": "find_encounters",
         "kind": "connector",
+        "title": "Find encounters",
         "connector_id": "fhir_epic",
         "action": "search_encounter",
         "config": "tenant_default",
@@ -50,6 +51,7 @@
       {
         "id": "upload_note",
         "kind": "connector",
+        "title": "Upload note",
         "connector_id": "fhir_epic",
         "action": "create_document_reference",
         "config": "tenant_default",

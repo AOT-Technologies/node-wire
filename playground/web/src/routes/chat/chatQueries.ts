@@ -10,7 +10,17 @@ import type { Chat } from '../../lib/types';
 import { applyChatEvent } from './chatState';
 
 export interface ChatRow { id: string; title: string; model: string | null; updated_at: string; created_at: string; working: boolean }
-export interface ChatTool { id: string; name: string; monogram: string; set_up: boolean; enabled: boolean; default_config?: string | null }
+export interface ChatTool {
+  id: string; name: string; monogram: string; set_up: boolean; enabled: boolean;
+  default_config?: string | null;
+  /** The tenant's configs for this connector. */
+  configs?: string[];
+  /** The config picked in this chat; null = the tenant's default. */
+  config?: string | null;
+  /** ready: a config passed its connection test; failed / untested otherwise (null = not set up). */
+  health?: ConfigHealth | null;
+}
+export type ConfigHealth = 'ready' | 'failed' | 'untested';
 
 export const chatToolsKey = (id: string, tenant: string | null) => ['chat-tools', id, tenant] as const;
 
@@ -45,12 +55,16 @@ export function useChatTools(id: string | undefined) {
   });
 }
 
-/** Before the chat exists (start screen): the tenant's connectors with draft switches. */
-export function useDraftTools(switches: Record<string, boolean>): ChatTool[] | undefined {
+/** Before the chat exists (start screen): the tenant's connectors with draft switches and configs. */
+export function useDraftTools(switches: Record<string, boolean>, configs: Record<string, string> = {}): ChatTool[] | undefined {
   const connectors = useConnectors().data;
   return connectors?.map((c) => ({
     id: c.id, name: c.name, monogram: c.monogram,
     set_up: c.status !== 'not_set_up',
     enabled: c.status !== 'not_set_up' && switches[c.id] !== false,
+    default_config: c.default_config ?? null,
+    configs: c.configs,
+    config: configs[c.id] && c.configs.includes(configs[c.id]) ? configs[c.id] : null,
+    health: c.status === 'not_set_up' ? null : c.status === 'ready' ? 'ready' : (c.failed_configs ?? 0) > 0 ? 'failed' : 'untested',
   }));
 }

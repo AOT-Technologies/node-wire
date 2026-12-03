@@ -6,7 +6,8 @@ import { DEFAULT_LLM_MODEL } from '../../lib/aiModels';
 import { create } from 'zustand';
 import { addEdge, type Connection, type EdgeChangeset, type NodeChangeset, type XYPosition } from '@xyflow/react';
 import dagre from '@dagrejs/dagre';
-import { NODE_H, NODE_W, TENANT_DEFAULT, TRIGGER, edgeId, fromFlow, newStepId, toFlow, wouldCycle, type StepEdge, type StepNode } from '../../domain/circuit';
+import { NODE_H, NODE_W, TENANT_DEFAULT, TRIGGER, edgeId, fromFlow, renameStep, titleId, titleProblem, toFlow, uniqueTitle, wouldCycle, type StepEdge, type StepNode } from '../../domain/circuit';
+import { humanise } from '../../lib/format';
 import type { Circuit, CircuitDef, Port, StepDef, TriggerInput } from '../../lib/types';
 
 export type NewStep = { kind: 'connector'; connector_id: string; action?: string | null } | { kind: 'condition' } | { kind: 'transform' } | { kind: 'llm' };
@@ -29,6 +30,8 @@ interface EditorState {
   onConnect: (c: Connection) => void;
   addStep: (spec: NewStep, position?: XYPosition) => string;
   updateStep: (id: string, patch: Partial<StepDef>) => void;
+  /** Set a step's title; a valid, unique one also renames its id (and every ctx path to it). */
+  setTitle: (id: string, title: string) => void;
   setInput: (id: string, key: string, value: unknown) => void;
   setTriggerInputs: (inputs: TriggerInput[]) => void;
   deleteStep: (id: string) => void;
@@ -107,15 +110,20 @@ export const useEditor = create<EditorState>()((set, get) => ({
   addStep: (spec, position) => {
     const { nodes } = get();
     const ids = new Set(nodes.map((n) => n.id));
+    // Every step starts with a unique title; its id is that title in snake_case.
+    const base = spec.kind === 'connector' ? humanise(spec.action ?? spec.connector_id)
+      : spec.kind === 'condition' ? 'Condition' : spec.kind === 'transform' ? 'Transform' : 'Summarize';
+    const title = uniqueTitle(base, ids);
+    const id = titleId(title);
     let step: StepDef;
     if (spec.kind === 'connector') {
-      step = { id: newStepId(spec.action ?? spec.connector_id, ids), kind: 'connector', connector_id: spec.connector_id, action: spec.action ?? null, config: TENANT_DEFAULT, inputs: {}, on_error: 'stop' };
+      step = { id, kind: 'connector', title, connector_id: spec.connector_id, action: spec.action ?? null, config: TENANT_DEFAULT, inputs: {}, on_error: 'stop' };
     } else if (spec.kind === 'condition') {
-      step = { id: newStepId('check', ids), kind: 'condition', title: 'New condition', match: 'all', rules: [{ left: '', op: 'equals', right: '' }] };
+      step = { id, kind: 'condition', title, match: 'all', rules: [{ left: '', op: 'equals', right: '' }] };
     } else if (spec.kind === 'transform') {
-      step = { id: newStepId('transform', ids), kind: 'transform', title: 'Transform', fields: { value: '' } };
+      step = { id, kind: 'transform', title, fields: { value: '' } };
     } else {
-      step = { id: newStepId('summarize', ids), kind: 'llm', action: 'summarize', model: DEFAULT_LLM_MODEL, inputs: {}, on_error: 'stop' };
+      step = { id, kind: 'llm', title, action: 'summarize', model: DEFAULT_LLM_MODEL, inputs: {}, on_error: 'stop' };
     }
     const lowest = nodes.reduce((m, n) => Math.max(m, n.position.y), 0);
     const n: StepNode = { id: step.id, type: 'step', position: position ?? { x: 240, y: lowest + NODE_H + 60 }, data: { step }, selected: true };
@@ -127,6 +135,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
       nodes: get().nodes.map((n) => (n.id === id && n.data.step ? { ...n, data: { ...n.data, step: { ...n.data.step, ...patch } } } : n)),
       dirty: get().dirty + 1,
     });
+  },
+  setTitle: (id, title) => {
+    const withTitle = get().nodes.map((n) => (n.id === id && n.data.step ? { ...n, data: { ...n.data, step: { ...n.data.step, title } } } : n));
+    const next = titleId(title.trim());
+    // An empty or duplicate title keeps the old id (the inspector says why) until it's fixed.
+    if (titleProblem(withTitle, id, title) || next === id) {
+      set({ nodes: withTitle, dirty: get().dirty + 1 });
+      return;
+    }
+    const renamed = renameStep(withTitle, get().edges, id, next);
+    set({ ...renamed, selectedId: get().selectedId === id ? next : get().selectedId, dirty: get().dirty + 1 });
   },
   setInput: (id, key, value) => {
     const n = get().nodes.find((x) => x.id === id);

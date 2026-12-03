@@ -40,6 +40,24 @@ The format is shown in the `config/tenants.example.yaml` that `nw gen-stacklok` 
 - A store write takes effect on the next `get()`, because the cached instance for that config is
   dropped at once.
 
+## Disabling a tenant
+
+A tenant can be switched off without deleting anything. Its configs and secrets stay, and they can
+still be read and edited, but every connector call for it fails with `TENANT_DISABLED` (`AUTH`) on
+REST (`403`), gRPC and MCP. The check is in the store's `resolve()`, which every call goes through.
+
+- Switch it with `PUT /v1/tenants/{tenant_id}/enabled` and the body `{"enabled": false}` (or
+  `true`). It needs `nw:platform:admin`, and each change logs one `audit_event=config_change` line
+  (`tenant.disable` or `tenant.enable`). An unknown tenant returns `404`; `__default__` can't be
+  disabled (`400`).
+- `GET /v1/tenants` still lists every tenant under `tenants`, and the disabled ones under
+  `disabled`.
+- The disabled list is saved in `tenants.yaml` (`disabled_tenants`, written only when it isn't
+  empty), so it survives a restart.
+- Deleting a tenant's last config removes the tenant; if it is created again it starts enabled.
+- In code: `ConnectorConfigStore.set_tenant_enabled()`, `is_tenant_enabled()` and
+  `disabled_tenants()`; `resolve()` raises `TenantDisabledError`.
+
 ## How the tenant is resolved
 
 The highest source wins:
@@ -184,8 +202,8 @@ and `nw-mcp-builder` hosts) adds these tools:
 
 | Tool | Does |
 |---|---|
-| `nw_list_tenants` `{connector_id?}` | Lists tenants with configs, plus `current_tenant_id` / `pinned_tenant_id`. `NW_MCP_ALLOWED_TENANTS` limits the list. |
-| `nw_select_tenant` `{tenant_id}` | Sets the session tenant for **every connector** on this process and returns its configs. On stdio it overrides the `NW_TENANT_ID` pin. On streamable-http the request's tenant still wins, so the selection does not change which tenant tool calls use. Rejected when `NW_MCP_TENANT_PIN_LOCKED=true`. Unknown tenants fail closed. |
+| `nw_list_tenants` `{connector_id?}` | Lists enabled tenants with configs, plus `current_tenant_id` / `pinned_tenant_id`. `NW_MCP_ALLOWED_TENANTS` limits the list. |
+| `nw_select_tenant` `{tenant_id}` | Sets the session tenant for **every connector** on this process and returns its configs. On stdio it overrides the `NW_TENANT_ID` pin. On streamable-http the request's tenant still wins, so the selection does not change which tenant tool calls use. Rejected when `NW_MCP_TENANT_PIN_LOCKED=true`. Unknown tenants fail closed; a disabled tenant returns `TENANT_DISABLED`. |
 | `nw_list_configs` `{connector_id?, tenant_id?}` | Lists named configs for the selected or pinned tenant. |
 | `nw_select_config` `{config_name}` | Makes that name the default for **every connector** on this process. It returns `connectors_with_config` / `connectors_missing_config`. |
 

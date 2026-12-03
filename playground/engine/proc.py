@@ -18,8 +18,12 @@ import subprocess
 import sys
 
 
-def kill_tree(pid: int, *, posix_signal: int = signal.SIGKILL) -> None:
-    """End ``pid`` and its descendants. Never raises: the process may already be gone."""
+def kill_tree(pid: int, *, posix_signal: int | None = None) -> None:
+    """End ``pid`` and its descendants. Never raises: the process may already be gone.
+
+    ``posix_signal`` defaults to SIGKILL, looked up here rather than as the default value:
+    Windows has no ``signal.SIGKILL``, and a default would break importing this module there.
+    """
     if sys.platform == "win32":
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(  # nosec B603 B607 - fixed argv, pid is an int
@@ -31,4 +35,4 @@ def kill_tree(pid: int, *, posix_signal: int = signal.SIGKILL) -> None:
             )
         return
     with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-        os.killpg(pid, posix_signal)
+        os.killpg(pid, signal.SIGKILL if posix_signal is None else posix_signal)

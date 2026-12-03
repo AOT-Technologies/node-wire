@@ -19,7 +19,7 @@
     },
     "steps": [
       {
-        "id": "compose",
+        "id": "compose_incident",
         "kind": "transform",
         "title": "Compose incident",
         "fields": {
@@ -37,6 +37,7 @@
       {
         "id": "post_incident",
         "kind": "connector",
+        "title": "Post incident",
         "connector_id": "http_generic",
         "action": "request",
         "config": "tenant_default",
@@ -44,7 +45,7 @@
           "method": "POST",
           "url": "https://httpbin.org/post",
           "body": {
-            "$ref": "ctx.steps.compose.output"
+            "$ref": "ctx.steps.compose_incident.output"
           }
         },
         "on_error": "error_output"
@@ -65,6 +66,7 @@
       {
         "id": "email_oncall",
         "kind": "connector",
+        "title": "Email oncall",
         "connector_id": "smtp",
         "action": "send_email",
         "config": "tenant_default",
@@ -84,10 +86,10 @@
       {
         "from": "trigger",
         "port": "ok",
-        "to": "compose"
+        "to": "compose_incident"
       },
       {
-        "from": "compose",
+        "from": "compose_incident",
         "port": "ok",
         "to": "post_incident"
       },
@@ -107,7 +109,7 @@
         "x": 200,
         "y": 24
       },
-      "compose": {
+      "compose_incident": {
         "x": 200,
         "y": 144
       },
