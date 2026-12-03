@@ -141,7 +141,7 @@ function ProviderList({ models, onOpen, onAdd, onOpenClaude }: { models: Models;
         </ul>
       ) : (
         <div className={css.emptyBox}>
-          No providers yet. Chat needs at least one{models.claude_available ? '. Circuit LLM steps and Build with AI can use Claude Code without one.' : '.'}
+          No providers yet.{models.claude_available ? ' Chat, circuit LLM steps and Build with AI can use Claude Code without one.' : ' Add one, or install Claude Code on the server.'}
         </div>
       )}
       <span><Button variant="outline" icon="plus" onClick={onAdd}>Add provider</Button></span>
@@ -197,7 +197,7 @@ function ClaudeMethod({ cli, onBack, onApiKey, onCli }: { cli: CliConnection | u
         <button type="button" className={css.methodCard} onClick={onCli} disabled={!cli}>
           <span className={css.methodHead}><Icon name="terminal" size={16} /><span className={css.kindName}>Claude Code CLI</span></span>
           <span className={css.provSub}>The claude CLI on the playground server, with the account signed in there. No key is stored.</span>
-          <span className={css.methodUse}>Works in circuit LLM steps and Build with AI. Chat needs an API key.</span>
+          <span className={css.methodUse}>Works in Chat, circuit LLM steps and Build with AI.</span>
           {cliState && <span className={css.methodState}><StatusDot status={cli?.installed ? (cli.status === 'ok' ? 'ok' : cli.status === 'fail' ? 'fail' : 'idle') : 'idle'} />{cliState}</span>}
         </button>
       </div>
@@ -537,7 +537,7 @@ function ClaudeCodeDetail({ c, onBack }: { c: CliConnection; onBack: () => void 
 
       {c.installed && (
         <ModelSwitches title="Models" owner="Claude Code"
-          help="Turn on the Claude models circuit LLM steps and Build with AI can offer. Add a full model ID (for example claude-opus-4-1) to pin a version. Chat needs a provider: it calls connector tools through the provider’s API."
+          help="Turn on the Claude models Chat, circuit LLM steps and Build with AI can offer. Add a full model ID (for example claude-opus-4-1) to pin a version."
           catalog={c.catalog} on={c.models} onSave={(next) => setClaudeModels.mutate(next)}
           error={setClaudeModels.error ? (setClaudeModels.error as Error).message : null}
           placeholder="claude-opus-4-1" prefix="claude/" labelOf={(m) => (claudeLabel(m) !== m ? claudeLabel(m) : undefined)} noSlash />

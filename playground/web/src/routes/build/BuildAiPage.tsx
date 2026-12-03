@@ -173,6 +173,8 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
   onReview: () => void;
 }) {
   const [notes, setNotes] = useState(job?.notes ?? '');
+  // The job is created on the first file or link; a model picked before that waits here.
+  const [pendingModel, setPendingModel] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [link, setLink] = useState('');
   const [progress, setProgress] = useState<string | null>(null);
@@ -190,13 +192,23 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
     await act.run('patch', async () => setView(await patch<BuildView>(`builds/${job.id}`, body)));
   };
 
+  /** The job's id, creating it on first use; a model picked before then is saved onto it. */
+  const ensureJob = async () => {
+    const id = await ensure(idOk ? cid : '');
+    if (!job && pendingModel) {
+      setView(await patch<BuildView>(`builds/${id}`, { model: pendingModel }));
+      setPendingModel(null);
+    }
+    return id;
+  };
+
   const onFiles = async (files: File[]) => {
     setLocalErr(null);
     const bad = files.find((f) => f.size > RESOURCE_MAX);
     if (bad) { setLocalErr(`${bad.name}: files are limited to 20 MB.`); return; }
     if (used + files.reduce((n, f) => n + f.size, 0) > BUILD_MAX) { setLocalErr("A build's resources are limited to 50 MB in total."); return; }
     await act.run('upload', async () => {
-      const id = await ensure(idOk ? cid : '');
+      const id = await ensureJob();
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
         setProgress(`Uploading ${i + 1} of ${files.length} · ${f.name}`);
@@ -213,7 +225,7 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
     setLocalErr(null);
     setProgress(`Fetching ${u}`);
     const ok = await act.run('link', async () => {
-      const id = await ensure(idOk ? cid : '');
+      const id = await ensureJob();
       setView(await post<BuildView>(`builds/${id}/links`, { url: u }));
       return true;
     });
@@ -289,8 +301,9 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
           </Field>
           <Stack gap={2}>
             <Text role="label" as="span">Agent model</Text>
-            <ModelPicker kinds="claude" label="Agent model" value={normalizeModelId(job?.model) || DEFAULT_LLM_MODEL} disabled={!job}
-              onChange={(v) => saveField({ model: v })} />
+            <ModelPicker kinds="claude" label="Agent model"
+              value={normalizeModelId(job?.model ?? pendingModel) || DEFAULT_LLM_MODEL}
+              onChange={(v) => (job ? saveField({ model: v }) : setPendingModel(v))} />
             <Text role="caption">Only Claude models can run this agent: the server's Claude Code login, or an Anthropic provider's API key from AI models.</Text>
           </Stack>
           <Inline gap={3}>

@@ -3,8 +3,7 @@
 // The model picker (board "Component · Model picker"): one control for every agent. It lists the
 // Claude Code models and the models turned on in AI models, grouped by provider, from the shared
 // AI models state, and its last row opens the AI models dialog.
-//   kinds="connections"  Chat (tool calling through a provider)
-//   kinds="all"          circuit LLM steps
+//   kinds="all"          Chat and circuit LLM steps (Claude Code or any provider)
 //   kinds="claude"       Build with AI (Claude Code, or an Anthropic provider's key)
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon, Popover } from '../../ui';

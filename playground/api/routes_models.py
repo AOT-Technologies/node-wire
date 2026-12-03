@@ -64,13 +64,25 @@ async def check_model(pg: Playground, model_id: str, **kw: bool) -> str | None:
 
 
 async def resolve_provider(pg: Playground, model_id: str) -> Any:
-    """The ``src/agents`` provider behind ``local/<provider>/<model>`` (key decrypted here only).
+    """The provider behind a model id: ``local/<provider>/<model>`` (key decrypted here only) or
+    ``claude/<model>`` (Claude Code on this server, behind the same ``chat_with_tools`` contract).
 
     Raises a validation error when the provider was removed or the model is turned off.
     """
-    problem = await check_model(pg, model_id)
+    problem = await check_model(pg, model_id, allow_claude=True)
     if problem:
         raise validation(problem)
+    cli = models.claude_cli_model(model_id)
+    if cli:
+        from playground.engine import llm
+        from playground.engine.claude_chat import ClaudeCodeProvider
+
+        if llm.claude_bin() is None:
+            raise validation(
+                "Claude Code isn't installed on the server (put `claude` on PATH or set "
+                "NW_CLAUDE_BIN). Pick a model from a provider."
+            )
+        return ClaudeCodeProvider(cli)
     pid, model = models.split_local(model_id) or ("", "")
     row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (pid,))
     try:
@@ -91,8 +103,8 @@ def build_router(pg: Playground) -> APIRouter:
     @r.get("/models")
     async def list_models() -> dict[str, Any]:
         rows = await pg.db.all("SELECT * FROM local_models ORDER BY name")
-        options = models.options(rows)
         claude = await claude_view(pg)
+        options = models.options(rows, claude["models"] if claude["installed"] else [])
         return {
             "options": options,
             "default": options[0]["id"] if options else None,

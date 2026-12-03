@@ -105,14 +105,21 @@ export interface Issue { step: string | null; kind: string; message: string; blo
 export interface RetryPlan { possible: boolean; reason: string | null; reuse: string[]; rerun: { step: string; why: string }[] }
 
 // ---- chat ------------------------------------------------------------------------------
+/** What a content safety check found (server: prompt injection, hidden text…; browser: active code). */
+export interface SafetyFinding {
+  kind: 'prompt_injection' | 'hidden_text' | 'active_code' | 'exfiltration';
+  severity: 'high' | 'medium'; label: string; excerpt: string;
+}
 export interface ToolCall {
   id: string; message_id: string; tool: string; connector_id: string | null; action: string | null;
   tenant: string; config: string | null; input: unknown; output: unknown; error: NwError | null;
+  /** The server's scan of the output (empty when clean or not scanned yet). */
+  safety?: SafetyFinding[];
   status: 'running' | 'ok' | 'failed'; duration_ms: number | null; created_at: string;
 }
 export interface ChatMessage {
   id: string; role: 'user' | 'assistant' | 'system'; tenant: string | null; text: string;
-  attachments: { name: string; size: number }[]; tokens: number | null;
+  attachments: { name: string; size: number; safety?: SafetyFinding[] }[]; tokens: number | null;
   status: 'working' | 'done' | 'stopped' | 'failed'; created_at: string; tool_calls: ToolCall[];
 }
 export interface Chat {

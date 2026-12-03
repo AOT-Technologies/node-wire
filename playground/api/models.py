@@ -11,8 +11,8 @@ may add model ids the service didn't list. Keys are encrypted at rest
 Model ids, the same in Chat, circuit LLM steps and Build with AI:
 
 * ``local/<provider id>/<model>``: a model turned on in a provider;
-* ``claude/<opus|sonnet|haiku>``: Claude Code on this server, with its own login (circuit LLM
-  steps and Build with AI only; Chat needs tool calling through a provider).
+* ``claude/<opus|sonnet|haiku>``: Claude Code on this server, with its own login. Chat runs it
+  through the same tool-calling contract as a provider (``playground.engine.claude_chat``).
 """
 
 from __future__ import annotations
@@ -157,8 +157,11 @@ def enabled_models(row: Mapping[str, Any]) -> list[str]:
     return [str(m) for m in loads(row["models"], [])]
 
 
-def options(rows: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Every model turned on in every provider, as model options."""
+def options(
+    rows: list[Mapping[str, Any]], claude_models: list[str] | None = None
+) -> list[dict[str, Any]]:
+    """Every model turned on in every provider, then the Claude Code models turned on (pass
+    them only when Claude Code is installed), as model options."""
     out = []
     for row in rows:
         for m in enabled_models(row):
@@ -174,6 +177,17 @@ def options(rows: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
                     "source": "connection",
                 }
             )
+    for m in claude_models or []:
+        out.append(
+            {
+                "id": f"claude/{m}",
+                "label": f"Claude Code · {claude_label(m)}",
+                "provider": CLAUDE_CLI,
+                "model": m,
+                "note": None,
+                "source": "cli",
+            }
+        )
     return out
 
 

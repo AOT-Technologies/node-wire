@@ -16,7 +16,6 @@ import os
 import re
 import shutil
 import signal
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -140,11 +139,10 @@ class JobRunner:
 
     @staticmethod
     def _kill(proc: asyncio.subprocess.Process) -> None:
-        # The job runs in its own session on POSIX: stop its whole process group (no killpg
-        # on Windows, where only the process itself is killed).
-        if sys.platform != "win32":
-            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-                os.killpg(proc.pid, signal.SIGTERM)
+        # The whole tree: on Windows a job is often `uv run …`, whose real process outlives uv.
+        from playground.engine.proc import kill_tree
+
+        kill_tree(proc.pid, posix_signal=signal.SIGTERM)
         with contextlib.suppress(ProcessLookupError):  # already gone
             proc.kill()
 

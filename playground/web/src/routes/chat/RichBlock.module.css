@@ -1,0 +1,65 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .block { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--nw-space-2); }
+  .findings { display: flex; flex-direction: column; gap: var(--nw-space-1); padding-left: var(--nw-space-5); list-style: disc; }
+  .blocked {
+    display: inline-flex; align-items: center; gap: var(--nw-space-2);
+    padding: var(--nw-space-1) var(--nw-space-3);
+    border: var(--nw-hairline) dashed var(--nw-line-2); border-radius: var(--nw-radius-control);
+    font: var(--nw-role-small); color: var(--nw-fg-2);
+  }
+  .end { display: inline-flex; align-items: center; gap: var(--nw-space-3); }
+
+  /* JSON tree */
+  .tree {
+    padding: var(--nw-space-3) var(--nw-space-4);
+    border: var(--nw-hairline) solid var(--nw-line);
+    border-radius: var(--nw-radius-control);
+    background: var(--nw-surface);
+    font: var(--nw-role-code);
+    max-height: var(--nw-size-log-lg);
+    overflow: auto;
+  }
+  .jRow { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nw-fg); }
+  summary.jRow { cursor: pointer; list-style: none; }
+  summary.jRow::-webkit-details-marker { display: none; }
+  summary.jRow::before { content: "▸ "; color: var(--nw-muted); }
+  .jNode[open] > summary.jRow::before { content: "▾ "; }
+  .jChildren { padding-left: var(--nw-space-5); border-left: var(--nw-hairline) solid var(--nw-line); margin-left: var(--nw-space-1); }
+  .jKey { color: var(--nw-fg-2); }
+  .jPunct, .jMeta { color: var(--nw-muted); }
+  .jValue[data-type="string"] { color: var(--nw-ok); }
+  .jValue[data-type="number"], .jValue[data-type="boolean"] { color: var(--nw-run); }
+  .jValue[data-type="null"] { color: var(--nw-muted); font-style: italic; }
+
+  /* tables */
+  .table { display: flex; flex-direction: column; gap: var(--nw-space-2); min-width: 0; max-height: var(--nw-size-log-lg); overflow: auto; }
+  .cell { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--nw-role-small); }
+
+  /* previews */
+  .frame {
+    display: block;
+    width: 100%;
+    height: var(--nw-size-log-lg);
+    min-height: var(--nw-size-log-sm);
+    resize: vertical;
+    overflow: auto;
+    border: var(--nw-hairline) solid var(--nw-line);
+    border-radius: var(--nw-radius-control);
+    /* The preview document paints its own light page (color-scheme: light). */
+    color-scheme: light;
+    background: Canvas;
+  }
+  .svg {
+    display: flex;
+    justify-content: center;
+    padding: var(--nw-space-4);
+    border: var(--nw-hairline) solid var(--nw-line);
+    border-radius: var(--nw-radius-control);
+    /* SVGs are usually drawn for a light page: dark strokes vanish on the dark theme. */
+    color-scheme: light;
+    background: Canvas;
+  }
+  .svg img { max-width: 100%; max-height: var(--nw-size-log-lg); }
+}

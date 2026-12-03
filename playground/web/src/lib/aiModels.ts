@@ -13,8 +13,8 @@ import type { CliConnection, ModelConnection, ModelKind, Models } from './types'
 
 /* ------------------------------------ ids ------------------------------------ */
 
-/** Which models a picker lists. Chat needs tool calling through a provider; Build with AI runs on Claude Code. */
-export type PickerKinds = 'all' | 'claude' | 'connections';
+/** Which models a picker lists. Chat and circuit steps take any model; Build with AI runs on Claude only. */
+export type PickerKinds = 'all' | 'claude';
 
 /** `claude/sonnet` for a bare `sonnet` saved before model ids. */
 export function normalizeModelId(id: string | null | undefined): string {
@@ -155,14 +155,12 @@ export interface PickerGroup { title: string; items: { id: string; name: string 
 
 export function pickerGroups(models: Models | undefined, kinds: PickerKinds, hideProvider?: string): PickerGroup[] {
   const groups: PickerGroup[] = [];
-  if (kinds !== 'connections') {
-    groups.push({
-      title: 'Claude Code',
-      items: (models?.claude ?? []).map((c) => ({ id: c.id, name: c.label })),
-      emptyText: 'No Claude models turned on in Claude Code.',
-      note: models && !models.claude_available ? 'Not installed on the server' : claudeCli(models)?.status === 'fail' ? 'Last test failed' : undefined,
-    });
-  }
+  groups.push({
+    title: 'Claude Code',
+    items: (models?.claude ?? []).map((c) => ({ id: c.id, name: c.label })),
+    emptyText: 'No Claude models turned on in Claude Code.',
+    note: models && !models.claude_available ? 'Not installed on the server' : claudeCli(models)?.status === 'fail' ? 'Last test failed' : undefined,
+  });
   const provs = (models?.local_models ?? []).filter((p) => p.id !== hideProvider && (kinds !== 'claude' || p.kind === 'anthropic'));
   for (const p of provs) {
     groups.push({
@@ -171,7 +169,7 @@ export function pickerGroups(models: Models | undefined, kinds: PickerKinds, hid
       emptyText: 'No models turned on for this provider.',
     });
   }
-  if (!provs.length && kinds !== 'claude') groups.push({ title: 'Providers', items: [], emptyText: 'No providers yet.' });
+  if (!provs.length && kinds === 'all') groups.push({ title: 'Providers', items: [], emptyText: 'No providers yet.' });
   return groups;
 }
 
@@ -198,7 +196,6 @@ export function modelProblem(models: Models | undefined, raw: string | null | un
   const id = normalizeModelId(raw);
   if (!id || !models) return null;
   if (id.startsWith('claude/')) {
-    if (kinds === 'connections') return 'Chat needs a model from a provider. Pick one, or add a provider in AI models.';
     if (!models.claude_available) return 'Claude Code isn’t installed on the server, so this model can’t run. Pick one from a provider.';
     const cli = claudeCli(models);
     const m = id.slice(7);

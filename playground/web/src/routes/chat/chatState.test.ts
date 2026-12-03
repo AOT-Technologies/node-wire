@@ -133,7 +133,11 @@ describe('agentStatus', () => {
   it('is online only with a model turned on in a provider', () => {
     expect(agentStatus(some, 'local/lm_1/a', false)).toEqual({ status: 'ok', text: 'Agent online' });
     expect(agentStatus(some, 'local/lm_1/typed', false).text).toBe('Model unavailable');
-    expect(agentStatus(some, 'claude/sonnet', false).text).toBe('Model unavailable');
+    // Claude Code runs chat like any provider: online when the model is turned on, not otherwise.
+    const cli = { id: 'claude' as const, label: 'Claude Code', installed: true, binary: 'claude', version: '1', models: ['sonnet'], catalog: ['sonnet', 'opus'], status: 'ok' as const, detail: null, checked_at: null };
+    expect(agentStatus({ ...some, cli: [cli] }, 'claude/sonnet', false).text).toBe('Agent online');
+    expect(agentStatus({ ...some, cli: [cli] }, 'claude/opus', false).text).toBe('Model unavailable');
+    expect(agentStatus({ ...some, claude_available: false }, 'claude/sonnet', false).text).toBe('Model unavailable');
   });
   it('says why it is not online', () => {
     expect(agentStatus(none, null, false)).toEqual({ status: 'idle', text: 'No model connected' });

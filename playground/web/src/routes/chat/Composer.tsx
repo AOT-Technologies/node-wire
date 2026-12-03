@@ -19,14 +19,16 @@ export interface ComposerProps {
   onSend: (text: string, attachments: Attachment[]) => Promise<boolean>;
   onStop: () => void;
   stopping: boolean;
+  /** No model to send to yet: typing and chat settings still work, Send waits. */
+  blocked?: boolean;
 }
 
-export function Composer({ value, onChange, working, sending, settingsLabel, onOpenSettings, onSend, onStop, stopping }: ComposerProps) {
+export function Composer({ value, onChange, working, sending, settingsLabel, onOpenSettings, onSend, onStop, stopping, blocked = false }: ComposerProps) {
   const id = useId();
   const file = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
-  const canSend = !working && !sending && (value.trim() !== '' || files.length > 0);
+  const canSend = !blocked && !working && !sending && (value.trim() !== '' || files.length > 0);
 
   const pick = async (list: FileList | null) => {
     if (!list) return;

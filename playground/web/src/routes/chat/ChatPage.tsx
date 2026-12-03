@@ -53,7 +53,7 @@ function ChatFrame(props: {
   const tenant = useEffectiveTenant();
   const [settings, setSettings] = useState(false);
   const { models, model } = props;
-  const noProvider = models !== undefined && models.options.length === 0;
+  const noModel = models !== undefined && models.options.length === 0;
   const on = (props.tools ?? []).filter((t) => t.enabled).length;
   const settingsLabel = `${modelLabel(models, model)} · ${connectorsOnLabel(on)}`;
   const agent = agentStatus(models, model, props.working);
@@ -66,18 +66,17 @@ function ChatFrame(props: {
       <div className={css.scroll} data-chat-scroll="">{props.children}</div>
       <div className={css.dock}>
         {props.error && <Callout kind="error">{props.error}</Callout>}
-        {noProvider ? (
+        {noModel && (
           <Callout kind="info" title="Connect a model to start chatting"
-            action={<Button size="sm" icon="plus" onClick={() => openAiModels(models.local_models.length ? '' : 'choose')}>{models.local_models.length ? 'Open AI models' : 'Add provider'}</Button>}>
-            <Text role="small">{models.local_models.length
-              ? 'Turn on a model in one of your providers in AI models.'
-              : 'Add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA) or a local Ollama. The playground keeps the key encrypted on this machine.'}</Text>
+            action={<Button size="sm" icon="plus" onClick={() => openAiModels(models.local_models.length || models.claude_available ? '' : 'choose')}>{models.local_models.length || models.claude_available ? 'Open AI models' : 'Add provider'}</Button>}>
+            <Text role="small">{models.local_models.length || models.claude_available
+              ? 'Turn on a model in Claude Code or one of your providers in AI models.'
+              : 'Install Claude Code on the server, or add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA) or a local Ollama. The playground keeps the key encrypted on this machine.'}</Text>
           </Callout>
-        ) : (
-          <Composer value={props.draft} onChange={props.setDraft} working={props.working} sending={props.sending}
-            settingsLabel={settingsLabel} onOpenSettings={() => setSettings(true)}
-            onSend={props.onSend} onStop={() => props.onStop?.()} stopping={!!props.stopping} />
         )}
+        <Composer value={props.draft} onChange={props.setDraft} working={props.working} sending={props.sending}
+          settingsLabel={settingsLabel} onOpenSettings={() => setSettings(true)} blocked={noModel || !model}
+          onSend={props.onSend} onStop={() => props.onStop?.()} stopping={!!props.stopping} />
       </div>
       <ChatSettings open={settings} onClose={() => setSettings(false)} model={model} onModel={props.onModel}
         tools={props.tools} tenant={tenant} onSwitch={props.onSwitch} transport={props.transport} />
