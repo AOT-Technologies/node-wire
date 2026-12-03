@@ -94,6 +94,9 @@
   .settingsList > li { padding: var(--nw-space-3) 0; border-bottom: var(--nw-hairline) solid var(--nw-line); }
   .settingsList > li:last-child { border-bottom: 0; }
   .settingsRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nw-space-3); }
+  /* A row's controls: the config picker (when there is a choice) beside the on/off switch. */
+  .rowActions { display: inline-flex; align-items: center; gap: var(--nw-space-3); }
+  .rowActions > * { align-self: center; }
   .localRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nw-space-3); }
   .localForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--nw-size-col-md), 1fr)); gap: var(--nw-space-4); }
 }

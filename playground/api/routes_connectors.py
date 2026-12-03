@@ -41,6 +41,39 @@ def _fingerprint(pg: Playground, tenant: str, cid: str, name: str) -> str | None
     return hashlib.sha1(raw, usedforsecurity=False).hexdigest()
 
 
+async def tenant_state(pg: Playground, tenant: str) -> dict[str, dict[str, Any]]:
+    """Per connector: config names, whether any config's last test passed (and is current), and
+    how many did and how many failed theirs (tests on a since-edited config count as untested)."""
+    factory = pg.factory()
+    configs = await asyncio.to_thread(factory.store.list, tenant)
+    tests = await pg.db.all("SELECT * FROM config_tests WHERE tenant=?", (tenant,))
+    by_cfg = {(t["connector_id"], t["config_name"]): t for t in tests}
+    out: dict[str, dict[str, Any]] = {}
+    for c in configs:
+        cid, name = c["connector_id"], c["name"]
+        entry = out.setdefault(
+            cid,
+            {
+                "configs": [],
+                "ready": False,
+                "ready_count": 0,
+                "failed_count": 0,
+                "default": None,
+            },
+        )
+        t = by_cfg.get((cid, name))
+        current = bool(t and t["fingerprint"] == _fingerprint(pg, tenant, cid, name))
+        ready = bool(current and t and t["passed"])
+        failed = bool(current and t and not t["passed"])
+        entry["configs"].append(name)
+        if c.get("default"):
+            entry["default"] = name
+        entry["ready"] = entry["ready"] or ready
+        entry["ready_count"] += int(ready)
+        entry["failed_count"] += int(failed)
+    return out
+
+
 def build_router(pg: Playground) -> APIRouter:
     r = APIRouter()
 
@@ -59,38 +92,6 @@ def build_router(pg: Playground) -> APIRouter:
             "llm_models": [{"id": m["id"], "label": m["label"]} for m in models.CLAUDE_MODELS],
             "repo": "https://github.com/AOT-Technologies/node-wire",
         }
-
-    async def _tenant_state(tenant: str) -> dict[str, dict[str, Any]]:
-        """Per connector: config names, whether any config's last test passed (and is current), and
-        how many did and how many failed theirs (tests on a since-edited config count as untested)."""
-        factory = pg.factory()
-        configs = await asyncio.to_thread(factory.store.list, tenant)
-        tests = await pg.db.all("SELECT * FROM config_tests WHERE tenant=?", (tenant,))
-        by_cfg = {(t["connector_id"], t["config_name"]): t for t in tests}
-        out: dict[str, dict[str, Any]] = {}
-        for c in configs:
-            cid, name = c["connector_id"], c["name"]
-            entry = out.setdefault(
-                cid,
-                {
-                    "configs": [],
-                    "ready": False,
-                    "ready_count": 0,
-                    "failed_count": 0,
-                    "default": None,
-                },
-            )
-            t = by_cfg.get((cid, name))
-            current = bool(t and t["fingerprint"] == _fingerprint(pg, tenant, cid, name))
-            ready = bool(current and t and t["passed"])
-            failed = bool(current and t and not t["passed"])
-            entry["configs"].append(name)
-            if c.get("default"):
-                entry["default"] = name
-            entry["ready"] = entry["ready"] or ready
-            entry["ready_count"] += int(ready)
-            entry["failed_count"] += int(failed)
-        return out
 
     @r.get("/tenants")
     async def tenants() -> dict[str, Any]:
@@ -111,13 +112,14 @@ def build_router(pg: Playground) -> APIRouter:
     async def connectors(request: Request) -> Response:
         tenant = tenant_of(request)
         ids = await asyncio.to_thread(pg.catalog.connector_ids)
-        state = await _tenant_state(tenant)
+        state = await tenant_state(pg, tenant)
         items = []
         for cid in ids:
             s = dict(await asyncio.to_thread(pg.catalog.static_summary, cid))
             st = state.get(cid)
             s["status"] = "not_set_up" if not st else ("ready" if st["ready"] else "not_configured")
             s["configs"] = (st or {}).get("configs", [])
+            s["default_config"] = (st or {}).get("default")
             s["ready_configs"] = (st or {}).get("ready_count", 0)
             s["failed_configs"] = (st or {}).get("failed_count", 0)
             items.append(s)

@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written against API v68.0 (Winter '27). `api_version` can be set in `connectors.yaml` (default `v68.0`; it was a fixed `v58.0`).
   Four exposure profiles are in `expose/salesforce/`: `salesforce-readonly`, `salesforce-records`, `salesforce-leads-contacts`
   and `salesforce-bulk`. The playground shows a generic "Salesforce" card with every action (when the connector is enabled).
+- **Playground Chat: a config per connector.** Chat settings shows a config picker for each connector that has more than one
+  config for the header tenant. The choice applies to that chat only and is kept per tenant; a picked config that is later deleted
+  falls back to the tenant's default. Each tool call shows the config it ran with. Adds playground database migration
+  `007_chat_connector_configs`.
+- **Playground circuits: JSONata expressions in transform fields.** A field can be a [JSONata](https://docs.jsonata.org/overview)
+  expression over the run context (branching, fallbacks, filters, building objects), next to a value, a ctx path or a text
+  template. Expressions run in a separate worker process that is stopped after about a second per expression, so a runaway one
+  can't stall the playground. Transform steps now have an error output. New dependencies: `jsonata-python` (Apache-2.0) in the
+  repository's development environment and `jsonata` (MIT) in the playground frontend.
 
 ### Changed
 
@@ -44,18 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was retryable. Error messages carry only Salesforce's `errorCode` and `message` (at most 3, 200 characters each), never the raw body.
 - Salesforce requests are sent as JSON (CSV for Bulk API data) instead of the OAuth provider's FHIR media types, which Salesforce refuses.
 - The package now requires `node-wire-runtime>=1.1.3`. Because it adds many actions and changes defaults, release it as a minor version.
-### Removed
-
-- The playground's hand-coded Stripe, Slack and Salesforce panels, their `/scenarios/stripe-*`, `/scenarios/slack-messaging` and
-  `/scenarios/salesforce-*` routes, and their Playwright tests (`tests/playground/stripe/`, `slack/` and `salesforce/`). Each connector now
-  shows as the generic playground card with all of its actions: Stripe 650 (the old panel reached 5), Salesforce 150 (it reached 8). The
-  Slack card is the 174-action `slack_api` connector, shown as "Slack"; the older 3-action `slack` connector has no playground card. The
-  HTTP Connector keeps its IT-ops panel.
-- The playground's hand-coded "Google Drive & IAM Vault" panel, its `POST /scenarios/gdrive-archival` route and its Playwright tests
-  (`tests/playground/gdrive/`). Google Drive now shows as the generic playground card, with every action of the connector.
-
-### Changed
-
 - `node-wire-fhir-epic` is rebuilt for Epic on FHIR R4 (November 2026): 137 actions, up from five. The five keep their names and
   inputs. New: read and search for 55 more resource types (every Epic R4 search parameter is a field), create and update (the FHIR
   resource as JSON, nine creates and seven updates), `patient_match`, `patient_summary`, `value_set_expand`, the group bulk
@@ -71,6 +68,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GOOGLE_DRIVE_SA_JSON` as a declared Google Drive secret. For a REST connector `ServiceAccountAuthProvider(bearer_header=True)`
   returns `Authorization: Bearer <access token>`, fetched from Google and refreshed when it expires; the default (no headers, for
   SDK connectors) is unchanged.
+- **Playground circuit steps are named by their titles.** Titles are required and unique within a circuit, and a step's id is its
+  title in snake_case (`ctx.steps.fetch_users`), replacing numbered ids such as `http_generic_2`. Renaming a step rewrites every
+  input, template and condition that reads it. Circuits saved before get titles from their step ids when loaded. Four steps in the
+  sample circuits changed id: `compose` is `compose_incident`, `doc_query` is `document_query`, `chart` is `assemble_chart` and
+  `check_active` is `patient_active`.
+- **Playground Build page: Python wheels and the standalone MCP server are off by default.** The playground serves connectors over
+  its own in-process MCP server, so they are needed only to deploy a connector on its own (Docker or ToolHive). The option is now
+  labelled "Standalone MCP server (for Docker/ToolHive)"; to add one later, run `uv run nw gen-mcp --connector-id <id>`.
+- **The playground loads faster** and scores 100 in Lighthouse on every page. Nothing moves while a page loads: the tenant
+  switcher renders straight away, and the fonts are preloaded with size-matched fallbacks. The first-paint CSS is inlined and the
+  home artwork is an inline SVG. The AI models dialog and the header's tenant picker load their code when first used.
+
+### Removed
+
+- The playground's hand-coded Stripe, Slack and Salesforce panels, their `/scenarios/stripe-*`, `/scenarios/slack-messaging` and
+  `/scenarios/salesforce-*` routes, and their Playwright tests (`tests/playground/stripe/`, `slack/` and `salesforce/`). Each connector now
+  shows as the generic playground card with all of its actions: Stripe 650 (the old panel reached 5), Salesforce 150 (it reached 8). The
+  Slack card is the 174-action `slack_api` connector, shown as "Slack"; the older 3-action `slack` connector has no playground card. The
+  HTTP Connector keeps its IT-ops panel.
+- The playground's hand-coded "Google Drive & IAM Vault" panel, its `POST /scenarios/gdrive-archival` route and its Playwright tests
+  (`tests/playground/gdrive/`). Google Drive now shows as the generic playground card, with every action of the connector.
 
 ## [1.1.2] - 2026-11-06
 

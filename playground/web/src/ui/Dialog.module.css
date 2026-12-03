@@ -10,20 +10,43 @@
     background: var(--nw-raised);
     color: var(--nw-fg);
     box-shadow: var(--nw-shadow);
-    overflow: auto;
+    overflow: hidden;
   }
+  /* Open: a column capped at the viewport. The header and footer stay put; only the body scrolls. */
+  .dialog[open] { display: flex; flex-direction: column; }
   .dialog[data-size="lg"] { width: min(var(--nw-size-dialog-lg), calc(100vw - var(--nw-space-8))); }
   .dialog[open]:modal { animation: var(--nw-anim-fade-in) var(--nw-dur-base) var(--nw-ease); }
   .dialog::backdrop { background: var(--nw-fg); opacity: 0.4; }
   .dialog[data-pinned="true"] { position: static; inset: auto; margin: 0; max-height: none; max-width: 100%; z-index: auto; }
 
-  .box { display: flex; flex-direction: column; gap: var(--nw-space-5); padding: var(--nw-space-6); }
-  .head { display: flex; align-items: flex-start; gap: var(--nw-space-3); }
+  .box { display: flex; flex-direction: column; gap: var(--nw-space-5); padding: var(--nw-space-6); flex: 1 1 auto; min-height: 0; }
+  .head { display: flex; align-items: flex-start; gap: var(--nw-space-3); flex: none; }
   .titles { display: flex; flex-direction: column; gap: var(--nw-space-2); flex: 1 1 auto; min-width: 0; }
   .title { font: var(--nw-role-h3); font-size: var(--nw-text-18); }
   .description { font: var(--nw-role-small); font-size: var(--nw-text-14); color: var(--nw-fg-2); }
-  .body { display: flex; flex-direction: column; gap: var(--nw-space-4); min-width: 0; }
-  .footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--nw-space-2); }
+  /* The scrolling part. It reaches across the dialog's side padding (negative inline margin, same
+     padding back), so the scrollbar runs in the right-hand gutter beside the border instead of over
+     the content, and the content column stays exactly where the header and footer are. The
+     vertical inset keeps focus rings at its top and bottom from being clipped. */
+  .body {
+    --scrollbar: 6px;
+    display: flex; flex-direction: column; gap: var(--nw-space-4); min-width: 0;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    margin: calc(-1 * var(--nw-space-1)) calc(-1 * var(--nw-space-6));
+    padding: var(--nw-space-1) calc(var(--nw-space-6) - var(--scrollbar)) var(--nw-space-1) var(--nw-space-6);
+    scrollbar-gutter: stable; /* the same space with or without a scrollbar: nothing shifts */
+  }
+  /* A thin scrollbar. Chrome and Safari take the ::-webkit-scrollbar size (Chrome ignores it once
+     scrollbar-width is set, hence the @supports); Firefox gets its standard thin one. */
+  .body::-webkit-scrollbar { width: var(--scrollbar); }
+  .body::-webkit-scrollbar-track { background: transparent; }
+  .body::-webkit-scrollbar-thumb { background: var(--nw-line-2); border-radius: var(--nw-radius-pill); }
+  .body::-webkit-scrollbar-thumb:hover { background: var(--nw-muted); }
+  @supports not selector(::-webkit-scrollbar) {
+    .body { scrollbar-width: thin; scrollbar-color: var(--nw-line-2) transparent; }
+  }
+  .body > * { flex-shrink: 0; } /* content scrolls; it never squashes to fit */
+  .footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--nw-space-2); flex: none; }
   .confirmLabel { font-size: var(--nw-text-13); color: var(--nw-fg-2); }
   .confirmCode { font-family: var(--nw-font-mono); font-weight: 600; color: var(--nw-fg); }
 }

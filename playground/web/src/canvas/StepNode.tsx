@@ -45,7 +45,7 @@ function StepNodeView({ id, data, selected }: NodeProps<StepNodeT>) {
   else sub = `config: ${!step.config || step.config === TENANT_DEFAULT ? 'tenant default' : step.config}`;
   const badge = status === 'ok' && r?.result != null ? String(r.result) : undefined;
   const isCond = step?.kind === 'condition';
-  const canError = step && (step.kind === 'connector' || step.kind === 'llm');
+  const canError = step && (step.kind === 'connector' || step.kind === 'llm' || step.kind === 'transform');
   return (
     <div className={css.wrap} data-testid={`step-${id}`} aria-label={`${labels.kind} ${labels.title}${status ? `, ${status}` : ''}`}>
       {step && <Handle id="in" type="target" position={Position.Top} className={css.h} />}

@@ -144,6 +144,14 @@ allowed only for the local default or the server's `OLLAMA_BASE_URL`.
 
 A chat uses the model picked in Chat settings (the settings chip in the message box).
 
+Chat settings also lists the connectors the agent can use, each with an on/off switch. A connector
+whose configs haven't passed a connection test says so (failed, or not tested yet) and links to its
+page with **Configure**. A connector with more than one config for the header tenant gets a config
+picker. It uses the tenant's default config unless you pick another. The choice applies to that chat
+only. It is kept per tenant, so switching tenants never carries a config name across. If the picked
+config is deleted, calls fall back to the tenant's default. The agent can't choose a tenant or
+config itself, and every tool call in the thread shows the config it ran with.
+
 Tools run through node-wire's MCP server in-process. Set `TOOLHIVE_MCP_URL` to go through the
 ToolHive proxy instead; if the proxy is unreachable you get an error, not a silent fallback. Write
 actions run without an approval step. Attachments are text files only (`.txt`, `.md`, `.json`,
@@ -155,6 +163,21 @@ A circuit is a saved graph of steps: connector action, condition, transform, or 
 are shared by all tenants; a run uses the header tenant and its configs. Five sample circuits ship
 in `playground/templates/`.
 
+- Every step has a title, unique within the circuit, and its title names its output: a step titled
+  "Fetch users" writes to `ctx.steps.fetch_users.output`. Renaming a step updates every input,
+  template and condition that reads it. The editor won't run a circuit while a title is missing
+  or duplicated. A step saved without a title gets one from its step id when the circuit loads.
+- A transform step builds an object from named fields. Each field is a value, a ctx path, a
+  `{{ ctx… }}` text template, or a [JSONata](https://docs.jsonata.org/overview) expression over
+  the run context, such as `ctx.trigger.sev = "high" ? "#oncall" : "#alerts"` or
+  `[ctx.steps.fetch_users.output.items[active].email]`. Expressions run on the server in a
+  separate worker process. The worker is stopped after about a second per expression, so an
+  infinite loop or a pathological regex can't stall the playground. A failing expression fails the
+  step, or follows its error output.
+- A connector step's config is **Tenant default** unless you pin one. Tenant default uses the
+  default config of whichever tenant runs the circuit, so the circuit works for every tenant.
+  A pinned config is looked up by name in the running tenant and warns when that tenant has no
+  config with that name.
 - Retries happen only inside the runtime (retryable errors, up to 3 attempts). The engine adds none.
 - The error view shows the node-wire error code, category, message and trace id. It never shows a
   traceback or a raw vendor response.
@@ -168,8 +191,11 @@ in `playground/templates/`.
 1. **Generate** runs `nw gen-all` on an uploaded spec, or passes a spec URL straight to it.
    `nw gen-all` downloads the URL and any files a split spec refers to (see
    [nw CLI](../docs/cli/nw-cli.md#nw-gen-all)). Config wiring is always on. **Advanced** holds the
-   other build options (the MCP host and wheels, both on by default; the MCP host needs the
-   wheels, so it builds them too) and the exact command.
+   other build options and the exact command. The wheels and the standalone MCP server (MCP
+   host) are both off by default: the playground serves connectors over its own in-process MCP
+   server, so you only need them to deploy the connector on its own (Docker/ToolHive). The
+   standalone server needs the wheels, so ticking it builds them too. To add one later, run
+   `uv run nw gen-mcp --connector-id <id>`.
 2. **Expose actions** serves either all actions or only those in a profile. A profile is built from
    include and exclude rules (with a match count per rule and a live preview) and saved with
    `nw expose new` (see [Action exposure](../docs/exposure.md)). When the spec has `DELETE`

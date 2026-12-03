@@ -19,6 +19,7 @@ from typing import Any, Awaitable, Callable, Mapping, Protocol
 
 from playground.engine import llm as llm_step
 from playground.engine.actions import call_action, error_view
+from playground.engine.expressions import ExpressionError, ExpressionWorker, is_expr, shared_worker
 from playground.engine.model import (
     TRIGGER,
     DefinitionError,
@@ -129,8 +130,11 @@ class Engine:
         llm_timeout: float = llm_step.LLM_TIMEOUT_SECONDS,
         on_finished: Callable[[str], Awaitable[None]] | None = None,
         llm_resolver: llm_step.ProviderResolver | None = None,
+        expressions: ExpressionWorker | None = None,
     ) -> None:
         self._factory = factory_getter
+        # Evaluates transform fields written in JSONata (a killable worker process).
+        self.expressions = expressions
         # Turns ``local/<provider>/<model>`` into a provider (AI models); None = Claude Code only.
         self.llm_resolver = llm_resolver
         self._store = store
@@ -482,7 +486,7 @@ class Engine:
         if kind == "condition":
             return _condition(step, ctx)
         if kind == "transform":
-            return _transform(step, ctx)
+            return await _transform(step, ctx, self.expressions or shared_worker())
         payload = _resolve_inputs(step.get("inputs") or {}, ctx)
         if kind == "llm":
             try:
@@ -596,11 +600,25 @@ def _resolve_inputs(inputs: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[s
     return out
 
 
-def _transform(step: Mapping[str, Any], ctx: Mapping[str, Any]) -> dict[str, Any]:
+async def _transform(
+    step: Mapping[str, Any], ctx: Mapping[str, Any], worker: ExpressionWorker
+) -> dict[str, Any]:
+    fields = step.get("fields") or {}
+    exprs = {name: v["$expr"] for name, v in fields.items() if is_expr(v)}
+    try:
+        # One round trip to the worker for all of the step's expressions.
+        computed = await worker.evaluate(exprs, ctx) if exprs else {}
+    except ExpressionError as exc:
+        where = f"{exc.field}: " if exc.field else ""
+        if exc.timeout:
+            raise StepFailure(_error("STEP_TIMEOUT", "FATAL", f"{where}{exc.message}")) from None
+        raise StepFailure(_error("EXPRESSION_ERROR", "BUSINESS", f"{where}{exc.message}")) from None
     out: dict[str, Any] = {}
-    for name, value in (step.get("fields") or {}).items():
+    for name, value in fields.items():
         try:
-            if is_ref(value):
+            if name in computed:
+                out[name] = computed[name]
+            elif is_ref(value):
                 out[name] = lookup(ctx, value["$ref"])
             elif is_template(value):
                 out[name] = render_template(value["$template"], ctx)

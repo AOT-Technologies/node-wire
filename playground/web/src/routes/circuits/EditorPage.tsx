@@ -113,6 +113,8 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
   const dismissHint = () => { try { localStorage.setItem('nw-canvas-hint', 'off'); } catch { /* private mode */ } setShowHint(false); };
   const numbers = useMemo(() => stepNumbers(nodes, edges), [nodes, edges]);
   const needConfig = configWarnCount(warnings);
+  // A missing or duplicate title leaves the step without a ctx name: no run until it's fixed.
+  const badTitles = Object.keys(warnings).filter((sid) => warnings[sid].some((w) => w.kind === 'title'));
   const last = run.data;
   const running = last?.status === 'running';
   const info = useMemo(() => ({ run: showRun || running ? stepMap(last) : null, warnings, connectors: cat.display }), [showRun, running, last, warnings, cat.display]);
@@ -143,6 +145,11 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
               {needConfig} step{needConfig === 1 ? '' : 's'} need{needConfig === 1 ? 's' : ''} a config
             </Button>
           )}
+          {badTitles.length > 0 && (
+            <Button variant="quiet" size="sm" icon="alert-triangle" iconTone="fail" onClick={() => goTo(badTitles[0])}>
+              {badTitles.length} step{badTitles.length === 1 ? '' : 's'} need{badTitles.length === 1 ? 's' : ''} a unique title
+            </Button>
+          )}
           {last && (
             <Button variant="quiet" size="sm" icon={last.status === 'running' ? 'loader' : last.status === 'succeeded' ? 'circle-check' : last.status === 'cancelled' ? 'circle-x' : 'ban'}
               iconTone={last.status === 'succeeded' ? 'ok' : last.status === 'running' ? 'run' : last.status === 'failed' ? 'fail' : undefined}
@@ -151,7 +158,7 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
                 : last.status === 'running' ? 'Running…' : `Run ${last.status}${last.handled_errors ? ` · ${last.handled_errors} handled` : ''}`}
             </Button>
           )}
-          <Button variant="primary" icon="play" disabled={running} onClick={() => setRunDialog(true)}>Run circuit</Button>
+          <Button variant="primary" icon="play" disabled={running || badTitles.length > 0} onClick={() => setRunDialog(true)}>Run circuit</Button>
         </div>
         <aside className={css.palette} aria-label="Steps palette"><Palette connectors={cat.connectors} /></aside>
         <section className={css.canvas} aria-label="Canvas">

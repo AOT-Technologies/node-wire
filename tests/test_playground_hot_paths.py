@@ -415,6 +415,7 @@ async def test_chat_view_snapshot_is_unchanged(chat: ChatService) -> None:
         "title": "T",
         "model": "local/p/m",
         "connector_switches": {"slack": False},
+        "connector_configs": {},
         "created_at": stamp,
         "updated_at": stamp,
         "working": False,
@@ -717,10 +718,11 @@ async def test_migration_moves_attachment_content_and_keeps_views_and_history(
     assert db.schema_version() == 5
     old = ChatService(SimpleNamespace(db=db, hub=Hub()))
     _seed_chat(old)
-    view_before = await old.chat_view("c1")
     db.close()
-    # The same chat written by this code from the start: what the model must see after migrating.
+    # The same chat written by this code from the start: what the view and the model must see
+    # after migrating. (Not a view of the old database: this code reads columns added since.)
     _seed_chat(chat)
+    view_before = await chat.chat_view("c1")
     history_native = [(m.role, m.content) for m in await chat._history("c1", "none")]
     assert "the notes" in history_native[0][1]
 

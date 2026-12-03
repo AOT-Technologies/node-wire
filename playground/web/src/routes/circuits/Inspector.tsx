@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
 // Inspector: the selected step's settings. Inputs are a literal or one ctx path ({ } binds a path).
-import { useId, useMemo, useState } from 'react';
-import { Button, Callout, Chip, Combobox, EmptyState, Field, IconButton, Inline, LinkButton, NativeSelect, Segmented, Select, Stack, StatusIcon, Switch, Text, TextArea, TextInput } from '../../ui';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Button, Callout, Chip, Combobox, EmptyState, Field, IconButton, Inline, InlineStatus, LinkButton, NativeSelect, Segmented, Select, Stack, StatusIcon, Switch, Text, TextArea, TextInput } from '../../ui';
 import { useConnector } from '../../lib/queries';
 import { DEFAULT_LLM_MODEL, normalizeModelId, splitLocal } from '../../lib/aiModels';
 import { ModelPicker } from '../models/ModelPicker';
 import type { CondOp, StepDef, StepRun, TriggerInput, Value } from '../../lib/types';
-import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
+import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isExpr, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
+import { jsonataError } from '../../lib/jsonataCheck';
 import { useEditor } from './editorStore';
 import { stepLabels } from '../../canvas/StepNode';
 import { humanise } from '../../lib/format';
@@ -24,7 +25,9 @@ export function Inspector({ catalog, warnings, tenant, run }: { catalog: Catalog
   }
   if (selectedId === TRIGGER) return <TriggerInspector inputs={node.data.inputs ?? []} />;
   const step = node.data.step!;
-  const w = warnings[step.id] ?? [];
+  const all = warnings[step.id] ?? [];
+  const titleIssue = all.find((x) => x.kind === 'title')?.text;
+  const w = all.filter((x) => x.kind !== 'title'); // the title's own problem shows on its field
   const r = run?.[step.id];
   return (
     <Stack gap={6}>
@@ -33,8 +36,10 @@ export function Inspector({ catalog, warnings, tenant, run }: { catalog: Catalog
         <Text role="code" tone="fg2">ctx.steps.{step.id}</Text>
         <Text role="h2" as="h2">{stepLabels(step, catalog.display).title}</Text>
       </Stack>
-      <Field label="Title" htmlFor={`title-${step.id}`} optional>
-        <TextInput id={`title-${step.id}`} value={step.title ?? ''} placeholder={step.kind === 'connector' ? step.action ?? '' : ''} onChange={(e) => useEditor.getState().updateStep(step.id, { title: e.target.value || undefined })} />
+      {/* A fixed id: the step's id follows its title, so an id built from it would change while typing. */}
+      <Field label="Title" htmlFor="step-title" required error={titleIssue}
+        hint={titleIssue ? undefined : <>Names the step in ctx paths: <code>ctx.steps.{step.id}</code>. Unique within the circuit.</>}>
+        <TextInput id="step-title" value={step.title ?? ''} onChange={(e) => useEditor.getState().setTitle(step.id, e.target.value)} />
       </Field>
       {r && r.status === 'failed' && r.error ? (
         <Callout kind="error" title={<>Failed · <code>{r.error.vendor_code ?? r.error.code}</code></>} />
@@ -173,9 +178,13 @@ function OnError({ step }: { step: StepDef }) {
       <Text role="label" as="h3">On error</Text>
       <Segmented label="On error" value={step.on_error ?? 'stop'} onChange={(v) => useEditor.getState().updateStep(step.id, { on_error: v as 'stop' | 'error_output' })}
         options={[{ value: 'stop', label: 'Stop circuit' }, { value: 'error_output', label: 'Use error output' }]} />
-      <Text role="caption">{step.on_error === 'error_output'
-        ? 'Retries up to 3 times when the error is temporary, then follows the error output with the error in ctx.'
-        : 'Retries up to 3 times when the error is temporary, then stops the run and reports the error.'}</Text>
+      <Text role="caption">{step.kind === 'transform'
+        ? (step.on_error === 'error_output'
+          ? 'When an expression fails, follows the error output with the error in ctx.'
+          : 'When an expression fails, stops the run and reports the error.')
+        : step.on_error === 'error_output'
+          ? 'Retries up to 3 times when the error is temporary, then follows the error output with the error in ctx.'
+          : 'Retries up to 3 times when the error is temporary, then stops the run and reports the error.'}</Text>
     </Stack>
   );
 }
@@ -238,27 +247,64 @@ function ConditionFields({ step, lookup }: { step: StepDef; lookup: ActionLookup
   );
 }
 
+const JSONATA_DOCS = 'https://docs.jsonata.org/overview';
+const EXPR_STARTER = 'ctx.trigger';
+
+/** A JSONata expression over the run context, with a syntax check and a ctx path picker. */
+function ExpressionInput({ stepId, label, value, onChange, lookup }: {
+  stepId: string; label: string; value: string; onChange: (v: string) => void; lookup: ActionLookup;
+}) {
+  const nodes = useEditor((s) => s.nodes);
+  const edges = useEditor((s) => s.edges);
+  const options = useMemo(() => ctxOptions(nodes, edges, stepId, lookup), [nodes, edges, stepId, lookup]);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => { void jsonataError(value).then((p) => { if (live) setProblem(p); }); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [value]);
+  return (
+    <Stack gap={1}>
+      <div className={css.valueRow}>
+        <TextArea aria-label={`${label} expression`} mono rows={3} autoGrow value={value} invalid={!!problem} spellCheck={false}
+          placeholder={'ctx.trigger.severity = "high" ? "#oncall" : "#alerts"'} onChange={(e) => onChange(e.target.value)} />
+        <Combobox label={`Insert a ctx path into ${label}`} placeholder="Search ctx paths" emptyText="Nothing upstream yet"
+          items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type, keywords: [o.group] }))}
+          onSelect={(p) => onChange(value.trim() ? `${value} ${p}` : p)}
+          trigger={<IconButton icon="braces" glyph="{ }" size="sm" variant="outline" label={`Insert a ctx path into ${label}`} />} />
+      </div>
+      {problem
+        ? <InlineStatus kind="error">{problem}</InlineStatus>
+        : <Text role="caption">JSONata, evaluated against the run context. <a href={JSONATA_DOCS} target="_blank" rel="noreferrer">Syntax</a></Text>}
+    </Stack>
+  );
+}
+
 function TransformFields({ step, lookup }: { step: StepDef; lookup: ActionLookup }) {
   const fields = Object.entries(step.fields ?? {});
   const set = (entries: [string, Value][]) => useEditor.getState().updateStep(step.id, { fields: Object.fromEntries(entries) });
   return (
     <>
-      <Text role="small" tone="fg2">Each field is a value, a ctx path (keeps its type) or a text template with <code>{'{{ ctx… }}'}</code>.</Text>
+      <Text role="small" tone="fg2">Each field is a value, a ctx path (keeps its type), a text template with <code>{'{{ ctx… }}'}</code>, or a JSONata expression that can branch, fall back, filter and build objects.</Text>
       {fields.map(([name, value], i) => {
-        const mode = isRef(value) ? 'path' : isTemplate(value) ? 'template' : 'value';
+        const mode = isExpr(value) ? 'expr' : isRef(value) ? 'path' : isTemplate(value) ? 'template' : 'value';
         return (
           <Stack key={i} gap={2}>
             <Inline gap={2} align="center">
               <TextInput aria-label={`Field ${i + 1} name`} mono size="sm" value={name} onChange={(e) => set(fields.map((f, j) => (j === i ? [e.target.value.replace(/[^A-Za-z0-9_]/g, ''), f[1]] : f)))} />
               <IconButton icon="trash" size="sm" label={`Remove field ${name}`} onClick={() => set(fields.filter((_, j) => j !== i))} />
             </Inline>
-            <Segmented label={`${name} kind`} size="sm" value={mode} onChange={(m) => set(fields.map((f, j) => (j === i ? [f[0], m === 'template' ? { $template: '' } : m === 'path' ? { $ref: 'ctx.tenant' } : ''] : f)))}
-              options={[{ value: 'value', label: 'Value' }, { value: 'path', label: 'ctx path' }, { value: 'template', label: 'Template' }]} />
-            <ValueInput stepId={step.id} label={name} value={value} type="any" lookup={lookup} allowTemplate onChange={(v) => set(fields.map((f, j) => (j === i ? [f[0], v] : f)))} />
+            <Segmented label={`${name} kind`} size="sm" value={mode}
+              onChange={(m) => set(fields.map((f, j) => (j === i ? [f[0], m === 'template' ? { $template: '' } : m === 'path' ? { $ref: 'ctx.tenant' } : m === 'expr' ? { $expr: isRef(f[1]) ? f[1].$ref : EXPR_STARTER } : ''] : f)))}
+              options={[{ value: 'value', label: 'Value' }, { value: 'path', label: 'ctx path' }, { value: 'template', label: 'Template' }, { value: 'expr', label: 'Expression' }]} />
+            {isExpr(value)
+              ? <ExpressionInput stepId={step.id} label={name} value={value.$expr} lookup={lookup} onChange={(v) => set(fields.map((f, j) => (j === i ? [f[0], { $expr: v }] : f)))} />
+              : <ValueInput stepId={step.id} label={name} value={value} type="any" lookup={lookup} allowTemplate onChange={(v) => set(fields.map((f, j) => (j === i ? [f[0], v] : f)))} />}
           </Stack>
         );
       })}
       <div><Button variant="outline" size="sm" icon="plus" onClick={() => set([...fields, [`field_${fields.length + 1}`, '']])}>Add field</Button></div>
+      <OnError step={step} />
     </>
   );
 }
