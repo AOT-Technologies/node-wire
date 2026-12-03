@@ -9,7 +9,8 @@ A definition is JSON::
 
 Steps: ``connector`` (connector_id, action, config, inputs, on_error), ``llm`` (model, action,
 inputs, on_error), ``condition`` (match, rules), ``transform`` (fields). Input values are a JSON
-literal or ``{"$ref": "ctx.…"}``; transform fields may also be ``{"$template": "… {{ ctx.… }} …"}``.
+literal or ``{"$ref": "ctx.…"}``; transform fields may also be ``{"$template": "… {{ ctx.… }} …"}``
+or a JSONata expression ``{"$expr": "…"}`` (see :mod:`playground.engine.expressions`).
 The trigger is the pseudo-step ``trigger``.
 """
 
@@ -18,6 +19,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
+
+from playground.engine.expressions import expression_refs, is_expr, syntax_error
 
 TRIGGER = "trigger"
 PORTS = ("ok", "error", "true", "false")
@@ -37,7 +40,7 @@ class DefinitionError(ValueError):
 @dataclass
 class Issue:
     step: str | None
-    kind: str  # cycle | edge | ref | inputs | action | errout | config | setup | id | rule
+    kind: str  # cycle | edge | ref | inputs | action | errout | config | setup | id | rule | expr
     message: str
     blocking: bool = False
 
@@ -234,6 +237,8 @@ def value_refs(value: Any) -> list[str]:
         return [value["$ref"]]
     if is_template(value):
         return template_paths(value["$template"])
+    if is_expr(value):
+        return expression_refs(value["$expr"])
     return []
 
 
@@ -251,6 +256,89 @@ def step_refs(step: Mapping[str, Any]) -> list[tuple[str, str]]:
         elif is_ref(left):
             out.append((f"rule {i + 1}", left["$ref"]))
     return out
+
+
+# ---- titles and step ids --------------------------------------------------------------
+#
+# A step's id is its title in snake_case ("Fetch users" -> ``ctx.steps.fetch_users``), so ctx
+# paths read as the step they come from. Titles are required and unique (by id). The editor keeps
+# id and title in step; :func:`normalize_titles` makes any stored definition conform.
+
+_STEP_REF = re.compile(r"(ctx\.steps\.)([A-Za-z0-9_]+)")
+
+
+def title_id(title: str) -> str:
+    """The step id for a title ('' when the title has no letters or digits). Mirrors the editor."""
+    clean = re.sub(r"[^a-z0-9_]+", "_", title.lower()).strip("_")
+    clean = re.sub(r"^(\d)", r"s_\1", clean)
+    return clean[:48].rstrip("_")
+
+
+def _id_title(sid: str) -> str:
+    words = sid.replace("_", " ").strip()
+    return words[:1].upper() + words[1:] if words else "Step"
+
+
+def rename_steps(definition: dict[str, Any], mapping: Mapping[str, str]) -> None:
+    """Rename step ids in place: the steps, edges, layout and every ctx path that reads them."""
+    if not mapping:
+        return
+
+    def path(p: str) -> str:
+        return _STEP_REF.sub(lambda m: m.group(1) + mapping.get(m.group(2), m.group(2)), p)
+
+    def value(v: Any) -> Any:
+        if is_ref(v):
+            return {"$ref": path(v["$ref"])}
+        if is_template(v):
+            return {"$template": path(v["$template"])}
+        if is_expr(v):
+            return {"$expr": path(v["$expr"])}
+        return v
+
+    for step in definition.get("steps") or []:
+        step["id"] = mapping.get(step.get("id"), step.get("id"))
+        for key in ("inputs", "fields"):
+            if isinstance(step.get(key), dict):
+                step[key] = {k: value(v) for k, v in step[key].items()}
+        for rule in step.get("rules") or []:
+            left = rule.get("left")
+            if isinstance(left, str):
+                rule["left"] = path(left)
+            elif is_ref(left):
+                rule["left"] = value(left)
+    for e in definition.get("edges") or []:
+        e["from"] = mapping.get(e.get("from"), e.get("from"))
+        e["to"] = mapping.get(e.get("to"), e.get("to"))
+    layout = definition.get("layout")
+    if isinstance(layout, dict):
+        definition["layout"] = {mapping.get(k, k): v for k, v in layout.items()}
+
+
+def normalize_titles(definition: dict[str, Any]) -> dict[str, Any]:
+    """Give every step a unique title and the id it implies, in place (and return it).
+
+    A step with no title gets one from its id (so its id stays). A title whose id is taken by an
+    earlier step gets a number ("Fetch users 2"). A step whose id doesn't match its title is
+    renamed, with every reference to it.
+    """
+    taken: set[str] = {TRIGGER}
+    mapping: dict[str, str] = {}
+    for step in definition.get("steps") or []:
+        sid = str(step.get("id") or "")
+        title = str(step.get("title") or "").strip() or _id_title(sid)
+        base, n = title, 2
+        new = title_id(title) or sid or "step"
+        while new in taken:
+            title = f"{base} {n}"
+            new = title_id(title) or f"step_{n}"
+            n += 1
+        taken.add(new)
+        step["title"] = title
+        if new != sid:
+            mapping[sid] = new
+    rename_steps(definition, mapping)
+    return definition
 
 
 # ---- validation -----------------------------------------------------------------------
@@ -325,13 +413,20 @@ def validate(
                 and not path.startswith("ctx.trigger")
             ):
                 issues.append(Issue(sid, "ref", f"{fld}: unknown path {path}"))
-        if kind in ("connector", "llm"):
-            if not step.get("action"):
-                issues.append(Issue(sid, "action", "choose an action"))
-            if step.get("on_error") == "error_output" and not any(
-                e["port"] == "error" for e in graph.outgoing(sid)
-            ):
-                issues.append(Issue(sid, "errout", "error output not connected (acts like Stop)"))
+        if kind in ("connector", "llm") and not step.get("action"):
+            issues.append(Issue(sid, "action", "choose an action"))
+        if (
+            kind in ("connector", "llm", "transform")
+            and step.get("on_error") == "error_output"
+            and not any(e["port"] == "error" for e in graph.outgoing(sid))
+        ):
+            issues.append(Issue(sid, "errout", "error output not connected (acts like Stop)"))
+        if kind == "transform":
+            for name, value in (step.get("fields") or {}).items():
+                if is_expr(value):
+                    problem = syntax_error(value["$expr"])
+                    if problem:
+                        issues.append(Issue(sid, "expr", f"{name}: {problem}", blocking=True))
         if kind == "connector" and step.get("action"):
             req = list(
                 (required_inputs or {}).get((step.get("connector_id"), step["action"])) or []

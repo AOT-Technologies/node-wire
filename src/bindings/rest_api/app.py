@@ -34,6 +34,7 @@ from node_wire_runtime.config_store import (
     ConfigNotFoundError,
     ConfigStoreError,
     DefaultDeletionError,
+    TenantDisabledError,
 )
 from node_wire_runtime.identity import (
     MissingTenantError,
@@ -392,6 +393,7 @@ def _map_config_error(exc: Exception) -> HTTPException:
     """Config-store failures: their catalogue codes, with the statuses REST has always used."""
     for exc_type, status in (
         (MissingTenantError, 400),
+        (TenantDisabledError, 403),
         (ConfigNameConflictError, 409),
         (DefaultDeletionError, 400),
         (ConfigNotFoundError, 404),
@@ -455,7 +457,41 @@ async def config_init(
 async def list_tenants(
     factory_dep: ConnectorFactory = Depends(get_factory),
 ) -> JSONResponse:
-    return JSONResponse(status_code=200, content={"tenants": factory_dep.store.list_tenants()})
+    """Every tenant with a config (``tenants``), and which of them are switched off (``disabled``)."""
+    store = factory_dep.store
+    return JSONResponse(
+        status_code=200,
+        content={"tenants": store.list_tenants(), "disabled": store.disabled_tenants()},
+    )
+
+
+@app.put(
+    "/v1/tenants/{tenant_id}/enabled",
+    tags=["config"],
+    dependencies=[_requires(SCOPE_PLATFORM_ADMIN, tenant_bound=False)],
+)
+async def set_tenant_enabled(
+    tenant_id: str,
+    request: Request,
+    payload: Dict[str, Any],
+    factory_dep: ConnectorFactory = Depends(get_factory),
+) -> JSONResponse:
+    """Switch a tenant off or on (body ``{"enabled": false}``). A disabled tenant keeps its configs
+    and secrets, but every connector call for it fails with ``TENANT_DISABLED`` on every transport."""
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise Rejected(
+            NodeWireError(ErrorCode.VALIDATION_ERROR, "body.enabled must be true or false"), 400
+        )
+    try:
+        factory_dep.store.set_tenant_enabled(tenant_id, enabled)
+        await asyncio.to_thread(_persist_tenants, factory_dep)
+    except ConfigStoreError as exc:
+        raise _map_config_error(exc)
+    _audit_config_change(
+        request, action="tenant.enable" if enabled else "tenant.disable", tenant_id=tenant_id
+    )
+    return JSONResponse(status_code=200, content={"tenant": tenant_id, "enabled": enabled})
 
 
 @app.put(
@@ -818,6 +854,14 @@ def _make_endpoint(cid: str, act: str) -> Any:
                 action=act,
                 tenant_id=tenant_id,
             )
+        except TenantDisabledError as exc:
+            raise Rejected(
+                NodeWireError(ErrorCode.TENANT_DISABLED, str(exc)),
+                403,
+                connector_id=cid,
+                action=act,
+                tenant_id=tenant_id,
+            ) from exc
         except ConfigNotFoundError:
             # Unknown scope and unknown config name return the same body so config
             # names cannot be enumerated (fail-closed).

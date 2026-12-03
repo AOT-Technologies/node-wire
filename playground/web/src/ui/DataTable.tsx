@@ -36,8 +36,8 @@ export function DataTable<T>({ label, columns, rows, rowKey, onRowClick, muted, 
     }
   };
   return (
-    <div className={css.wrap}>
-      <table className={css.table} data-density={density}>
+    <div className={css.wrap} data-clickable={onRowClick ? 'true' : undefined}>
+      <table className={css.table} data-density={density} data-clickable={onRowClick ? 'true' : undefined}>
         <caption className="nw-visually-hidden">{label}</caption>
         <thead>
           <tr>

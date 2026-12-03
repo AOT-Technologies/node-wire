@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chat, Models, ToolCall } from '../../lib/types';
 import {
-  agentStatus, applyChatEvent, attachmentProblem, modelLabel, tokensNote, toolContext, toolLabel, transportLine, withPendingTurn,
+  agentStatus, applyChatEvent, attachmentProblem, configItems, configPick, configValue, connectorCaption, modelLabel, tokensNote, toolContext, toolLabel, transportLine, withConfig, withPendingTurn,
 } from './chatState';
 
 const chat = (over: Partial<Chat> = {}): Chat => ({
@@ -147,5 +147,37 @@ describe('agentStatus', () => {
   });
   it('shows a running turn as working', () => {
     expect(agentStatus(none, null, true)).toEqual({ status: 'run', text: 'Working' });
+  });
+});
+
+describe('config picks', () => {
+  it('lists every config once, marks the tenant default, and shows what calls use', () => {
+    const t = { configs: ['default', 'staging'], default_config: 'default', config: null };
+    expect(configItems(t)).toEqual([
+      { value: 'default', label: 'default', hint: 'tenant default' }, { value: 'staging', label: 'staging', hint: undefined },
+    ]);
+    expect(configValue(t)).toBe('default');
+    expect(configValue({ ...t, config: 'staging' })).toBe('staging');
+  });
+  it('picking the tenant default follows the default instead of pinning its name', () => {
+    const t = { configs: ['default', 'staging'], default_config: 'default' };
+    expect(configPick(t, 'default')).toBeNull();
+    expect(configPick(t, 'staging')).toBe('staging');
+  });
+  it('keeps picks per tenant and drops a pick set back to the default', () => {
+    const one = withConfig(undefined, 'acme', 'slack', 'staging');
+    expect(one).toEqual({ acme: { slack: 'staging' } });
+    const two = withConfig(one, 'beta', 'slack', 'prod');
+    expect(two).toEqual({ acme: { slack: 'staging' }, beta: { slack: 'prod' } });
+    expect(withConfig(two, 'acme', 'slack', null)).toEqual({ beta: { slack: 'prod' } });
+  });
+});
+
+describe('connector caption', () => {
+  it('says why a set-up connector needs configuring', () => {
+    expect(connectorCaption({ configs: ['default'], default_config: 'default', health: 'ready' }, 'acme')).toBe('config: default');
+    expect(connectorCaption({ configs: ['default'], default_config: 'default', health: 'failed' }, 'acme')).toBe('config: default · failed its test');
+    expect(connectorCaption({ configs: ['a', 'b'], default_config: 'a', health: 'failed' }, 'acme')).toBe('2 configs for acme · none passed its test');
+    expect(connectorCaption({ configs: ['default'], default_config: 'default', health: 'untested' }, 'acme')).toBe('config: default · not tested yet');
   });
 });

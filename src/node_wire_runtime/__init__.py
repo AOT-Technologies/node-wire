@@ -20,6 +20,7 @@ from .config_store import (
     ConfigNotFoundError,
     ConfigNameConflictError,
     DefaultDeletionError,
+    TenantDisabledError,
     DEFAULT_TENANT,
 )
 from .identity import (
@@ -116,6 +117,7 @@ __all__ = [
     "ConfigNotFoundError",
     "ConfigNameConflictError",
     "DefaultDeletionError",
+    "TenantDisabledError",
     "DEFAULT_TENANT",
     "MissingTenantError",
     "TenantIdentityMismatchError",

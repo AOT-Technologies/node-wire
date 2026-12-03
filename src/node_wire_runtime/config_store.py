@@ -48,6 +48,11 @@ class ConfigStoreError(Exception):
     """Base class for config store errors."""
 
 
+class TenantDisabledError(ConfigStoreError):
+    """The tenant is switched off (:meth:`ConnectorConfigStore.set_tenant_enabled`): no connector
+    runs for it. Maps to ``TENANT_DISABLED``."""
+
+
 class ConfigNotFoundError(ConfigStoreError):
     """No config exists for the scope, or the named config is unknown.
 
@@ -227,6 +232,9 @@ class ConnectorConfigStore:
     def __init__(self) -> None:
         # tenant_id -> connector_id -> name -> ConfigRecord (insertion-ordered)
         self._data: Dict[str, Dict[str, Dict[str, ConfigRecord]]] = {}
+        # Tenants switched off: their configs stay (and can be managed), but resolve() refuses
+        # them, so no connector call runs for them on any transport.
+        self._disabled: set[str] = set()
         self._lock = threading.RLock()
         self._factory: Any = None
 
@@ -270,6 +278,7 @@ class ConnectorConfigStore:
                     for name in records:
                         previous.append((tenant_id, connector_id, name))
             self._data = new_data
+            self._disabled &= set(new_data)
             for tenant_id, connector_id, name in previous:
                 self._invalidate(tenant_id, connector_id, [name])
 
@@ -302,6 +311,7 @@ class ConnectorConfigStore:
                 self._data[tenant_id] = tenant_map
             else:
                 self._data.pop(tenant_id, None)
+                self._disabled.discard(tenant_id)
             for connector_id, name in previous:
                 self._invalidate(tenant_id, connector_id, [name])
 
@@ -444,6 +454,7 @@ class ConnectorConfigStore:
                 del self._data[tenant_id][connector_id]
                 if not self._data[tenant_id]:
                     del self._data[tenant_id]
+                    self._disabled.discard(tenant_id)  # a tenant re-created later starts enabled
             elif record.default:
                 scope[new_default].default = True  # type: ignore[index]
                 invalidated.append(new_default)  # type: ignore[arg-type]
@@ -491,6 +502,38 @@ class ConnectorConfigStore:
         with self._lock:
             return sorted(self._data.keys())
 
+    # ---- tenant enable / disable --------------------------------------
+
+    def set_tenant_enabled(self, tenant_id: str, enabled: bool) -> None:
+        """Switch a tenant off (or back on). A disabled tenant keeps its configs and secrets, and
+        they can still be read and edited, but :meth:`resolve` refuses it with
+        ``TENANT_DISABLED``, so no connector runs for it. Raises :class:`ConfigNotFoundError`
+        for a tenant with no config, and :class:`ConfigStoreError` for ``__default__``."""
+        if tenant_id == DEFAULT_TENANT:
+            raise ConfigStoreError("the __default__ tenant can't be disabled")
+        with self._lock:
+            if tenant_id not in self._data:
+                raise ConfigNotFoundError(f"no tenant {tenant_id!r}")
+            if enabled:
+                self._disabled.discard(tenant_id)
+            else:
+                self._disabled.add(tenant_id)
+
+    def is_tenant_enabled(self, tenant_id: str) -> bool:
+        """False for a tenant switched off with :meth:`set_tenant_enabled`."""
+        with self._lock:
+            return tenant_id not in self._disabled
+
+    def disabled_tenants(self) -> List[str]:
+        """Tenant ids switched off (each still has configs)."""
+        with self._lock:
+            return sorted(t for t in self._disabled if t in self._data)
+
+    def restore_disabled(self, tenant_ids: List[str]) -> None:
+        """Persistence adapters: mark tenants disabled as saved (after their configs load)."""
+        with self._lock:
+            self._disabled.update(t for t in tenant_ids if t in self._data and t != DEFAULT_TENANT)
+
     def export_all(self) -> Dict[str, Dict[str, List[Dict[str, Any]]]]:
         """Full unredacted snapshot: ``{tenant_id: {connector_id: [config_doc, ...]}}``.
 
@@ -511,8 +554,13 @@ class ConnectorConfigStore:
 
     def resolve(self, tenant_id: str, connector_id: str, name: Optional[str]) -> ConfigRecord:
         """INTERNAL (factory use). ``name=None`` resolves the default. Missing scope
-        or name raises :class:`ConfigNotFoundError`. Returns the UNREDACTED record."""
+        or name raises :class:`ConfigNotFoundError`; a disabled tenant raises
+        :class:`TenantDisabledError`. Returns the UNREDACTED record."""
         with self._lock:
+            if tenant_id in self._disabled:
+                raise TenantDisabledError(
+                    f"Tenant {tenant_id!r} is disabled. Enable it to run its connectors."
+                )
             scope = self._scope(tenant_id, connector_id)
             if not scope:
                 raise ConfigNotFoundError(

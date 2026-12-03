@@ -31,7 +31,12 @@ export function useTenants(enabled: boolean) {
   return useQuery({
     queryKey: keys.tenants,
     enabled,
-    queryFn: async () => (await get<{ tenants: string[] }>('/v1/tenants', { tenant: null })).tenants.filter((t) => t !== '__default__'),
+    // Disabled tenants can't run anything, so pickers never offer them.
+    queryFn: async () => {
+      const r = await get<{ tenants: string[]; disabled?: string[] }>('/v1/tenants', { tenant: null });
+      const off = new Set(r.disabled ?? []);
+      return r.tenants.filter((t) => t !== '__default__' && !off.has(t));
+    },
   });
 }
 

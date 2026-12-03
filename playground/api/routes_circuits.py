@@ -22,6 +22,7 @@ from playground.api.errors import (
 )
 from playground.api.state import Playground, run_view, tenant_of
 from playground.engine import DefinitionError, EngineBusy, RetryNotPossible, validate
+from playground.engine.model import normalize_titles
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 BLANK = {
@@ -52,8 +53,14 @@ def _connectors_used(definition: dict[str, Any]) -> list[str]:
     return seen
 
 
+def stored_definition(row: Any) -> dict[str, Any]:
+    """A circuit's stored definition with titles and step ids made to conform (circuits saved
+    before titles were required get them on read; the next save stores them)."""
+    return normalize_titles(loads(row["definition"], {}))
+
+
 def circuit_view(row: dict[str, Any], *, full: bool = True) -> dict[str, Any]:
-    definition = loads(row["definition"], {})
+    definition = stored_definition(row)
     out = {
         "id": row["id"],
         "name": row["name"],
@@ -74,6 +81,7 @@ def _check_definition(definition: Any) -> dict[str, Any]:
     for key in ("trigger", "steps", "edges"):
         definition.setdefault(key, BLANK[key] if key != "trigger" else dict(BLANK["trigger"]))
     definition.setdefault("layout", {})
+    normalize_titles(definition)
     blocking = [i for i in validate(definition) if i.blocking]
     if blocking and blocking[0].kind in ("cycle", "edge"):
         raise validation(blocking[0].message, [i.as_dict() for i in blocking])
@@ -128,7 +136,7 @@ def build_router(pg: Playground) -> APIRouter:
             row = await pg.db.one("SELECT * FROM circuits WHERE id=?", (body.get("circuit_id"),))
             if row is None:
                 raise not_found("circuit")
-            definition, name = loads(row["definition"], {}), name or f"{row['name']} (copy)"
+            definition, name = stored_definition(row), name or f"{row['name']} (copy)"
         elif source == "blank":
             definition, name = json.loads(json.dumps(BLANK)), name or "Untitled circuit"
         else:
@@ -207,7 +215,7 @@ def build_router(pg: Playground) -> APIRouter:
     async def validate_circuit(request: Request, cid: str) -> dict[str, Any]:
         row = await _circuit(cid)
         tenant = tenant_of(request)
-        definition = loads(row["definition"], {})
+        definition = stored_definition(row)
         return {"issues": [i.as_dict() for i in await _issues(pg, definition, tenant)]}
 
     @r.post("/circuits/rename-config")
@@ -247,7 +255,7 @@ def build_router(pg: Playground) -> APIRouter:
     ) -> dict[str, Any]:
         row = await _circuit(cid)
         tenant = tenant_of(request)
-        definition = loads(row["definition"], {})
+        definition = stored_definition(row)
         inputs = body.get("inputs") or {}
         if not isinstance(inputs, dict):
             raise validation("inputs must be a JSON object")
@@ -303,7 +311,7 @@ def build_router(pg: Playground) -> APIRouter:
         prev = await _run(run_id)
         from_step = str(body.get("from_step") or "")
         circuit = await _circuit(prev["circuit_id"])
-        definition = loads(circuit["definition"], {})
+        definition = stored_definition(circuit)
         prev_for_plan = {**prev, "steps": [{**s, "run_id": prev["id"]} for s in prev["steps"]]}
         plan = pg.engine.retry_plan(definition, prev_for_plan, from_step)
         if body.get("preview"):

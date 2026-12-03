@@ -31,9 +31,11 @@ export { LiveLog, DropZone, type LiveLogProps, type DropZoneProps } from './feed
 export { OptionButton, type OptionButtonProps } from './OptionButton';
 export { Breadcrumb, Stepper, ListRow, type BreadcrumbProps, type StepperProps, type ListRowProps } from './nav';
 export { DataTable, type DataTableProps, type DataTableColumn } from './DataTable';
+export { Select, type SelectProps, type SelectItem } from './Select';
+export { DeferredSelect } from './DeferredSelect';
 export {
-  Select, Menu, Popover, Combobox,
-  type SelectProps, type SelectItem, type MenuProps, type MenuItem, type PopoverProps, type ComboboxProps, type ComboboxItem,
+  Menu, Popover, Combobox,
+  type MenuProps, type MenuItem, type PopoverProps, type ComboboxProps, type ComboboxItem,
 } from './overlays';
 export { Dialog, AlertDialog, type DialogProps, type AlertDialogProps } from './Dialog';
 export { ZoomControls, type ZoomControlsProps } from './ZoomControls';

@@ -26,7 +26,7 @@ from bindings.mcp_server.auth import (
     log_effective_mcp_auth_state,
 )
 from node_wire_runtime.caller_identity import CallerIdentity
-from node_wire_runtime.config_store import ConfigNotFoundError
+from node_wire_runtime.config_store import ConfigNotFoundError, TenantDisabledError
 from node_wire_runtime.errors import ErrorCode, NodeWireError, error_text, reject
 from node_wire_runtime.exposure import ActionExposure
 from node_wire_runtime.identity import (
@@ -1094,9 +1094,15 @@ class McpServer:
         }
 
     def _list_tenant_ids(self, connector_id: Optional[str]) -> List[str]:
-        """Tenant ids in the store that have at least one config (allowlist-aware)."""
+        """Tenant ids in the store that have at least one config (allowlist-aware). Disabled
+        tenants are left out: they can't run anything."""
+        store = self._factory.store
         return self._tenant_session.filter_allowed_tenants(
-            self._list_tenant_ids_unfiltered(connector_id)
+            [
+                t
+                for t in self._list_tenant_ids_unfiltered(connector_id)
+                if store.is_tenant_enabled(t)
+            ]
         )
 
     def _list_tenant_ids_unfiltered(self, connector_id: Optional[str]) -> List[str]:
@@ -1182,6 +1188,11 @@ class McpServer:
         if not tenant_id:
             raise NodeWireError(
                 ErrorCode.VALIDATION_ERROR, f"{SELECT_TENANT_TOOL} requires tenant_id"
+            )
+        if tenant_id and not self._factory.store.is_tenant_enabled(tenant_id):
+            raise NodeWireError(
+                ErrorCode.TENANT_DISABLED,
+                f"Tenant {tenant_id!r} is disabled. Call nw_list_tenants for the enabled tenants.",
             )
         self._tenant_session.select_tenant(tenant_id)
         connector_id = _optional_str(arguments.get("connector_id"))
@@ -1609,6 +1620,8 @@ class McpServer:
             )
         except ActionNotExposed as exc:
             raise NodeWireError(ErrorCode.ACTION_NOT_EXPOSED, str(exc))
+        except TenantDisabledError as exc:
+            raise NodeWireError(ErrorCode.TENANT_DISABLED, str(exc))
         except ConfigNotFoundError:
             if config_name is not None:
                 raise NodeWireError(

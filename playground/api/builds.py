@@ -196,8 +196,9 @@ class BuildService:
         folder = self.folder(job_id)
         folder.mkdir(parents=True, exist_ok=True)
         state: dict[str, Any] = {
-            # MCP host and wheels on by default (the page defaults to the same).
-            "options": {"wiring": True, "mcp": True, "wheels": True, "replace": False},
+            # MCP host and wheels off by default (the page defaults to the same): the playground
+            # serves connectors over its in-process MCP server, so neither is needed to use them.
+            "options": {"wiring": True, "mcp": False, "wheels": False, "replace": False},
             "spec": None,
             "command": None,
             "actions": [],
