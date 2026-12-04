@@ -21,6 +21,7 @@ from node_wire_runtime.tenant_persistence import (
     SecretShapeNotDeclaredError,
     SecretStoreNotConfiguredError,
     declare_secret_shape,
+    existing_logical_secrets,
     load_tenants,
     save_tenants,
     secret_shape_policy,
@@ -1004,8 +1005,6 @@ def test_google_drive_credential_check_cannot_be_skipped_or_cleared(
     monkeypatch: pytest.MonkeyPatch,
 ):
     """Every save path ends in the one-of check, and a blank update never clears a credential."""
-    import node_wire_runtime.tenant_persistence as tp
-
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
     factory = _factory()
     app.dependency_overrides[get_factory] = lambda: factory
@@ -1037,7 +1036,7 @@ def test_google_drive_credential_check_cannot_be_skipped_or_cleared(
         ):
             resp = client.put(url, json=body, headers=headers)
             assert resp.status_code == 200, resp.text
-            assert tp.existing_logical_secrets("acme", "google_drive", "keep").get(
+            assert existing_logical_secrets("acme", "google_drive", "keep").get(
                 "GOOGLE_DRIVE_SA_JSON"
             )
 
@@ -1050,7 +1049,7 @@ def test_google_drive_credential_check_cannot_be_skipped_or_cleared(
         )
         assert bad.status_code >= 400 and "one of GOOGLE_DRIVE_ACCESS_TOKEN" in bad.text
         with pytest.raises(ValueError, match="one of GOOGLE_DRIVE_ACCESS_TOKEN"):
-            tp.upsert_tenant_secrets(
+            upsert_tenant_secrets(
                 "acme",
                 "google_drive",
                 {},
