@@ -729,7 +729,7 @@ class PlaidConnector(RestConnector):
     """Generated OpenAPI connector ``plaid``."""
 
     connector_id = "plaid"
-    default_base_url = "https://production.plaid.com"
+    default_base_url = "https://sandbox.plaid.com"
     output_model: ClassVar[Type[BaseModel]] = RestResponseOutput
     _nw_abstract_base = False
 

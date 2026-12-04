@@ -153,7 +153,7 @@ async def test_action_sends_the_documented_request(wire: Wire, name: str) -> Non
     assert result.success, result.message
     request = wire.last
     assert request.method == meta.http_method
-    assert request.url.host == "production.plaid.com"  # the connector's built-in host
+    assert request.url.host == "sandbox.plaid.com"  # the connector's built-in host
     # {consentId} etc. are filled in, never sent literally.
     assert "{" not in request.url.path
     path_regex = re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(meta.http_path))

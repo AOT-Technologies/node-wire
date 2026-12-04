@@ -93,7 +93,7 @@ class CompaniesHouseConnector(RestConnector):
     """Generated OpenAPI connector ``companies_house``."""
 
     connector_id = "companies_house"
-    default_base_url = "https://api.company-information.service.gov.uk"
+    default_base_url = "https://api-sandbox.company-information.service.gov.uk"
     output_model: ClassVar[Type[BaseModel]] = RestResponseOutput
     _nw_abstract_base = False
 

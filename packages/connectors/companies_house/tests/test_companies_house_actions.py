@@ -145,7 +145,7 @@ async def test_action_sends_the_documented_request(wire: Wire, name: str) -> Non
     assert result.success, result.message
     request = wire.last
     assert request.method == "GET"
-    assert request.url.host == "api.company-information.service.gov.uk"
+    assert request.url.host == "api-sandbox.company-information.service.gov.uk"
     # {company_number} etc. are filled in, never sent literally.
     path_regex = re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(meta.http_path))
     assert re.fullmatch(path_regex, request.url.path)

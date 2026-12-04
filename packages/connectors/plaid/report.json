@@ -11,7 +11,7 @@
     "soft_dropped": 0,
     "deprecated": 48,
     "coverage_warning": false,
-    "default_base_url": "https://production.plaid.com"
+    "default_base_url": "https://sandbox.plaid.com"
   },
   "generated_actions": [
     {

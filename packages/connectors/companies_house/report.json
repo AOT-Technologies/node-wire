@@ -11,7 +11,7 @@
     "soft_dropped": 1,
     "deprecated": 0,
     "coverage_warning": false,
-    "default_base_url": "https://api.company-information.service.gov.uk"
+    "default_base_url": "https://api-sandbox.company-information.service.gov.uk"
   },
   "generated_actions": [
     {
