@@ -6759,8 +6759,11 @@ class PlaidConnector(RestConnector):
 # NW_SECRET_SHAPE_POLICY=enforce and stores them unvalidated under 'warn'.
 declare_secret_shape(
     "plaid",
+    # Simplified: the public probe needs only the client ID and secret. PLAID_ACCESS_TOKEN is
+    # a per-Item token, needed just by item-scoped actions, so the form does not require it.
     required=[
-        "PLAID_ACCESS_TOKEN",
+        "PLAID_API_KEY",
+        "PLAID_SECRET_API_KEY",
     ],
     formats={
         "PLAID_ACCESS_TOKEN": "opaque_secret",  # nosec B105

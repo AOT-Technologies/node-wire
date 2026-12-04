@@ -689,7 +689,7 @@ def test_user_transactions_refresh_input_roundtrip() -> None:
 
 
 def test_user_transactions_refresh_example_parses() -> None:
-    example = {"user_id": "usr_8c3ZbDBYjaqUXZ"}
+    example = {"user_id": "string"}
     payload = {"action": "user_transactions_refresh", "user_id": "example"}
     field_by_wire = {"user_id": "user_id", "client_id": "client_id"}
     if isinstance(example, dict):
@@ -708,7 +708,7 @@ def test_user_financial_data_refresh_input_roundtrip() -> None:
 
 
 def test_user_financial_data_refresh_example_parses() -> None:
-    example = {"user_id": "usr_8c3ZbDBYjaqUXZ"}
+    example = {"user_id": "string"}
     payload = {"action": "user_financial_data_refresh", "user_id": "example"}
     field_by_wire = {"user_id": "user_id", "client_id": "client_id"}
     if isinstance(example, dict):
@@ -1295,7 +1295,7 @@ def test_identity_verification_autofill_create_input_roundtrip() -> None:
 
 
 def test_identity_verification_autofill_create_example_parses() -> None:
-    example = {"identity_verification_id": "flwses_42cF1MNo42r9Xj"}
+    example = {"identity_verification_id": "string"}
     payload = {
         "action": "identity_verification_autofill_create",
         "identity_verification_id": "example",
@@ -1641,8 +1641,8 @@ def test_beta_webhook_events_list_input_roundtrip() -> None:
 
 def test_beta_webhook_events_list_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "count": 100,
     }
     payload = {"action": "beta_webhook_events_list"}
@@ -1913,7 +1913,7 @@ def test_user_products_terminate_input_roundtrip() -> None:
 
 def test_user_products_terminate_example_parses() -> None:
     example = {
-        "user_id": "usr_8c3ZbDBYjaqUXZ",
+        "user_id": "string",
         "reason_code": "CONSUMER_ACCOUNT_CLOSED",
         "reason_note": "User closed account with client.",
     }
@@ -2589,7 +2589,7 @@ def test_transfer_repayment_return_list_input_roundtrip() -> None:
 
 
 def test_transfer_repayment_return_list_example_parses() -> None:
-    example = {"count": 1, "repayment_id": "d4bfce70-2470-4298-ae87-5e9b3e18bfaf"}
+    example = {"count": 1, "repayment_id": "string"}
     payload = {"action": "transfer_repayment_return_list", "repayment_id": "example"}
     field_by_wire = {
         "client_id": "client_id",
@@ -3334,8 +3334,8 @@ def test_transactions_rules_create_input_roundtrip() -> None:
 
 def test_transactions_rules_create_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "client_user_id": "your-client-user-id",
         "pfc_primary_category": "FOOD_AND_DRINK",
         "pfc_detailed_category": "FOOD_AND_DRINK_FAST_FOOD",
@@ -3376,8 +3376,8 @@ def test_transactions_rules_list_input_roundtrip() -> None:
 
 def test_transactions_rules_list_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "client_user_id": "your-client-user-id",
     }
     payload = {"action": "transactions_rules_list", "client_user_id": "example"}
@@ -3399,10 +3399,10 @@ def test_transactions_rules_remove_input_roundtrip() -> None:
 
 def test_transactions_rules_remove_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "client_user_id": "your-client-user-id",
-        "rule_id": "eVBnVMp7zdTJLkRNr33Rs6zr7KNJqBF",
+        "rule_id": "string",
     }
     payload = {
         "action": "transactions_rules_remove",
@@ -3440,7 +3440,7 @@ def test_beta_ewa_report_v1_get_input_roundtrip() -> None:
 
 
 def test_beta_ewa_report_v1_get_example_parses() -> None:
-    example = {"access_token": "access-sandbox-71e02f71-0960-4a27-abd2-5631e04f2175"}
+    example = {"access_token": "string"}
     payload = {"action": "beta_ewa_report_v1_get"}
     field_by_wire = {"client_id": "client_id"}
     if isinstance(example, dict):
@@ -3462,7 +3462,7 @@ def test_beta_cash_advance_income_insights_v1_get_example_parses() -> None:
     example = {
         "client_id": "${PLAID_CLIENT_ID}",
         "secret": "${PLAID_SECRET}",
-        "user_id": "usr_9nSp2KuZ2x4JDw",
+        "user_id": "string",
     }
     payload = {"action": "beta_cash_advance_income_insights_v1_get", "user_id": "example"}
     field_by_wire = {"client_id": "client_id", "user_id": "user_id"}
@@ -3593,8 +3593,8 @@ def test_partner_customer_create_input_roundtrip() -> None:
 
 def test_partner_customer_create_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "company_name": "Plaid",
         "is_diligence_attested": True,
         "products": ["auth", "identity"],
@@ -3674,9 +3674,9 @@ def test_partner_customer_get_input_roundtrip() -> None:
 
 def test_partner_customer_get_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "7f57eb3d2a9j6480121fx361",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
     }
     payload = {"action": "partner_customer_get", "end_customer_client_id": "example"}
     field_by_wire = {"client_id": "client_id", "end_customer_client_id": "end_customer_client_id"}
@@ -3697,9 +3697,9 @@ def test_partner_customer_enable_input_roundtrip() -> None:
 
 def test_partner_customer_enable_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "7f57eb3d2a9j6480121fx361",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
     }
     payload = {"action": "partner_customer_enable", "end_customer_client_id": "example"}
     field_by_wire = {"client_id": "client_id", "end_customer_client_id": "end_customer_client_id"}
@@ -3720,9 +3720,9 @@ def test_partner_customer_remove_input_roundtrip() -> None:
 
 def test_partner_customer_remove_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "7f57eb3d2a9j6480121fx361",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
     }
     payload = {"action": "partner_customer_remove", "end_customer_client_id": "example"}
     field_by_wire = {"client_id": "client_id", "end_customer_client_id": "end_customer_client_id"}
@@ -3743,9 +3743,9 @@ def test_partner_customer_oauth_institutions_get_input_roundtrip() -> None:
 
 def test_partner_customer_oauth_institutions_get_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "7f57eb3d2a9j6480121fx361",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
     }
     payload = {
         "action": "partner_customer_oauth_institutions_get",
@@ -3769,8 +3769,8 @@ def test_beta_partner_customer_v1_create_input_roundtrip() -> None:
 
 def test_beta_partner_customer_v1_create_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
+        "client_id": "string",
+        "secret": "string",
         "company_name": "Plaid",
         "products": ["auth", "identity"],
         "create_link_customization": True,
@@ -3845,9 +3845,9 @@ def test_beta_partner_customer_v1_get_input_roundtrip() -> None:
 
 def test_beta_partner_customer_v1_get_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "634758733ebb4f00134b85ea",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
     }
     payload = {"action": "beta_partner_customer_v1_get", "end_customer_client_id": "example"}
     field_by_wire = {"client_id": "client_id", "end_customer_client_id": "end_customer_client_id"}
@@ -3868,9 +3868,9 @@ def test_beta_partner_customer_v1_update_input_roundtrip() -> None:
 
 def test_beta_partner_customer_v1_update_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "634758733ebb4f00134b85ea",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
         "bank_addendum_acceptance": {
             "customer_accepted": True,
             "customer_agreement_timestamp": "2025-01-01T01:00:00Z",
@@ -3914,9 +3914,9 @@ def test_beta_partner_customer_v1_enable_input_roundtrip() -> None:
 
 def test_beta_partner_customer_v1_enable_example_parses() -> None:
     example = {
-        "client_id": "7f57eb3d2a9j6480121fx361",
-        "secret": "79g03eoofwl8240v776r2h667442119",
-        "end_customer_client_id": "634758733ebb4f00134b85ea",
+        "client_id": "string",
+        "secret": "string",
+        "end_customer_client_id": "string",
         "products": ["auth"],
     }
     payload = {"action": "beta_partner_customer_v1_enable", "end_customer_client_id": "example"}

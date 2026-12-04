@@ -52,6 +52,14 @@
 Provider `static_token`, resolved from `COMPANIES_HOUSE_BASIC_AUTH` via the
 configured `SecretProvider`.
 
+The secret is your Companies House API key followed by a colon (for example `abcd1234:`).
+Node Wire base64-encodes it, so do not pre-encode it: a pre-encoded value is encoded twice and
+returns 401.
+
+`config/connectors.yaml` points at the sandbox host
+(`https://api-sandbox.company-information.service.gov.uk`). For live data set `base_url` to
+`https://api.company-information.service.gov.uk` and add that host to `NW_REST_ALLOWED_HOSTS`.
+
 ### Storing credentials per tenant
 
 `logic.py` calls `declare_secret_shape()` at import time, so this connector's

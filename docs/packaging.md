@@ -21,6 +21,7 @@ The following table lists every package the build script produces:
 | `node-wire-toolhive` **(not published)** | `src/node_wire_toolhive/` | — (credential relay, tenant header, config tools for `nw gen-stacklok` servers) |
 | `node-wire-fhir-cerner` | `src/node_wire_fhir_cerner/` | `fhir_cerner` |
 | `node-wire-fhir-epic` | `src/node_wire_fhir_epic/` | `fhir_epic` |
+| `node-wire-companies-house` | `src/node_wire_companies_house/` | `companies_house` |
 | `node-wire-experian-businesses` | `src/node_wire_experian_businesses/` | `experian_businesses` |
 | `node-wire-fineract` | `src/node_wire_fineract/` | `fineract` |
 | `node-wire-github` | `src/node_wire_github/` | `github` |

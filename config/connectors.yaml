@@ -209,12 +209,12 @@ connectors:
       header_name: Authorization
       prefix: ApiKey
   plaid:
-    enabled: true
+    enabled: false  # opt-in: ~6.7k lines of money-moving actions; set NW_EXPOSE_PROFILE=plaid-lending for read-only (expose/plaid/)
     exposed_via:
     - rest
     - grpc
     - mcp
-    base_url: https://production.plaid.com
+    base_url: https://sandbox.plaid.com
     auth:
       provider: static_token
       secret_key: PLAID_ACCESS_TOKEN
