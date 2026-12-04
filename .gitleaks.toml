@@ -3,6 +3,50 @@
 
 title = "Node Wire gitleaks configuration"
 
+# Start from gitleaks' built-in rules. Without this, a custom config replaces them,
+# and a config with no [[rules]] of its own scans with no rules at all.
+[extend]
+useDefault = true
+
+# Env templates (sample.env, .env.example, ...) are committed on purpose, so every
+# credential-named variable in them must stay blank or an obvious placeholder.
+# Flags any real-looking value assigned to a *KEY, *SECRET, *TOKEN, *PASSWORD,
+# *CREDENTIAL(S) or *_AUTH variable.
+[[rules]]
+id = "env-template-credential"
+description = "Credential value committed in an env file"
+# .env, .env.example, sample.env, prod.env.local, .envrc
+path = '''(^|/)([^/]*\.env(\.[^/]*)?|\.envrc)$'''
+# Value: quotes stripped, must start with a non-space, non-# character; a trailing
+# "# comment" is not part of it. \r? absorbs CRLF endings (sample.env), since $ in
+# multi-line mode only stops before \n.
+regex = '''(?im)^[ \t]*(?:export[ \t]+)?[a-z0-9_]*(?:key|secret|token|password|credentials?|_auth)[ \t]*=[ \t]*["']?([^\s"'#][^\r\n"'#]*?)["']?[ \t]*(?:#[^\r\n]*)?\r?$'''
+secretGroup = 1
+keywords = ["key", "secret", "token", "password", "credential", "auth"]
+
+[[rules.allowlists]]
+description = "Placeholders, variable references, file paths, dates, numbers, booleans"
+regexTarget = "secret"
+regexes = [
+  # your-..., replace-with-..., also mid-value: ya29.your-access-token, sk_test_your_key_here
+  '''(?i)(^|[-_.])(your|replace[-_]with|change[-_]?me|placeholder|example|dummy|redacted)([-_.]|$)''',
+  # <angle-bracket placeholders>, ${VAR} / $VAR references, xxxx / **** masks
+  '''^(<.*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[xX*]{3,})$''',
+  # Variable-name placeholders: PRIVATE_KEY, CLIENT_SECRET (letters only, so AWS-style IDs still match)
+  '''^[A-Z]+(_[A-Z]+)+$''',
+  # File paths: absolute, relative, home or Windows drive. Path characters only, so a
+  # base64 secret that happens to start with "/" (and has + or =) is still flagged.
+  '''^(\.{0,2}/|~/)[\w.-]+(/[\w.-]+)*/?$''',
+  '''^[A-Za-z]:[\\/][\w.\\/ -]*$''',
+  '''(?i)^[\w.-]+(/[\w.-]+)*\.(pem|key|crt|cer|p12|pfx|json|ya?ml|txt)$''',
+  # Dates and timestamps
+  '''^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$''',
+  # Plain numbers (ports, TTLs, sizes)
+  '''^[-+]?\d+(\.\d+)?$''',
+  # Booleans and empty-ish switches
+  '''(?i)^(true|false|yes|no|on|off|none|null)$''',
+]
+
 [allowlist]
 description = "Known false positives: placeholder values, test fixtures, and documentation stubs"
 
@@ -10,6 +54,8 @@ description = "Known false positives: placeholder values, test fixtures, and doc
 # not surrounding context — keeps these allowlist rules as narrow as possible.
 regexTarget = "secret"
 
+# Fake values are allowlisted by EXACT value (anchored ^...$), never by test
+# folder, so a real key pasted into a test file is still caught.
 regexes = [
   # sample.env instructional placeholder — not a real credential.
   '''replace-with-hs256-secret''',
@@ -22,13 +68,29 @@ regexes = [
   # string "..." — structurally valid PEM headers with no real key material.
   # Real keys never contain "..." as body content.
   '''\.\.\.''',
-]
 
-# tests/test_payload_redaction.py contains dummy PEM key material (body marked
-# "...dummy...") that is required to exercise the payload-redaction logic.
-# The file exists solely to test that fake-looking keys are redacted correctly.
-paths = [
-  '''tests/test_payload_redaction\.py''',
+  # --- Test fixtures -------------------------------------------------------
+  # tests/test_playground_api.py: fake provider API key.
+  '''^sk-test-0123456789abcd$''',
+  # tests/test_stripe_secret_format.py: fake live-mode key used to test rejection.
+  '''^sk_live_topsecretvalue$''',
+  # tests/conftest.py, tests/test_secrets_providers.py: test-only Fernet encryption key.
+  '''^6tKDDLMAFlYiuc8xOB2Ij5N8rG_kPWuKCrx3lpzWXzE=$''',
+  # tests/test_e2e_toolhive.py: canary UUID checked for leaks in logs.
+  '''^3b5d519f-7a6f-439b-937d-12615e0706e6$''',
+  # packages/connectors/persona/tests/test_persona_models.py: vendor doc example value.
+  '''^5rT2pX9qLkV0nW3bYc7dZ1aF8gH4jK6mN2pQ5rS8tU$''',
+  # packages/connectors/github/tests/test_github_models.py: GitHub token-prefix
+  # examples (1234567890abcdef...), a commit SHA from GitHub's docs, and the
+  # sample OIDC JWT from GitHub's docs.
+  '''^ghp_1234567890abcdef1234567890abcdef1234$''',
+  '''^gho_1234567890abcdef1234567890abcdef1234$''',
+  '''^ghu_1234567890abcdef1234567890abcdef1234$''',
+  '''^ghr_1234567890abcdef1234567890abcdef1234$''',
+  '''^e72e16c7e42f292c6912e7710c838347ae178b4a$''',
+  '''^eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsIng1dCI6IlV2R1h4SUhlY0JFc1JCdEttemUxUEhfUERiVSIsImtpZCI6IjUyRjE5N0M0ODFERTcwMTEyQzQ0MUI0QTlCMzdCNTNDN0ZDRjBEQjUifQ\.eyJqdGkiOiJhMWIwNGNjNy0zNzZiLTQ1N2QtOTMzNS05NTY5YmVjZDExYTIiLCJzdWIiOiJyZXBvOnBhcGVyLXNwYS9taW55aTplbnZpcm9ubWVudDpQcm9kdWN0aW9uIiwiYXVkIjoiaHR0cHM6Ly9naXRodWIuY29tL3BhcGVyLXNwYSIsInJlZiI6InJlZnMvaGVhZHMvbWFpbiIsInNoYSI6ImEyODU1MWJmODdiZDk3NTFiMzdiMmM0YjM3M2MxZjU3NjFmYWM2MjYiLCJyZXBvc2l0b3J5IjoicGFwZXItc3BhL21pbnlpIiwicmVwb3NpdG9yeV9vd25lciI6InBhcGVyLXNwYSIsInJ1bl9pZCI6IjE1NDY0NTkzNjQiLCJydW5fbnVtYmVyIjoiMzQiLCJydW5fYXR0ZW1wdCI6IjYiLCJhY3RvciI6IllpTXlzdHkiLCJ3b3JrZmxvdyI6IkNJIiwiaGVhZF9yZWYiOiIiLCJiYXNlX3JlZiI6IiIsImV2ZW50X25hbWUiOiJwdXNoIiwicmVmX3R5cGUiOiJicmFuY2giLCJlbnZpcm9ubWVudCI6IlByb2R1Y3Rpb24iLCJqb2Jfd29ya2Zsb3dfcmVmIjoicGFwZXItc3BhL21pbnlpLy5naXRodWIvd29ya2Zsb3dzL2JsYW5rLnltbEByZWZzL2hlYWRzL21haW4iLCJpc3MiOiJodHRwczovL3Rva2VuLmFjdGlvbnMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwibmJmIjoxNjM5MDAwODU2LCJleHAiOjE2MzkwMDE3NTYsImlhdCI6MTYzOTAwMTQ1Nn0\.VP8WictbQECKozE2SgvKb2FqJ9hisWsoMkYRTqfBrQfZTCXi5IcFEdgDMB2X7a99C2DeUuTvHh9RMKXLL2a0zg3-Sd7YrO7a2ll2kNlnvyIypcN6AeIc7BxHsTTnZN9Ud_xmEsTrSRGOEKmzCFkULQ6N4zlVD0sidypmXlMemmWEcv_ZHqhioEI_VMp5vwXQurketWH7qX4oDgG4okyYtPrv5RQHbfQcVo9izaPJ_jnsDd0CBA0QOx9InjPidtIkMYQLyUgJy33HLJy86EFNUnAf8UhBQuQi5mAsEpEzBBuKpG3PDiPtYCHOk64JZkZGd5mR888a5sbHRiaF8hm8YA$''',
+  # framework-analysis/ (history only, since removed): fake live key in a review write-up.
+  '''^sk_live_abcdef123456$''',
 ]
 
 # Historical commits where documentation used RSA key stubs or Stripe's test

@@ -15,74 +15,33 @@ on:
 
 permissions:
   contents: read
-  # paths-filter reads the pull request file list.
-  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Push and manual runs use every OS. Pull requests stay on Ubuntu unless
-  # they touch the shipped sources (src/); main still runs the full matrix
-  # after merge.
-  changes:
-    name: Select pytest runners
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      os: ${{ steps.matrix.outputs.os }}
-    steps:
-      - name: Checkout repository
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Detect shipped source changes
-        id: filter
-        if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            sources:
-              - "src/**"
-              - ".github/workflows/pytest.yml"
-
-      - name: Choose OS matrix
-        id: matrix
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          SOURCES: ${{ steps.filter.outputs.sources }}
-        run: |
-          if [[ "${EVENT_NAME}" != "pull_request" || "${SOURCES}" == "true" ]]; then
-            echo 'os=["ubuntu-latest","macos-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
-            echo "Full OS matrix"
-          else
-            echo 'os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
-            echo "Ubuntu only (pull request does not touch src/)"
-          fi
-
+  # Pull requests run one leg: Ubuntu on the newest Python. Pushes to main (merges)
+  # and manual runs run the full matrix; failures there are posted to Google Chat
+  # by main-failure-notify.yml.
+  #
+  # Full matrix: every supported Python on Ubuntu, newest only on macOS and Windows.
   test:
     name: Run pytest (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
 
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.os) }}
-        python-version: ["3.11", "3.12", "3.13"]
-        # Every supported Python runs on Ubuntu; macOS and Windows cover the newest only.
-        exclude:
-          - os: macos-latest
-            python-version: "3.11"
-          - os: macos-latest
-            python-version: "3.12"
-          - os: windows-latest
-            python-version: "3.11"
-          - os: windows-latest
-            python-version: "3.12"
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+            && '[{"os":"ubuntu-latest","python-version":"3.13"}]'
+            || '[{"os":"ubuntu-latest","python-version":"3.11"},
+                 {"os":"ubuntu-latest","python-version":"3.12"},
+                 {"os":"ubuntu-latest","python-version":"3.13"},
+                 {"os":"macos-latest","python-version":"3.13"},
+                 {"os":"windows-latest","python-version":"3.13"}]') }}
 
     steps:
       - name: Checkout repository
@@ -116,8 +75,8 @@ jobs:
           fi
           exit "${summary_status}"
 
-      # One leg only, short retention: six legs x 90 days was ~750 MB of the
-      # account's 500 MB artifact allowance, and the reports are identical.
+      # One leg only, short retention: the reports are identical across legs and
+      # artifact storage is capped.
       - name: Upload HTML coverage report
         if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -146,8 +105,10 @@ jobs:
   # on their own: just those, built as the wheels publish.yml ships, and run the tests that
   # need nothing else: connectors pull in their SDKs and the REST binding needs fastapi,
   # neither of which ships in these packages.
+  # Older Pythons only: skipped on pull requests, run after merge to main.
   published-python:
     name: Published packages (Python ${{ matrix.python-version }})
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -181,13 +142,11 @@ jobs:
             tests/test_rest_connector.py tests/test_rest_envelope.py \
             tests/test_runtime_misc.py tests/node_wire_toolhive
 
-  # Branch protection requires a context that every pull request produces. The
-  # OS matrix is chosen at runtime, so the macOS and Windows legs do not exist
-  # on most pull requests and their check names stay "Expected" forever. This
-  # job always runs and reports the matrix result under one stable name.
+  # Branch protection requires "Pytest matrix complete". The legs differ between
+  # pull requests and main, so this job always runs and reports one stable name.
   pytest-gate:
     name: Pytest matrix complete
-    needs: [changes, test, published-python]
+    needs: [test, published-python]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
@@ -196,20 +155,20 @@ jobs:
       - name: Check matrix result
         shell: bash
         env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
+          EVENT_NAME: ${{ github.event_name }}
           TEST_RESULT: ${{ needs.test.result }}
           PUBLISHED_RESULT: ${{ needs.published-python.result }}
-          SELECTED_OS: ${{ needs.changes.outputs.os }}
         run: |
-          echo "Runner selection: ${CHANGES_RESULT} (os=${SELECTED_OS:-unset})"
           echo "Pytest matrix:    ${TEST_RESULT}"
           echo "Python 3.11/3.12: ${PUBLISHED_RESULT}"
-          # Anything other than success - including skipped, which means the
-          # matrix never ran - is a failure. A green gate must mean every
-          # selected leg passed.
+          # Skipped counts as a failure: a green gate must mean every leg ran and passed.
           if [[ "${TEST_RESULT}" != "success" ]]; then
             echo "::error::Pytest matrix did not pass (result: ${TEST_RESULT})"
             exit 1
+          fi
+          # Pull requests skip published-python on purpose.
+          if [[ "${EVENT_NAME}" == "pull_request" && "${PUBLISHED_RESULT}" == "skipped" ]]; then
+            exit 0
           fi
           if [[ "${PUBLISHED_RESULT}" != "success" ]]; then
             echo "::error::Published-package tests did not pass (result: ${PUBLISHED_RESULT})"
@@ -222,7 +181,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Run when Ubuntu 3.13 finished, including when a macOS or Windows leg failed.
+    # Runs even when the tests failed, so the coverage report still shows.
     if: >-
       github.event_name == 'pull_request' &&
       always() &&
@@ -277,6 +236,8 @@ jobs:
 
   playground-e2e:
     name: Playground (frontend checks + e2e)
+    # Heavy (Chromium + frontend build): skipped on pull requests, run after merge to main.
+    if: github.event_name != 'pull_request'
     # Pinned: Playwright 1.60 can't install Chromium on ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -296,7 +257,7 @@ jobs:
 
       # The playground frontend is built on demand by `nw playground`: Node 22 + pnpm.
       - name: Install Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
