@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 AOT Technologies
 // SPDX-License-Identifier: Apache-2.0
-// Bottom run panel: Run · N errors / Context (ctx) tabs, run picker, step table, failed step's error view.
+// Bottom run panel: Run · N errors / Output / Context (ctx) tabs, run picker, step table, failed step's error view.
 import { useMemo, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
-import { Button, CodeBlock, DataTable, ErrorView, IconButton, Inline, LinkButton, NativeSelect, Stack, StatusIcon, SwitchChip, Tabs, TabPanel, Text } from '../../ui';
+import { Button, DataTable, ErrorView, IconButton, Inline, JsonTree, LinkButton, NativeSelect, Stack, StatusIcon, SwitchChip, Tabs, TabPanel, Text } from '../../ui';
 import { ago, clock, duration } from '../../lib/format';
 import type { Run, RunSummary, StepRun } from '../../lib/types';
 import { useEditor } from './editorStore';
+import { RunOutput } from './RunOutput';
 import { RetryDialog, ReuseNote } from './RetryDialog';
 import css from './RunPanel.module.css';
 import { post } from '../../lib/api';
@@ -16,11 +17,13 @@ export const stepWord = (s: StepRun) => (s.status === 'not_run' ? s.note ?? 'not
 
 export function buildCtx(run: Run): Record<string, unknown> {
   const steps: Record<string, unknown> = {};
-  for (const s of run.steps) {
+  let error: Record<string, unknown> | undefined;
+  for (const s of [...run.steps].sort((a, b) => a.ord - b.ord)) {
     if (s.step_id === 'trigger') continue;
     steps[s.step_id] = { status: s.status, ...(s.output !== null && s.output !== undefined ? { output: s.output } : {}), ...(s.error ? { error: s.error } : {}), ...(s.result != null ? { result: s.result } : {}) };
+    if (s.status === 'failed' && s.error) error = { step: s.step_id, ...s.error };
   }
-  return { tenant: run.tenant, trigger: run.inputs, steps };
+  return { tenant: run.tenant, trigger: run.inputs, steps, ...(error ? { error } : {}) };
 }
 
 /** The run's state for the tab bar: "Last run · failed at step 5". */
@@ -31,9 +34,9 @@ function runMeta(run: Run | null, numbers: Record<string, number>): string {
   return `Last run · ${run.status}${run.handled_errors ? ` · ${run.handled_errors} handled error${run.handled_errors === 1 ? '' : 's'}` : ''}`;
 }
 
-export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanvas, onShowOnCanvas, open, onToggle, title }: {
+export function RunPanel({ circuitId, runs, run, numbers, onPickRun, open, onToggle, title }: {
   circuitId: string; runs: RunSummary[]; run: Run | null; numbers: Record<string, number>;
-  onPickRun: (id: string) => void; showOnCanvas: boolean; onShowOnCanvas: (v: boolean) => void;
+  onPickRun: (id: string) => void;
   open: boolean; onToggle: () => void; title: (stepId: string) => string;
 }) {
   const [tab, setTab] = useState('run');
@@ -52,7 +55,7 @@ export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanva
   return (
     <>
       <Tabs value={tab} onValueChange={setTab} label="Run panel"
-        items={[{ value: 'run', label: errors ? `Run · ${errors} error${errors === 1 ? '' : 's'}` : 'Run' }, { value: 'ctx', label: 'Context (ctx)' }]}
+        items={[{ value: 'run', label: errors ? `Run · ${errors} error${errors === 1 ? '' : 's'}` : 'Run' }, { value: 'output', label: 'Output' }, { value: 'ctx', label: 'Context (ctx)' }]}
         end={<Inline gap={3} align="center" wrap={false}>
           <Text role="code" tone="muted" as="span" truncate>{runMeta(has ? run : null, numbers)}</Text>
           <IconButton icon={open ? 'chevron-down' : 'chevron-up'} variant="outline" size="sm" label={open ? 'Collapse run panel' : 'Expand run panel'} onClick={onToggle} />
@@ -64,7 +67,6 @@ export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanva
                 <Stack gap={4}>
                   <Inline gap={3} align="center" wrap>
                     <NativeSelect label="Showing" size="sm" mono value={run.id} onChange={onPickRun} options={runs.map((r) => ({ value: r.id, label: runLabel(r) }))} />
-                    <SwitchChip label="Show on canvas" checked={showOnCanvas} onChange={onShowOnCanvas} />
                     {run.status === 'running' && <Button size="sm" variant="outline" icon="square" onClick={() => post(`runs/${run.id}/cancel`)}>Cancel run</Button>}
                     <span className={css.spacer} />
                     <LinkButton to="/circuits/$id/runs/$runId" params={{ id: circuitId, runId: run.id }} variant="quiet" size="sm" iconRight="external-link">Open run view</LinkButton>
@@ -105,7 +107,8 @@ export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanva
                 </Stack>
               )}
             </TabPanel>
-            <TabPanel value="ctx">{has ? <CodeBlock title="ctx" code={JSON.stringify(buildCtx(run), null, 2)} copy maxLines={40} /> : <Text role="small" tone="muted">Run the circuit to see its context here.</Text>}</TabPanel>
+            <TabPanel value="output">{has ? <RunOutput run={run} numbers={numbers} title={title} /> : <Text role="small" tone="muted">Run the circuit to see its final output here.</Text>}</TabPanel>
+            <TabPanel value="ctx">{has ? <JsonTree title="ctx" value={buildCtx(run)} /> : <Text role="small" tone="muted">Run the circuit to see its context here.</Text>}</TabPanel>
           </>
         )}
       </Tabs>

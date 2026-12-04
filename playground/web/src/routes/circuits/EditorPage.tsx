@@ -5,12 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { AlertDialog, Button, Chip, EmptyState, Icon, IconButton, Inline, InlineStatus, Menu, Spinner, Stack, StatusDot, Text, TextInput } from '../../ui';
+import { AlertDialog, Button, EmptyState, Icon, IconButton, Inline, InlineStatus, Menu, Spinner, Stack, StatusDot, Text, TextInput } from '../../ui';
 import { ApiError, del, get, post, put } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { keys, useCircuit, useCircuits, useEffectiveTenant, useRuns } from '../../lib/queries';
 import type { Circuit } from '../../lib/types';
-import { computeWarnings, configWarnCount, stepNumbers, type StepNode } from '../../domain/circuit';
+import { computeWarnings, configWarnCount, fromFlow, logicKey, stepNumbers, type StepNode } from '../../domain/circuit';
 import { stepLabels } from '../../canvas/StepNode';
 import { Canvas, CanvasZoom } from '../../canvas/Canvas';
 import { CanvasInfoContext } from '../../canvas/CanvasInfo';
@@ -106,7 +106,9 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
   const [runId, setRunId] = useState<string | null>(null);
   const activeRunId = runId ?? runs.data?.[0]?.id ?? null;
   const run = useLiveRun(activeRunId);
-  const [showRun, setShowRun] = useState(false);
+  // Picking a run (or the top bar's run status) shows it even after edits, until the circuit's logic
+  // changes again (moving steps doesn't count).
+  const [pickedAt, setPickedAt] = useState<string | null>(null);
   const [runDialog, setRunDialog] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [showHint, setShowHint] = useState(() => localStorage.getItem('nw-canvas-hint') !== 'off');
@@ -117,6 +119,12 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
   const badTitles = Object.keys(warnings).filter((sid) => warnings[sid].some((w) => w.kind === 'title'));
   const last = run.data;
   const running = last?.status === 'running';
+  // The run shows on the canvas while it runs, and afterwards while it still matches the canvas:
+  // an edit to steps, edges or run inputs hides it, since its results no longer describe the circuit.
+  const canvasKey = useMemo(() => logicKey(fromFlow(nodes, edges)), [nodes, edges]);
+  const runKey = useMemo(() => (last?.definition ? logicKey(last.definition) : null), [last?.definition]);
+  const showRun = running || pickedAt === canvasKey || runKey === canvasKey;
+  const showPickedRun = () => setPickedAt(canvasKey);
   const info = useMemo(() => ({ run: showRun || running ? stepMap(last) : null, warnings, connectors: cat.display }), [showRun, running, last, warnings, cat.display]);
   const failedNum = last?.failed_step ? numbers[last.failed_step] : undefined;
 
@@ -138,7 +146,6 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
           <Button variant="text" size="sm" icon="chevron-left" onClick={() => navigate({ to: '/circuits' })}>Circuits</Button>
           <CircuitPicker id={id} name={name} />
           <Text role="caption" as="span">{save === 'saving' ? 'Saving…' : save === 'error' ? 'Not saved: retrying on next change' : save === 'conflict' ? 'Reloaded: it changed elsewhere' : 'Saved automatically'}</Text>
-          <Chip tone="neutral">Runs as <code>{tenant}</code></Chip>
           <span className={css.spacer} />
           {needConfig > 0 && (
             <Button variant="quiet" size="sm" icon="alert-triangle" iconTone="run" onClick={() => firstConfigWarn && goTo(firstConfigWarn)}>
@@ -153,7 +160,7 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
           {last && (
             <Button variant="quiet" size="sm" icon={last.status === 'running' ? 'loader' : last.status === 'succeeded' ? 'circle-check' : last.status === 'cancelled' ? 'circle-x' : 'ban'}
               iconTone={last.status === 'succeeded' ? 'ok' : last.status === 'running' ? 'run' : last.status === 'failed' ? 'fail' : undefined}
-              onClick={() => { setShowRun(true); setPanelOpen(true); if (last.failed_step) goTo(last.failed_step); }}>
+              onClick={() => { showPickedRun(); setPanelOpen(true); if (last.failed_step) goTo(last.failed_step); }}>
               {last.status === 'failed' && last.failed_step ? <>Run failed at step {failedNum} · <code>{last.failed_step}</code></>
                 : last.status === 'running' ? 'Running…' : `Run ${last.status}${last.handled_errors ? ` · ${last.handled_errors} handled` : ''}`}
             </Button>
@@ -182,12 +189,12 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
           <Inspector catalog={cat} warnings={warnings} tenant={tenant} run={showRun ? stepMap(last) : null} />
         </aside>
         <section className={css.runPanel} aria-label="Run panel">
-          <RunPanel circuitId={id} runs={runs.data ?? []} run={last ?? null} numbers={numbers} onPickRun={(r) => { setRunId(r); setShowRun(true); }}
-            showOnCanvas={showRun} onShowOnCanvas={setShowRun} open={panelOpen} onToggle={() => setPanelOpen(!panelOpen)} title={title} />
+          <RunPanel circuitId={id} runs={runs.data ?? []} run={last ?? null} numbers={numbers} onPickRun={(r) => { setRunId(r); showPickedRun(); }}
+            open={panelOpen} onToggle={() => setPanelOpen(!panelOpen)} title={title} />
         </section>
       </div>
       <RunDialog open={runDialog} onClose={() => setRunDialog(false)} circuit={circuit} warnings={warnings} tenant={tenant}
-        onStarted={(r) => { setRunId(r); setShowRun(true); setPanelOpen(true); setRunDialog(false); }} />
+        onStarted={(r) => { setRunId(r); setPickedAt(null); setPanelOpen(true); setRunDialog(false); }} />
       {save === 'error' && <div className={css.toast}><InlineStatus kind="error">Autosave failed. Your next change retries.</InlineStatus></div>}
     </CanvasInfoContext.Provider>
   );

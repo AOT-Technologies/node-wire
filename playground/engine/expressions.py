@@ -26,7 +26,7 @@ STARTUP_SECONDS = 15.0  # the first request also starts the worker
 WORKER = Path(__file__).with_name("jsonata_worker.py")
 
 # ctx paths an expression reads, cut to what validation checks: the step or trigger input.
-_CTX_PATH = re.compile(r"\bctx\.(steps\.[A-Za-z0-9_]+|trigger\.[A-Za-z0-9_]+|tenant)\b")
+_CTX_PATH = re.compile(r"\bctx\.(steps\.[A-Za-z0-9_]+|trigger\.[A-Za-z0-9_]+|tenant|error)\b")
 
 
 class ExpressionError(Exception):
@@ -46,7 +46,8 @@ def is_expr(value: Any) -> bool:
 
 
 def expression_refs(expr: str) -> list[str]:
-    """``ctx.steps.<id>`` / ``ctx.trigger.<key>`` / ``ctx.tenant`` for every ctx path it reads."""
+    """``ctx.steps.<id>`` / ``ctx.trigger.<key>`` / ``ctx.tenant`` / ``ctx.error`` for every ctx
+    path it reads."""
     return [f"ctx.{m.group(1)}" for m in _CTX_PATH.finditer(expr)]
 
 

@@ -140,9 +140,8 @@ def test_cancel_a_run(page_at: Any, seeded: dict[str, Any]) -> None:
             {
                 "id": "think",
                 "kind": "llm",
-                "action": "summarize",
+                "prompt": "sleep-for-cancel",
                 "model": "sonnet",
-                "inputs": {"text": "sleep-for-cancel"},
                 "on_error": "stop",
             },
             {"id": "after", "kind": "transform", "fields": {"x": 1}},
@@ -188,3 +187,117 @@ def test_handled_error_run_succeeds_with_badge(page_at: Any, seeded: dict[str, A
     assert last_run(b, cid)["handled_errors"] == 1
     page.goto(seeded["ui"] + "/circuits")
     page.get_by_role("row", name="Handled").get_by_text("1 handled error").wait_for()
+
+
+def test_click_to_connect_draws_a_line_to_the_cursor(page_at: Any, seeded: dict[str, Any]) -> None:
+    b = seeded["base"]
+    cid = make(
+        b,
+        "Click connect",
+        [
+            {"id": "one", "kind": "transform", "fields": {"x": 1}},
+            {"id": "two", "kind": "transform", "fields": {"y": 2}},
+        ],
+        [("trigger", "ok", "one")],
+    )
+    page = page_at(f"/circuits/{cid}")
+    line = page.locator(".nw-click-connection path")
+    out = page.get_by_test_id("step-one").locator('.react-flow__handle[data-handleid="ok"]')
+    box = page.locator(".react-flow__pane").bounding_box()
+    empty = (box["x"] + box["width"] - 60, box["y"] + box["height"] / 2)
+    out.click()
+    page.mouse.move(*empty)
+    line.wait_for()
+    page.keyboard.press("Escape")
+    line.wait_for(state="detached")
+
+    out.click()
+    page.mouse.move(*empty)
+    line.wait_for()
+    page.mouse.click(*empty)  # a click on empty canvas cancels too
+    line.wait_for(state="detached")
+
+    out.click()
+    page.mouse.move(*empty)
+    line.wait_for()
+    page.get_by_test_id("step-two").locator('.react-flow__handle[data-handleid="in"]').click()
+    line.wait_for(state="detached")
+    wait_for(
+        lambda: (
+            {"from": "one", "port": "ok", "to": "two"}
+            in api(b, "GET", f"/playground/api/circuits/{cid}")["definition"]["edges"]
+        )
+    )
+
+
+def test_last_run_shows_on_canvas_until_the_circuit_changes(
+    page_at: Any, seeded: dict[str, Any]
+) -> None:
+    b = seeded["base"]
+    cid = make(
+        b,
+        "Overlay",
+        [
+            {"id": "one", "kind": "transform", "fields": {"x": 1}},
+            {"id": "two", "kind": "transform", "fields": {"y": 2}},
+        ],
+        [("trigger", "ok", "one")],
+    )
+    page = page_at(f"/circuits/{cid}")
+    one = page.get_by_test_id("step-one")
+    page.get_by_role("button", name="Run circuit").click()
+    page.get_by_role("dialog").get_by_role("button", name="Run circuit").click()
+    wait_for(lambda: last_run(b, cid)["status"] == "succeeded")
+    # Finished, and the canvas still matches the run: its results stay on the canvas.
+    wait_for(lambda: one.get_attribute("aria-label").endswith(", ok"))
+    assert page.get_by_role("switch", name="Show on canvas").count() == 0
+
+    # Reopening the editor shows the last run too.
+    page_at(f"/circuits/{cid}")
+    wait_for(lambda: one.get_attribute("aria-label").endswith(", ok"))
+
+    # Connecting a step changes the circuit: the run no longer describes it.
+    one.locator('.react-flow__handle[data-handleid="ok"]').click()
+    page.get_by_test_id("step-two").locator('.react-flow__handle[data-handleid="in"]').click()
+    wait_for(lambda: not one.get_attribute("aria-label").endswith(", ok"))
+
+    # The run status in the top bar still shows it on request.
+    page.get_by_role("button", name="Run succeeded").click()
+    wait_for(lambda: one.get_attribute("aria-label").endswith(", ok"))
+
+
+def test_llm_step_runs_a_custom_prompt_over_ctx(page_at: Any, seeded: dict[str, Any]) -> None:
+    b = seeded["base"]
+    cid = make(
+        b,
+        "Ask",
+        [{"id": "ask_ai", "kind": "llm", "title": "Ask AI", "model": "sonnet", "prompt": ""}],
+        [("trigger", "ok", "ask_ai")],
+        inputs=["note"],
+    )
+    page = page_at(f"/circuits/{cid}")
+    page.get_by_test_id("step-ask_ai").click()
+    prompt = page.get_by_role("textbox", name="Prompt")
+    # An empty prompt shows an example that reads a path this step can see.
+    assert (
+        prompt.get_attribute("placeholder")
+        == "Write a short, friendly reply to {{ ctx.trigger.note }}."
+    )
+    prompt.fill("Pull the name out of {{ ctx.trigger.note }}.")
+    page.get_by_role("radio", name="JSON").click()
+    page.get_by_text("ctx.steps.ask_ai.output.data").first.wait_for()
+    wait_for(
+        lambda: (
+            api(b, "GET", f"/playground/api/circuits/{cid}")["definition"]["steps"][0].get("reply")
+            == "json"
+        )
+    )
+    page.get_by_role("button", name="Run circuit").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("textbox").first.fill("Ada says hi")
+    dialog.get_by_role("button", name="Run circuit").click()
+    wait_for(lambda: last_run(b, cid)["status"] == "succeeded")
+    run = api(b, "GET", f"/playground/api/runs/{last_run(b, cid)['id']}")
+    step = {s["step_id"]: s for s in run["steps"]}["ask_ai"]
+    assert step["output"]["data"] == {"name": "stub"}
+    assert step["inputs"] == {"prompt": "Pull the name out of Ada says hi."}

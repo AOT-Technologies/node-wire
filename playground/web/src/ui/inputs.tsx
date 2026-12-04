@@ -107,7 +107,7 @@ export function TextArea({ rows = 3, autoGrow, mono, invalid, bare, ref, ...rest
     if (!autoGrow || !el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [autoGrow, value]);
+  }, [autoGrow, value, rows]);
   return (
     <textarea
       ref={(el) => {

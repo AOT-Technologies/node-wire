@@ -59,7 +59,7 @@
             "$template": "Incident webhook failed: {{ ctx.trigger.title }}"
           },
           "body": {
-            "$template": "The webhook call failed with {{ ctx.steps.post_incident.error.code }}: {{ ctx.steps.post_incident.error.message }}"
+            "$template": "The webhook call failed with {{ ctx.error.code }}: {{ ctx.error.message }}"
           }
         }
       },

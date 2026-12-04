@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
-import { Button, Callout, Card, CodeBlock, DataTable, EmptyState, ErrorView, Icon, Inline, KeyValue, LinkButton, NativeSelect, Spinner, Stack, StatusDot, StatusIcon, TabPanel, Tabs, Text, attemptsText } from '../../ui';
+import { Button, Callout, Card, CodeBlock, DataTable, EmptyState, ErrorView, Icon, Inline, JsonTree, KeyValue, LinkButton, NativeSelect, Spinner, Stack, StatusDot, StatusIcon, TabPanel, Tabs, Text, attemptsText } from '../../ui';
 import { post } from '../../lib/api';
 import { clock, dateTime, duration } from '../../lib/format';
 import { keys, useCircuit, useRuns } from '../../lib/queries';
@@ -16,6 +16,7 @@ import { CanvasInfoContext } from '../../canvas/CanvasInfo';
 import { useEditor } from './editorStore';
 import { stepMap, useCircuitCatalog, useLiveRun } from './hooks';
 import { RetryDialog, ReuseNote } from './RetryDialog';
+import { RunOutput } from './RunOutput';
 import { buildCtx, runLabel, stepWord } from './RunPanel';
 import { stepLabels } from '../../canvas/StepNode';
 import css from './RunPage.module.css';
@@ -133,7 +134,7 @@ function RunView({ run, circuitName }: { run: Run; circuitName: string }) {
           </div>
           <div className={css.body}>
             <Tabs value={tab} onValueChange={setTab} label="Run details"
-              items={[{ value: 'steps', label: 'Steps' }, { value: 'errors', label: failures.length ? `Errors · ${failures.length}` : 'Errors' }, { value: 'ctx', label: 'Context (ctx)' }]}>
+              items={[{ value: 'steps', label: 'Steps' }, { value: 'errors', label: failures.length ? `Errors · ${failures.length}` : 'Errors' }, { value: 'output', label: 'Output' }, { value: 'ctx', label: 'Context (ctx)' }]}>
               <TabPanel value="steps">
                 <Stack gap={5}>
                   <DataTable<StepRun> label="Steps" density="sm" rows={run.steps} rowKey={(s) => s.step_id} onRowClick={(s) => show(s.step_id)}
@@ -184,7 +185,8 @@ function RunView({ run, circuitName }: { run: Run; circuitName: string }) {
                   <Text role="caption">{failures.length ? `${failures.length} error${failures.length === 1 ? '' : 's'} in this run.` : 'No errors in this run.'}</Text>
                 </Stack>
               </TabPanel>
-              <TabPanel value="ctx"><CodeBlock title="ctx" code={JSON.stringify(buildCtx(run), null, 2)} copy maxLines={40} /></TabPanel>
+              <TabPanel value="output"><RunOutput run={run} numbers={numbers} title={(sid) => labels(sid).title} /></TabPanel>
+              <TabPanel value="ctx"><JsonTree title="ctx" value={buildCtx(run)} /></TabPanel>
             </Tabs>
           </div>
         </aside>

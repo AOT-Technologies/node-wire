@@ -16,7 +16,7 @@ export function stepLabels(step: StepDef | null, connectors: Record<string, { na
   if (!step) return { kind: 'Trigger', title: 'Manual', tile: 'T' as const };
   if (step.kind === 'condition') return { kind: 'Condition', title: step.title || 'Condition', tile: 'IF' };
   if (step.kind === 'transform') return { kind: 'Transform', title: step.title || 'Transform', tile: 'fx' };
-  if (step.kind === 'llm') return { kind: 'LLM', title: step.title || (step.action === 'extract' ? 'Extract fields' : 'Summarize'), tile: 'AI' };
+  if (step.kind === 'llm') return { kind: 'LLM', title: step.title || 'Ask AI', tile: 'AI' };
   const c = connectors[step.connector_id ?? ''];
   const action = step.action ? step.action.replace(/_/g, ' ') : 'Choose an action';
   return { kind: c?.name ?? step.connector_id ?? 'Connector', title: step.title || action[0].toUpperCase() + action.slice(1), tile: c?.monogram ?? (step.connector_id ?? '?').slice(0, 2) };

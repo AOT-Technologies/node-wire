@@ -169,27 +169,102 @@ in `playground/templates/`.
   "Fetch users" writes to `ctx.steps.fetch_users.output`. Renaming a step updates every input,
   template and condition that reads it. The editor won't run a circuit while a title is missing
   or duplicated. A step saved without a title gets one from its step id when the circuit loads.
-- A transform step builds an object from named fields. Each field is **Text**, with `{{ ctx… }}`
-  placeholders, or an **Expression** in [JSONata](https://docs.jsonata.org/overview) over the run
-  context, such as `ctx.trigger.sev = "high" ? "#oncall" : "#alerts"` or
-  `[ctx.steps.fetch_users.output.items[active].email]`. Switching a field's kind converts it where
-  the result stays the same (a ctx path, a plain string, or text with placeholders). Expressions run
-  on the server in a separate worker process. The worker is stopped after about a second per
-  expression, so an infinite loop or a pathological regex can't stall the playground. A failing
-  expression fails the step, or follows its error output.
+- To connect two steps, drag from a step's bottom dot to another step's top dot, or click one dot
+  and then the other. After the first click, a dashed line follows the cursor. Press Escape or
+  click empty canvas to cancel. To remove a line or a step, select it and press Delete.
+- A transform step builds an object from named fields. Each field is **Text** or an
+  **Expression**. [Transform fields](#transform-fields) shows how to write both.
 - A connector step's config is **Tenant default** unless you pin one. Tenant default uses the
   default config of whichever tenant runs the circuit, so the circuit works for every tenant.
   A pinned config is looked up by name in the running tenant and warns when that tenant has no
   config with that name.
+- A connector, LLM or transform step set to **Use error output** follows its error dot when it
+  fails, and the run still succeeds (counted as a handled error). The steps after it read the
+  failure from `ctx.error` (see [Run context](#run-context)). One handler can take several steps'
+  error outputs and report whichever failed. Reading `ctx.error` in a step that no error output
+  leads to is flagged in the editor.
 - Retries happen only inside the runtime (retryable errors, up to 3 attempts). The engine adds none.
 - The error view shows the node-wire error code, category, message and trace id. It never shows a
   traceback or a raw vendor response.
-- An LLM step runs on the model picked in the step: Claude Code headless (`claude -p`, no tools)
-  with your own Claude login, or a provider model from AI models (one completion, no tools). Its
-  input text goes to that model's service. The Claude binary is `claude` on `PATH`, or
-  `NW_CLAUDE_BIN`.
+- An LLM step runs your prompt on the model picked in the step: Claude Code headless (`claude -p`)
+  with your own Claude login, or a provider model from AI models (one completion). The model gets
+  the prompt and the run context, and nothing else: no tools, files or settings. The prompt can
+  name ctx paths, and `{{ ctx… }}` placeholders put a value into it. **Reply as** Text saves the
+  reply in `output.text`; JSON parses it into `output.data`, and a reply that isn't JSON fails the
+  step. The prompt and the run context go to that model's service. The Claude binary is `claude`
+  on `PATH`, or `NW_CLAUDE_BIN`. Steps saved with the earlier Summarize or Extract fields actions
+  are converted to prompts when the circuit loads.
+- The LLM step treats the run context as untrusted, because it holds data from outside systems.
+  Secret-looking values are masked. Hidden Unicode is stripped. The run context and every value a
+  placeholder fills in are fenced as data that the model is told never to take instructions from,
+  and both are scanned for prompt injection. Findings are listed in the step's `output.safety`.
+  The reply is scanned too: injected instructions, a script, an event handler or a data-leaking
+  link in it fails the step with `CONTENT_UNSAFE`, which an error output can handle. The run
+  context sent is limited to 200,000 characters and the reply to 100,000.
+- The other steps never run their data as code. Placeholders are filled in one pass, so a value
+  that looks like `{{ ctx… }}` or a JSONata expression stays text. Expressions run in a separate
+  worker process with a time, memory and output limit. Conditions use a fixed list of operators.
+  The editor shows every output as text. A circuit holds at most 200 steps, with titles up to
+  120 characters, prompts up to 8,000 and any other value up to 20,000; saves over these are
+  refused.
+- While a run is in progress, the canvas shows each step's state. When the run finishes, its
+  results stay on the canvas for as long as the circuit still matches what ran. Changing a step,
+  a line or the run inputs hides them and brings back the editor's warnings; moving steps doesn't.
+  To see a run anyway, pick it in **Showing** in the run panel or select the run status in the
+  top bar; it stays on the canvas until your next change.
+
+#### Run context
+
+Every step reads earlier results from the run context, `ctx`. The **{ }** button next to a field
+lists the paths that step can read. The run context holds the following:
+
+| Path | Holds |
+|---|---|
+| `ctx.tenant` | The tenant the run uses |
+| `ctx.trigger.<key>` | A run input, entered when the run starts |
+| `ctx.steps.<id>.output` | A finished step's output |
+| `ctx.steps.<id>.status` | `ok`, `failed` or `skipped` |
+| `ctx.steps.<id>.result` | A condition's result, `true` or `false` |
+| `ctx.steps.<id>.error` | A failed step's error: `code`, `category`, `message`, and `vendor_code` or `trace_id` when there is one |
+| `ctx.error` | The latest failure: `step` (the id of the step that failed) plus that step's error fields |
+
+Read `ctx.error` in the steps an error output leads to; anywhere else the editor flags it,
+because no failure is guaranteed to have happened there. `<id>` is the step id, the snake_case
+form of the step's title.
+
+#### Transform fields
+
+A **Text** field is a string with `{{ … }}` placeholders, each holding one ctx path:
+
+```text
+Step {{ ctx.error.step }} failed: {{ ctx.error.message }}
+```
+
+An **Expression** field is [JSONata](https://docs.jsonata.org/overview) over the run context. It
+reads ctx paths directly, without `{{ }}`. Strings take double quotes, `&` joins them, and
+`condition ? a : b` picks a value. Some examples, one per line:
+
+```text
+ctx.trigger.sev = "high" ? "#oncall" : "#alerts"
+$count(ctx.steps.fetch_users.output.items) > 0 ? "found" : "none"
+[ctx.steps.fetch_users.output.items[active].email]
+$exists(ctx.trigger.note) ? ctx.trigger.note : "default"
+ctx.error.step & " failed: " & ctx.error.message
+```
+
+An empty field shows an example like these, built from the paths that step can read, and an empty
+Expression field lists these format rules under it. The editor checks an expression as you type
+and marks it when it doesn't parse.
+
+Switching a field's kind converts it where the result stays the same (a ctx path, a plain string,
+or text with placeholders). Expressions run on the server in a separate worker process. The
+worker is stopped after about a second per expression, so an infinite loop or a pathological
+regex can't stall the playground. A failing expression fails the step, or follows its error
+output.
 
 ### Build a connector
+
+Building a connector runs four stages, in order:
 
 1. **Generate** runs `nw gen-all` on an uploaded spec, or passes a spec URL straight to it.
    `nw gen-all` downloads the URL and any files a split spec refers to (see
