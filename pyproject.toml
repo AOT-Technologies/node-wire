@@ -127,6 +127,7 @@ dev = [
     "reuse>=5.0.0",
     "licenseheaders>=0.8.8",
     "nw-cli",
+    "pytest-xdist>=3.6",
 ]
 
 [tool.uv]

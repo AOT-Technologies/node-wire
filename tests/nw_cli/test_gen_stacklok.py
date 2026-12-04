@@ -632,7 +632,12 @@ def test_wheels_are_shared_with_gen_whl(tmp_path: Path) -> None:
     assert stamp.read_text(encoding="utf-8").split()[1:] == ["demo-1.0-py3-none-any.whl"]
 
 
-def test_an_invalid_scope_fails_before_any_build(fake_root: Path, tmp_path: Path) -> None:
+def test_an_invalid_scope_fails_before_any_build(
+    fake_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The message starts with the scope's tmp path; at 80 columns where it wraps depends on
+    # that path's length (longer under pytest-xdist), which can split the asserted phrase.
+    monkeypatch.setenv("COLUMNS", "400")
     doc: Dict[str, Any] = yaml.safe_load((FIXTURES / "petstore.yaml").read_text())
     doc["groups"][0]["tools"][0]["endpoint"] = "GET /no/such/endpoint"
     scope = _scope(tmp_path, groups=doc["groups"])
