@@ -179,3 +179,11 @@ async def test_the_status_decides_the_error_category(
     result = await make().run({"action": "asset_report_get", **required_fields("asset_report_get")})
     assert not result.success
     assert result.error_category == category
+
+
+def test_only_the_client_id_and_secret_are_required_to_save_a_config() -> None:
+    """The access token is a per-Item credential and the version has a default, so neither may
+    be forced on the config form (it marks every non-required key optional)."""
+    from node_wire_runtime.tenant_persistence import REQUIRED_SECRETS_BY_CONNECTOR
+
+    assert REQUIRED_SECRETS_BY_CONNECTOR["plaid"] == ["PLAID_API_KEY", "PLAID_SECRET_API_KEY"]

@@ -490,11 +490,6 @@ def validate_required_secrets(connector_id: str, logical_secrets: Mapping[str, s
     ]
     if missing:
         raise ValueError(f"missing required secrets for {connector_id}: {', '.join(missing)}")
-    validate_any_one_of_secrets(connector_id, logical_secrets)
-
-
-def validate_any_one_of_secrets(connector_id: str, logical_secrets: Mapping[str, str]) -> None:
-    """Raise ValueError when a two-auth-mode connector has none of its credential keys."""
     any_of = ANY_ONE_OF_SECRETS_BY_CONNECTOR.get(connector_id) or []
     if any_of and not any(str(logical_secrets.get(k) or "").strip() for k in any_of):
         raise ValueError(f"missing secrets for {connector_id}: supply one of {', '.join(any_of)}")
@@ -691,12 +686,9 @@ def upsert_tenant_secrets(
                 if host_val is not None and str(host_val).strip():
                     merged[logical_key] = str(host_val).strip()
 
-        effective = {**existing, **merged}
         if require_varying:
+            effective = {**existing, **merged}
             validate_required_secrets(connector_id, effective)
-        else:
-            # Simplified: "one of" is the minimum a credential needs, so no flag skips it.
-            validate_any_one_of_secrets(connector_id, effective)
 
         if merged:
             validate_secret_formats(connector_id, merged)
