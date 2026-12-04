@@ -118,6 +118,11 @@ function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted, onCancel }
     const needSecrets = !config || renaming;
     const missing = fields.secrets.filter((s) => s.required && needSecrets && !secrets[s.key]?.trim()).map((s) => s.label);
     if (missing.length) { setMessage({ kind: 'error', text: `${renaming ? 'Renaming re-saves the secrets: enter' : 'Enter'} ${missing.join(', ')}.` }); return; }
+    // "One of" secrets (e.g. Google Drive token or service-account key): a new config needs at least one.
+    const group = fields.secrets.filter((s) => s.one_of.length);
+    if (needSecrets && group.length && !group.some((s) => secrets[s.key]?.trim())) {
+      setMessage({ kind: 'error', text: `Enter at least one of ${group.map((s) => s.label).join(' or ')}.` }); return;
+    }
     setBusy('save'); setMessage(null);
     const body: Record<string, unknown> = {
       name,
@@ -192,8 +197,8 @@ function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted, onCancel }
           </Field>
         ))}
         {fields.secrets.map((s) => (
-          <Field key={s.key} label={s.label} htmlFor={`${base}-${s.key}`} required={s.required} optional={!s.required}
-            hint={config && !renaming ? 'Stored as a secret and never shown again. Leave empty to keep the saved value.' : 'Stored as a secret and never shown again after saving.'}>
+          <Field key={s.key} label={s.label} htmlFor={`${base}-${s.key}`} required={s.required} optional={!s.required && !s.one_of.length}
+            hint={(s.one_of.length ? `Fill in this or ${s.one_of.map((k) => fields.secrets.find((o) => o.key === k)?.label ?? k).join(', ')} (at least one is needed). ` : '') + (config && !renaming ? 'Stored as a secret and never shown again. Leave empty to keep the saved value.' : 'Stored as a secret and never shown again after saving.')}>
             <SecretInput id={`${base}-${s.key}`} disabled={!editable} value={secrets[s.key] ?? ''}
               placeholder={config && !renaming ? '•••••••• (saved)' : s.key}
               onChange={(e) => setSecrets({ ...secrets, [s.key]: e.target.value })} />

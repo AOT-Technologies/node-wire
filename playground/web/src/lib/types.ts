@@ -34,7 +34,7 @@ export interface ConfigTest {
 export interface ConfigEntry { name: string; default: boolean; doc: Record<string, any>; test: ConfigTest | null; ready: boolean }
 export interface ConfigFields {
   settings: { key: string; label: string; default: unknown; required: boolean }[];
-  secrets: { key: string; label: string; required: boolean }[];
+  secrets: { key: string; label: string; required: boolean; one_of: string[] }[];
   auth_provider: string | null;
   auth_template: Record<string, unknown>;
   auth_schemes_template: Record<string, Record<string, unknown>>;

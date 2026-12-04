@@ -21,6 +21,7 @@ from node_wire_runtime.tenant_persistence import (
     SecretShapeNotDeclaredError,
     SecretStoreNotConfiguredError,
     declare_secret_shape,
+    existing_logical_secrets,
     load_tenants,
     save_tenants,
     secret_shape_policy,
@@ -954,3 +955,106 @@ def test_local_store_inside_the_source_tree_is_refused(monkeypatch: pytest.Monke
     monkeypatch.setenv("NW_LOCAL_SECRET_FILE", str(tp._REPO_ROOT / "config" / "secrets.enc"))
     with pytest.raises(SecretStoreNotConfiguredError, match="outside the source tree"):
         load_tenants(ConnectorConfigStore())
+
+
+def test_google_drive_needs_one_of_token_or_sa_json():
+    from node_wire_runtime.tenant_persistence import validate_required_secrets
+
+    validate_required_secrets("google_drive", {"GOOGLE_DRIVE_ACCESS_TOKEN": "t"})
+    validate_required_secrets("google_drive", {"GOOGLE_DRIVE_SA_JSON": "{}"})
+    with pytest.raises(ValueError, match="one of GOOGLE_DRIVE_ACCESS_TOKEN"):
+        validate_required_secrets("google_drive", {})
+
+
+def test_google_drive_config_cannot_be_saved_without_a_credential(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    factory = _factory()
+    app.dependency_overrides[get_factory] = lambda: factory
+    headers = {"X-Tenant-ID": "acme"}
+    sa_auth = {
+        "provider": "service_account",
+        "sa_json_secret": "GOOGLE_DRIVE_SA_JSON",
+        "scopes": ["https://www.googleapis.com/auth/drive"],
+    }
+    try:
+        client = TestClient(app)
+        for secrets in ({}, {"GOOGLE_DRIVE_SA_JSON": "  ", "GOOGLE_DRIVE_ACCESS_TOKEN": ""}):
+            bad = client.post(
+                "/v1/connectors/google_drive/configs",
+                json={"name": "nocred", "config": {}, "auth": sa_auth, "secrets": secrets},
+                headers=headers,
+            )
+            assert bad.status_code >= 400, bad.text
+            assert "one of GOOGLE_DRIVE_ACCESS_TOKEN" in bad.text
+        ok = client.post(
+            "/v1/connectors/google_drive/configs",
+            json={
+                "name": "withsa",
+                "config": {},
+                "auth": sa_auth,
+                "secrets": {"GOOGLE_DRIVE_SA_JSON": '{"type":"service_account"}'},
+            },
+            headers=headers,
+        )
+        assert ok.status_code == 201, ok.text
+    finally:
+        app.dependency_overrides.pop(get_factory, None)
+
+
+def test_google_drive_one_of_check_runs_on_every_normal_save_path(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Every save path ends in the one-of check, and a blank update never clears a credential."""
+    monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
+    factory = _factory()
+    app.dependency_overrides[get_factory] = lambda: factory
+    headers = {"X-Tenant-ID": "acme"}
+    sa_auth = {
+        "provider": "service_account",
+        "sa_json_secret": "GOOGLE_DRIVE_SA_JSON",
+        "scopes": ["https://www.googleapis.com/auth/drive"],
+    }
+    blank = {"GOOGLE_DRIVE_SA_JSON": "", "GOOGLE_DRIVE_ACCESS_TOKEN": "  "}
+    try:
+        client = TestClient(app)
+        created = client.post(
+            "/v1/connectors/google_drive/configs",
+            json={
+                "name": "keep",
+                "config": {},
+                "auth": sa_auth,
+                "secrets": {"GOOGLE_DRIVE_SA_JSON": '{"type":"service_account"}'},
+            },
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+
+        # PUT config and PUT secrets with both secrets blank: accepted, credential kept.
+        for url, body in (
+            ("/v1/connectors/google_drive/configs/keep", {"name": "keep", "secrets": blank}),
+            ("/v1/connectors/google_drive/secrets", {"config_name": "keep", "secrets": blank}),
+        ):
+            resp = client.put(url, json=body, headers=headers)
+            assert resp.status_code == 200, resp.text
+            assert existing_logical_secrets("acme", "google_drive", "keep").get(
+                "GOOGLE_DRIVE_SA_JSON"
+            )
+
+        # A config with no credential yet is refused by PUT secrets (require_varying is on).
+        bad = client.put(
+            "/v1/connectors/google_drive/secrets",
+            json={"config_name": "empty", "secrets": blank},
+            headers=headers,
+        )
+        assert bad.status_code >= 400 and "one of GOOGLE_DRIVE_ACCESS_TOKEN" in bad.text
+        # require_varying=False stays the explicit opt-out (partial update, host-supplied credential).
+        upsert_tenant_secrets(
+            "acme",
+            "google_drive",
+            {},
+            config_name="empty",
+            auto_shared_env=False,
+            require_varying=False,
+        )
+    finally:
+        app.dependency_overrides.pop(get_factory, None)

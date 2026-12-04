@@ -124,7 +124,10 @@ class Catalog:
 
     def config_fields(self, connector_id: str) -> dict[str, Any]:
         """Settings + secret names for the config form (names only, never values)."""
-        from node_wire_runtime.tenant_persistence import REQUIRED_SECRETS_BY_CONNECTOR
+        from node_wire_runtime.tenant_persistence import (
+            ANY_ONE_OF_SECRETS_BY_CONNECTOR,
+            REQUIRED_SECRETS_BY_CONNECTOR,
+        )
 
         template = self._factory().config_template(connector_id)
         settings = []
@@ -159,14 +162,23 @@ class Catalog:
             for key, value in block.items():
                 if isinstance(value, str) and _SECRET_KEY.search(key) and value not in secrets:
                     secrets.append(value)
-        for name in REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []:
+        any_of = list(ANY_ONE_OF_SECRETS_BY_CONNECTOR.get(connector_id) or [])
+        for name in [*(REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []), *any_of]:
             if name not in secrets:
                 secrets.append(name)
-        required = set(REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []) or set(secrets)
+        # Simplified: "one of" keys are never individually required; the store enforces one.
+        required = set(REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []) or (
+            set(secrets) - set(any_of)
+        )
         return {
             "settings": settings,
             "secrets": [
-                {"key": s, "label": connector_meta.humanise(s.lower()), "required": s in required}
+                {
+                    "key": s,
+                    "label": connector_meta.humanise(s.lower()),
+                    "required": s in required,
+                    "one_of": [k for k in any_of if k != s] if s in any_of else [],
+                }
                 for s in secrets
             ],
             "auth_provider": (template.get("auth") or {}).get("provider"),
