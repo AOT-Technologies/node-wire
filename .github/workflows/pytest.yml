@@ -63,9 +63,12 @@ jobs:
         shell: bash
         env:
           REPORT_TITLE: Pytest (${{ matrix.os }}, Python ${{ matrix.python-version }})
+          # sys.monitoring-based coverage (Python 3.12+) costs about a third less CPU than ctrace.
+          COVERAGE_CORE: ${{ matrix.python-version == '3.11' && 'ctrace' || 'sysmon' }}
         run: |
           set +e
-          uv run pytest --cov --cov-report=html --cov-report=term-missing --junitxml=pytest-junit.xml
+          # -n auto: one pytest-xdist worker per core; pytest-cov merges the workers' data.
+          uv run pytest -n auto --cov --cov-report=html --cov-report=term-missing --junitxml=pytest-junit.xml
           status=$?
           set -e
           uv run python scripts/ci_step_summary.py pytest pytest-junit.xml coverage.xml --title "${REPORT_TITLE}"
