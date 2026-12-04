@@ -22,7 +22,7 @@ from playground.api.errors import (
 )
 from playground.api.state import Playground, run_view, tenant_of
 from playground.engine import DefinitionError, EngineBusy, RetryNotPossible, validate
-from playground.engine.model import normalize_titles
+from playground.engine.model import limit_problem, normalize_definition
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 BLANK = {
@@ -56,7 +56,7 @@ def _connectors_used(definition: dict[str, Any]) -> list[str]:
 def stored_definition(row: Any) -> dict[str, Any]:
     """A circuit's stored definition with titles and step ids made to conform (circuits saved
     before titles were required get them on read; the next save stores them)."""
-    return normalize_titles(loads(row["definition"], {}))
+    return normalize_definition(loads(row["definition"], {}))
 
 
 def circuit_view(row: dict[str, Any], *, full: bool = True) -> dict[str, Any]:
@@ -81,7 +81,10 @@ def _check_definition(definition: Any) -> dict[str, Any]:
     for key in ("trigger", "steps", "edges"):
         definition.setdefault(key, BLANK[key] if key != "trigger" else dict(BLANK["trigger"]))
     definition.setdefault("layout", {})
-    normalize_titles(definition)
+    normalize_definition(definition)
+    too_big = limit_problem(definition)
+    if too_big:
+        raise validation(too_big)
     blocking = [i for i in validate(definition) if i.blocking]
     if blocking and blocking[0].kind in ("cycle", "edge"):
         raise validation(blocking[0].message, [i.as_dict() for i in blocking])

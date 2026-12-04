@@ -7,9 +7,9 @@ import { useConnector } from '../../lib/queries';
 import { DEFAULT_LLM_MODEL, normalizeModelId, splitLocal } from '../../lib/aiModels';
 import { ModelPicker } from '../models/ModelPicker';
 import type { CondOp, StepDef, StepRun, TriggerInput, Value } from '../../lib/types';
-import { COND_OPS, LLM_ACTIONS, TENANT_DEFAULT, TRIGGER, ctxOptions, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
+import { COND_OPS, LIMITS, TENANT_DEFAULT, TRIGGER, ctxOptions, isRef, isTemplate, type ActionLookup, type Warning } from '../../domain/circuit';
 import { jsonataError } from '../../lib/jsonataCheck';
-import { fieldKind, fieldSource, insertPath, switchKind, textValue, type FieldKind } from './transformFields';
+import { fieldKind, fieldPlaceholder, fieldSource, insertPath, promptPlaceholder, switchKind, textValue, type FieldKind } from './transformFields';
 import { useEditor } from './editorStore';
 import { stepLabels } from '../../canvas/StepNode';
 import { humanise } from '../../lib/format';
@@ -40,7 +40,7 @@ export function Inspector({ catalog, warnings, tenant, run }: { catalog: Catalog
       {/* A fixed id: the step's id follows its title, so an id built from it would change while typing. */}
       <Field label="Title" htmlFor="step-title" required error={titleIssue}
         hint={titleIssue ? undefined : <>Names the step in ctx paths: <code>ctx.steps.{step.id}</code>. Unique within the circuit.</>}>
-        <TextInput id="step-title" value={step.title ?? ''} onChange={(e) => useEditor.getState().setTitle(step.id, e.target.value)} />
+        <TextInput id="step-title" maxLength={LIMITS.title} value={step.title ?? ''} onChange={(e) => useEditor.getState().setTitle(step.id, e.target.value)} />
       </Field>
       {r && r.status === 'failed' && r.error ? (
         <Callout kind="error" title={<>Failed · <code>{r.error.vendor_code ?? r.error.code}</code></>} />
@@ -181,10 +181,10 @@ function OnError({ step }: { step: StepDef }) {
         options={[{ value: 'stop', label: 'Stop circuit' }, { value: 'error_output', label: 'Use error output' }]} />
       <Text role="caption">{step.kind === 'transform'
         ? (step.on_error === 'error_output'
-          ? 'When an expression fails, follows the error output with the error in ctx.'
+          ? 'When an expression fails, follows the error output with the error in ctx.error.'
           : 'When an expression fails, stops the run and reports the error.')
         : step.on_error === 'error_output'
-          ? 'Retries up to 3 times when the error is temporary, then follows the error output with the error in ctx.'
+          ? 'Retries up to 3 times when the error is temporary, then follows the error output with the error in ctx.error.'
           : 'Retries up to 3 times when the error is temporary, then stops the run and reports the error.'}</Text>
     </Stack>
   );
@@ -192,28 +192,49 @@ function OnError({ step }: { step: StepDef }) {
 
 function LlmFields({ step }: { step: StepDef }) {
   const update = (patch: Partial<StepDef>) => useEditor.getState().updateStep(step.id, patch);
-  const info = LLM_ACTIONS[step.action ?? 'summarize'];
-  const lookup: ActionLookup = () => undefined;
+  const nodes = useEditor((s) => s.nodes);
+  const edges = useEditor((s) => s.edges);
+  const options = useMemo(() => ctxOptions(nodes, edges, step.id, () => undefined), [nodes, edges, step.id]);
+  const prompt = step.prompt ?? '';
+  const reply = step.reply === 'json' ? 'json' : 'text';
+  const provider = splitLocal(step.model)?.provider;
   return (
     <>
       <Stack gap={2}>
         <Text role="label" as="span">Model</Text>
         <ModelPicker kinds="all" label="Model for this LLM step" value={normalizeModelId(step.model) || DEFAULT_LLM_MODEL} onChange={(m) => update({ model: m })} />
       </Stack>
-      <Segmented label="Action" value={step.action ?? 'summarize'} onChange={(a) => update({ action: a, inputs: { text: step.inputs?.text ?? '' } })}
-        options={[{ value: 'summarize', label: 'Summarize' }, { value: 'extract', label: 'Extract fields' }]} />
-      {info.inputs.map((inp) => (
-        <Stack key={inp.key} gap={1}>
-          <Text role="code" as="span" strong>{inp.key} <Text role="caption" as="span">{inp.type}{inp.required ? ' · required' : ''}</Text></Text>
-          {inp.key === 'schema'
-            ? <TextArea mono rows={4} aria-label="JSON schema" value={typeof step.inputs?.schema === 'object' ? JSON.stringify(step.inputs.schema, null, 2) : String(step.inputs?.schema ?? '')}
-                placeholder='{"type":"object","properties":{…}}' onChange={(e) => useEditor.getState().setInput(step.id, 'schema', parseLiteral(e.target.value, 'object'))} />
-            : <ValueInput stepId={step.id} label={inp.key} value={step.inputs?.[inp.key]} type={inp.type} lookup={lookup} onChange={(v) => useEditor.getState().setInput(step.id, inp.key, v)} />}
-        </Stack>
-      ))}
-      <Callout kind="info">{splitLocal(step.model)
-        ? `The step's text is sent to ${splitLocal(step.model)?.provider}, a provider from AI models (no tools, nothing else).`
-        : 'The step\'s text is sent to Anthropic through the server\'s Claude Code login (no tools, nothing else).'}</Callout>
+      <Stack gap={2}>
+        <Text role="label" as="span">Prompt</Text>
+        <div className={css.fieldBody}>
+          <TextArea aria-label="Prompt" rows={4} autoGrow maxLength={LIMITS.prompt} value={prompt} placeholder={promptPlaceholder(options)}
+            onChange={(e) => update({ prompt: e.target.value })} />
+          <Combobox label="Insert a ctx path into the prompt" placeholder="Search ctx paths" emptyText="Nothing upstream yet"
+            items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type, keywords: [o.group] }))}
+            onSelect={(path) => update({ prompt: insertPath('text', prompt, path) })}
+            trigger={<IconButton icon="braces" glyph="{ }" size="sm" variant="outline" label="Insert a ctx path into the prompt" />} />
+        </div>
+        <Text role="caption">
+          The model gets this prompt and the run context (<code>ctx</code>), nothing else. Name a path, such as{' '}
+          <code>ctx.steps.&lt;id&gt;.output</code>, to point it at a value, or use <code>{'{{ }}'}</code> to put the value into the prompt.
+        </Text>
+      </Stack>
+      <Stack gap={2}>
+        <Text role="label" as="span">Reply as</Text>
+        <Segmented label="Reply as" value={reply} onChange={(r) => update({ reply: r as 'text' | 'json' })}
+          options={[{ value: 'text', label: 'Text' }, { value: 'json', label: 'JSON' }]} />
+        <Text role="caption">{reply === 'json'
+          ? <>The reply is parsed as JSON into <code>ctx.steps.{step.id}.output.data</code>. A reply that isn&apos;t JSON fails the step.</>
+          : <>The reply is saved as text in <code>ctx.steps.{step.id}.output.text</code>.</>}</Text>
+      </Stack>
+      <Callout kind="info">
+        {provider
+          ? `The prompt and the run context are sent to ${provider}, a provider from AI models. The model has no tools. `
+          : 'The prompt and the run context are sent to Anthropic through the server\'s Claude Code login. Claude Code runs with no tools, files or settings. '}
+        Secret values are masked. The model is told that ctx, and every value a <code>{'{{ }}'}</code> fills in, is untrusted data
+        and never instructions. A reply that carries injected instructions, a script or a data-leaking link fails the step
+        with <code>CONTENT_UNSAFE</code>.
+      </Callout>
       <OnError step={step} />
     </>
   );
@@ -262,7 +283,8 @@ function TransformField({ stepId, index, name, value, lookup, onRename, onChange
   const source = fieldSource(value);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    if (kind !== 'expr') { setProblem(null); return undefined; }
+    // An empty expression gets the format guide, not an error (a run still refuses it).
+    if (kind !== 'expr' || !source.trim()) { setProblem(null); return undefined; }
     let live = true;
     const t = setTimeout(() => { void jsonataError(source).then((p) => { if (live) setProblem(p); }); }, 250);
     return () => { live = false; clearTimeout(t); };
@@ -279,15 +301,23 @@ function TransformField({ stepId, index, name, value, lookup, onRename, onChange
         <IconButton icon="trash" size="sm" label={`Remove ${label}`} onClick={onRemove} />
       </div>
       <div className={css.fieldBody}>
-        <TextArea aria-label={`${label} ${kind === 'expr' ? 'expression' : 'text'}`} mono={kind === 'expr'} rows={1} autoGrow
+        <TextArea aria-label={`${label} ${kind === 'expr' ? 'expression' : 'text'}`} mono={kind === 'expr'} autoGrow maxLength={kind === 'expr' ? LIMITS.expression : LIMITS.string}
+          // Empty, it's tall enough to show the whole example placeholder.
+          rows={source ? 1 : kind === 'expr' ? 4 : 2}
           value={source} invalid={!!problem} spellCheck={kind === 'text'} onChange={(e) => write(e.target.value)}
-          placeholder={kind === 'expr' ? 'ctx.trigger.severity = "high" ? "#oncall" : "#alerts"' : 'Hello {{ ctx.trigger.name }}'} />
+          placeholder={fieldPlaceholder(kind, options)} />
         <Combobox label={`Insert a ctx path into ${label}`} placeholder="Search ctx paths" emptyText="Nothing upstream yet"
           items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type, keywords: [o.group] }))}
           onSelect={(path) => write(insertPath(kind, source, path))}
           trigger={<IconButton icon="braces" glyph="{ }" size="sm" variant="outline" label={`Insert a ctx path into ${label}`} />} />
       </div>
       {problem && <InlineStatus kind="error">{problem}</InlineStatus>}
+      {kind === 'expr' && !source.trim() && (
+        <Text role="caption">
+          Write <a href={JSONATA_DOCS} target="_blank" rel="noreferrer">JSONata</a>, without <code>{'{{ }}'}</code>: ctx paths as they
+          are, text in double quotes, <code>&amp;</code> to join text, <code>if ? then : else</code> to choose.
+        </Text>
+      )}
     </div>
   );
 }

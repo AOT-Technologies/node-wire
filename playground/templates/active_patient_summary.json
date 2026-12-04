@@ -45,14 +45,9 @@
         "kind": "llm",
         "title": "Summarize",
         "model": "claude/sonnet",
-        "action": "summarize",
-        "inputs": {
-          "text": {
-            "$ref": "ctx.steps.read_patient.output.resource"
-          },
-          "max_lines": 3
-        },
-        "on_error": "stop"
+        "on_error": "stop",
+        "prompt": "Summarize the patient record in ctx.steps.read_patient.output.resource for the care team, in at most 3 lines.",
+        "reply": "text"
       },
       {
         "id": "notify_team",
@@ -64,7 +59,7 @@
         "inputs": {
           "channel": "#care-team",
           "message": {
-            "$ref": "ctx.steps.summarize.output.summary"
+            "$ref": "ctx.steps.summarize.output.text"
           }
         },
         "on_error": "stop"

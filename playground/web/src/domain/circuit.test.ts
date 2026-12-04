@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 import type { CircuitDef } from '../lib/types';
-import { computeWarnings, ctxOptions, expressionRefs, fromFlow, ref, renameStep, stepNumbers, titleId, titleProblem, toFlow, typeMismatch, uniqueTitle, wouldCycle, type ActionLookup } from './circuit';
+import { computeWarnings, ctxOptions, expressionRefs, fromFlow, logicKey, ref, resolveType, renameStep, stepNumbers, titleId, titleProblem, toFlow, typeMismatch, uniqueTitle, wouldCycle, type ActionLookup } from './circuit';
 import { useEditor } from '../routes/circuits/editorStore';
 
 const def: CircuitDef = {
@@ -122,5 +122,92 @@ describe('JSONata transform fields', () => {
     expect(w.shape.map((x) => x.text)).toContain('a: mail is not upstream');
     const out = fromFlow(...Object.values(renameStep(nodes, edges, 'read', 'read_patient')) as [any, any]);
     expect(out.steps.find((s) => s.id === 'shape')?.fields?.a).toEqual({ $expr: 'ctx.steps.mail.x & ctx.steps.read_patient.output.active' });
+  });
+});
+
+describe('logicKey: does a run still describe the canvas?', () => {
+  const key = logicKey(def);
+  it('ignores layout, key order, and the order steps and edges were added in', () => {
+    const shuffled: CircuitDef = {
+      layout: { read: { x: 9, y: 9 } },
+      edges: [...def.edges].reverse(),
+      steps: [...def.steps].reverse().map((s) => Object.fromEntries(Object.entries(s).reverse()) as typeof s),
+      trigger: def.trigger,
+    };
+    expect(logicKey(shuffled)).toBe(key);
+    expect(logicKey(fromFlow(...Object.values(toFlow(def)) as [any, any]))).toBe(key);
+  });
+  it('changes when a step, an edge or a run input changes', () => {
+    expect(logicKey({ ...def, steps: def.steps.map((s) => (s.id === 'mail' ? { ...s, config: 'other' } : s)) })).not.toBe(key);
+    expect(logicKey({ ...def, edges: def.edges.slice(1) })).not.toBe(key);
+    expect(logicKey({ ...def, trigger: { kind: 'manual', inputs: [] } })).not.toBe(key);
+  });
+});
+
+describe('ctx.error: the latest failure, for steps an error output leads to', () => {
+  const d: CircuitDef = {
+    trigger: { kind: 'manual', inputs: [] },
+    steps: [
+      { id: 'a', kind: 'connector', title: 'A', connector_id: 'slack', action: 'post_message', inputs: {}, on_error: 'error_output' },
+      { id: 'b', kind: 'connector', title: 'B', connector_id: 'slack', action: 'post_message', inputs: {}, on_error: 'error_output' },
+      { id: 'handle', kind: 'transform', title: 'Handle', fields: { line: { $template: '{{ ctx.error.step }}: {{ ctx.error.message }}' } } },
+      { id: 'after', kind: 'transform', title: 'After', fields: { code: { $expr: 'ctx.error.code' } } },
+      { id: 'happy', kind: 'transform', title: 'Happy', fields: { code: ref('ctx.error.code') } },
+    ],
+    edges: [
+      { from: 'trigger', port: 'ok', to: 'a' }, { from: 'a', port: 'ok', to: 'b' },
+      { from: 'a', port: 'error', to: 'handle' }, { from: 'b', port: 'error', to: 'handle' },
+      { from: 'handle', port: 'ok', to: 'after' }, { from: 'b', port: 'ok', to: 'happy' },
+    ],
+    layout: {},
+  };
+  const { nodes, edges } = toFlow(d);
+  const paths = (id: string) => ctxOptions(nodes, edges, id, lookup).map((o) => o.path);
+  it('is offered in the picker only after an error output', () => {
+    expect(paths('handle')).toEqual(expect.arrayContaining(['ctx.error.step', 'ctx.error.code', 'ctx.error.message']));
+    expect(paths('after')).toContain('ctx.error.code');
+    expect(paths('happy').some((p) => p.startsWith('ctx.error'))).toBe(false);
+  });
+  it('is read by expressions and typed as text', () => {
+    expect(expressionRefs('ctx.error.code & "!"')).toEqual(['ctx.error']);
+    expect(resolveType(nodes, 'ctx.error.message', lookup)).toBe('string');
+  });
+  it('is flagged where no error output leads', () => {
+    const w = computeWarnings(nodes, edges, { lookup, tenant: 'acme', configs: { slack: ['default'] }, names: {} });
+    const refs = (id: string) => (w[id] ?? []).filter((x) => x.kind === 'ref').map((x) => x.text);
+    expect(refs('handle')).toEqual([]);
+    expect(refs('after')).toEqual([]);
+    expect(refs('happy')).toEqual(['code: no error output leads here']);
+  });
+});
+
+describe('LLM steps: a prompt over ctx', () => {
+  const d: CircuitDef = {
+    trigger: { kind: 'manual', inputs: [{ key: 'note', type: 'string', required: false }] },
+    steps: [
+      { id: 'read', kind: 'transform', title: 'Read', fields: { name: 'Ada' } },
+      { id: 'ask', kind: 'llm', title: 'Ask', model: 'claude/sonnet', prompt: 'Greet {{ ctx.steps.read.output.name }} about {{ ctx.trigger.note }}.', reply: 'json' },
+      { id: 'blank', kind: 'llm', title: 'Blank', prompt: ' ', reply: 'text' },
+      { id: 'use', kind: 'transform', title: 'Use', fields: { a: ref('ctx.steps.ask.output.data') } },
+    ],
+    edges: [{ from: 'trigger', port: 'ok', to: 'read' }, { from: 'read', port: 'ok', to: 'ask' }, { from: 'ask', port: 'ok', to: 'use' }, { from: 'trigger', port: 'ok', to: 'blank' }],
+    layout: {},
+  };
+  const { nodes, edges } = toFlow(d);
+  it('offers output.text or output.data, by reply', () => {
+    const paths = ctxOptions(nodes, edges, 'use', lookup).map((o) => o.path);
+    expect(paths).toContain('ctx.steps.ask.output.data');
+    expect(paths).not.toContain('ctx.steps.ask.output.text');
+  });
+  it('flags an empty prompt and checks the prompt\'s placeholders', () => {
+    const w = computeWarnings(nodes, edges, { lookup, tenant: 'acme', configs: {}, names: {} });
+    expect(w.blank?.map((x) => x.text)).toContain('write a prompt');
+    expect(w.ask).toBeUndefined();
+    const moved = computeWarnings(nodes, edges.filter((e) => e.target !== 'ask').concat({ ...edges[0], id: 'x', target: 'ask' }), { lookup, tenant: 'acme', configs: {}, names: {} });
+    expect(moved.ask?.map((x) => x.text)).toContain('prompt: read is not upstream');
+  });
+  it('rewrites the prompt when a step is renamed', () => {
+    const out = fromFlow(...Object.values(renameStep(nodes, edges, 'read', 'fetch')) as [any, any]);
+    expect(out.steps.find((s) => s.id === 'ask')?.prompt).toBe('Greet {{ ctx.steps.fetch.output.name }} about {{ ctx.trigger.note }}.');
   });
 });

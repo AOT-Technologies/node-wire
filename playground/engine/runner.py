@@ -369,6 +369,8 @@ class Engine:
                         "output": failure.output,
                         "error": failure.error,
                     }
+                    # The latest failure, for a handler reached from several error outputs.
+                    ctx["error"] = {"step": sid, **failure.error}
                     extra = dict(getattr(failure, "extra", {}) or {})
                     await self._settle(
                         run_id,
@@ -487,14 +489,30 @@ class Engine:
             return _condition(step, ctx)
         if kind == "transform":
             return await _transform(step, ctx, self.expressions or shared_worker())
-        payload = _resolve_inputs(step.get("inputs") or {}, ctx)
         if kind == "llm":
+            safe_ctx = mask(ctx)
+            template = str(step.get("prompt") or "")
+            try:
+                prompt = render_template(template, safe_ctx)
+                # What the model gets: each filled-in value fenced as untrusted data.
+                fenced = render_template(template, safe_ctx, wrap=llm_step.inline_untrusted)
+            except MissingPath as exc:
+                raise StepFailure(
+                    _error(
+                        "VALIDATION_ERROR",
+                        "BUSINESS",
+                        f"prompt: {exc.args[0]} doesn't exist in ctx",
+                    )
+                ) from None
+            # The model sees the prompt and ctx only; the run keeps the prompt as the step's input.
+            payload = {"prompt": prompt}
             try:
                 out = await asyncio.wait_for(
                     llm_step.run_llm(
-                        str(step.get("action")),
+                        fenced,
+                        str(step.get("reply") or "text"),
                         str(step.get("model") or llm_step.DEFAULT_MODEL),
-                        payload,
+                        safe_ctx,
                         timeout=self.llm_timeout,
                         resolve=self.llm_resolver,
                     ),
@@ -515,6 +533,7 @@ class Engine:
             except asyncio.TimeoutError:
                 raise _timeout(payload, self.llm_timeout) from None
             return {"output": out, "inputs": mask(payload)}
+        payload = _resolve_inputs(step.get("inputs") or {}, ctx)
         # connector
         try:
             response, used = await asyncio.wait_for(

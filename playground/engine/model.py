@@ -7,8 +7,9 @@ A definition is JSON::
     {"trigger": {"kind": "manual", "inputs": [{"key", "type", "required"}]},
      "steps": [Step], "edges": [{"from", "port", "to"}], "layout": {id: {"x", "y"}}}
 
-Steps: ``connector`` (connector_id, action, config, inputs, on_error), ``llm`` (model, action,
-inputs, on_error), ``condition`` (match, rules), ``transform`` (fields). Input values are a JSON
+Steps: ``connector`` (connector_id, action, config, inputs, on_error), ``llm`` (model, prompt,
+reply, on_error), ``condition`` (match, rules), ``transform`` (fields). An LLM step's prompt is text
+that may hold ``{{ ctx.… }}`` placeholders; ``reply`` is ``text`` or ``json``. Input values are a JSON
 literal or ``{"$ref": "ctx.…"}``; transform fields may also be ``{"$template": "… {{ ctx.… }} …"}``
 or a JSONata expression ``{"$expr": "…"}`` (see :mod:`playground.engine.expressions`).
 The trigger is the pseudo-step ``trigger``.
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from playground.engine.expressions import expression_refs, is_expr, syntax_error
 
@@ -26,7 +27,31 @@ TRIGGER = "trigger"
 PORTS = ("ok", "error", "true", "false")
 STEP_KINDS = ("connector", "llm", "condition", "transform")
 COND_OPS = ("equals", "not equals", "is empty", "is not empty", "greater than", "contains")
-LLM_ACTIONS = ("summarize", "extract")
+LLM_REPLIES = ("text", "json")
+# A model id as saved in an LLM step: ``claude/<model>``, ``local/<provider>/<model>`` or a bare
+# Claude alias saved before model ids. The model part becomes a ``claude --model`` argument, so it
+# must not look like an option.
+MODEL_ID_PATTERN = (
+    r"^(?:claude/[A-Za-z0-9][A-Za-z0-9._:-]{0,99}"
+    r"|local/[a-z0-9][a-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}"
+    r"|sonnet|opus|haiku)$"
+)
+MODEL_ID = re.compile(MODEL_ID_PATTERN)
+
+# What one circuit may hold. Saves over these are refused; they keep a definition (and every run
+# that copies it) to a size the editor, the engine and a model's context can handle. Checked by
+# the Pydantic schema in :func:`limit_problem`.
+LIMITS = {
+    "steps": 200,
+    "edges": 1_000,
+    "trigger_inputs": 50,
+    "fields": 100,  # per transform step
+    "rules": 50,  # per condition
+    "inputs": 200,  # per connector step
+    "title": 120,  # characters
+    "prompt": 8_000,  # characters
+    "string": 20_000,  # characters in any one value, key, template or rule
+}
 STEP_ID = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _PORT_RANK = {"ok": 0, "true": 0, "false": 1, "error": 2}
 _TEMPLATE = re.compile(r"\{\{\s*(ctx(?:\.[A-Za-z0-9_\-]+|\[\d+\])*)\s*\}\}")
@@ -106,6 +131,16 @@ class Graph:
                 if e["from"] not in out:
                     out.add(e["from"])
                     stack.append(e["from"])
+        return out
+
+    def after_error(self) -> set[str]:
+        """Steps a failure can lead to: each error edge's target and everything downstream of
+        it. ``ctx.error`` is only ever set for these."""
+        out: set[str] = set()
+        for e in self.edges:
+            if e["port"] == "error" and e["to"] not in out:
+                out.add(e["to"])
+                out |= self.descendants(e["to"])
         return out
 
     def descendants(self, sid: str) -> set[str]:
@@ -211,6 +246,11 @@ def lookup(ctx: Mapping[str, Any], path: str) -> Any:
     return cur
 
 
+def is_error_path(path: str) -> bool:
+    """``ctx.error`` (the run's latest failure) or a path inside it."""
+    return path == "ctx.error" or path.startswith(("ctx.error.", "ctx.error["))
+
+
 def ref_step(path: str) -> str | None:
     m = re.match(r"^ctx\.steps\.([A-Za-z0-9_]+)", path)
     return m.group(1) if m else None
@@ -220,14 +260,23 @@ def template_paths(template: str) -> list[str]:
     return [m.group(1) for m in _TEMPLATE.finditer(template)]
 
 
-def render_template(template: str, ctx: Mapping[str, Any]) -> str:
+def render_template(
+    template: str,
+    ctx: Mapping[str, Any],
+    wrap: Callable[[str, str], str] | None = None,
+) -> str:
+    """Fill ``{{ ctx.… }}`` placeholders in one pass: a filled-in value is never read as a
+    placeholder itself. ``wrap(path, text)``, when given, wraps each filled-in value."""
+
     def sub(m: re.Match[str]) -> str:
         value = lookup(ctx, m.group(1))
         if isinstance(value, (dict, list)):
             import json
 
-            return json.dumps(value, default=str)
-        return "" if value is None else str(value)
+            text = json.dumps(value, default=str)
+        else:
+            text = "" if value is None else str(value)
+        return wrap(m.group(1), text) if wrap else text
 
     return _TEMPLATE.sub(sub, template)
 
@@ -255,6 +304,8 @@ def step_refs(step: Mapping[str, Any]) -> list[tuple[str, str]]:
             out.append((f"rule {i + 1}", left))
         elif is_ref(left):
             out.append((f"rule {i + 1}", left["$ref"]))
+    if isinstance(step.get("prompt"), str):
+        out.extend(("prompt", p) for p in template_paths(step["prompt"]))
     return out
 
 
@@ -279,13 +330,9 @@ def _id_title(sid: str) -> str:
     return words[:1].upper() + words[1:] if words else "Step"
 
 
-def rename_steps(definition: dict[str, Any], mapping: Mapping[str, str]) -> None:
-    """Rename step ids in place: the steps, edges, layout and every ctx path that reads them."""
-    if not mapping:
-        return
-
-    def path(p: str) -> str:
-        return _STEP_REF.sub(lambda m: m.group(1) + mapping.get(m.group(2), m.group(2)), p)
+def rewrite_paths(definition: dict[str, Any], path: Callable[[str], str]) -> None:
+    """Apply ``path`` to the text of every ctx reference, in place: inputs, transform fields,
+    condition rules and LLM prompts."""
 
     def value(v: Any) -> Any:
         if is_ref(v):
@@ -297,7 +344,6 @@ def rename_steps(definition: dict[str, Any], mapping: Mapping[str, str]) -> None
         return v
 
     for step in definition.get("steps") or []:
-        step["id"] = mapping.get(step.get("id"), step.get("id"))
         for key in ("inputs", "fields"):
             if isinstance(step.get(key), dict):
                 step[key] = {k: value(v) for k, v in step[key].items()}
@@ -307,6 +353,20 @@ def rename_steps(definition: dict[str, Any], mapping: Mapping[str, str]) -> None
                 rule["left"] = path(left)
             elif is_ref(left):
                 rule["left"] = value(left)
+        if isinstance(step.get("prompt"), str):
+            step["prompt"] = path(step["prompt"])
+
+
+def rename_steps(definition: dict[str, Any], mapping: Mapping[str, str]) -> None:
+    """Rename step ids in place: the steps, edges, layout and every ctx path that reads them."""
+    if not mapping:
+        return
+    rewrite_paths(
+        definition,
+        lambda p: _STEP_REF.sub(lambda m: m.group(1) + mapping.get(m.group(2), m.group(2)), p),
+    )
+    for step in definition.get("steps") or []:
+        step["id"] = mapping.get(step.get("id"), step.get("id"))
     for e in definition.get("edges") or []:
         e["from"] = mapping.get(e.get("from"), e.get("from"))
         e["to"] = mapping.get(e.get("to"), e.get("to"))
@@ -341,7 +401,140 @@ def normalize_titles(definition: dict[str, Any]) -> dict[str, Any]:
     return definition
 
 
+# ---- LLM steps saved before custom prompts ----------------------------------------------
+#
+# LLM steps used to pick a built-in action: ``summarize`` (inputs text, max_lines; output
+# ``summary``) or ``extract`` (inputs text, schema; output ``data``). :func:`normalize_llm_steps`
+# turns them into the prompt they stood for, and points ``output.summary`` reads at ``output.text``.
+
+
+def _as_prompt_text(value: Any) -> str:
+    if is_ref(value):
+        return "{{ " + str(value["$ref"]) + " }}"
+    if is_template(value):
+        return str(value["$template"])
+    if isinstance(value, str):
+        return value
+    import json
+
+    return json.dumps(value)
+
+
+def normalize_llm_steps(definition: dict[str, Any]) -> dict[str, Any]:
+    """Convert summarize/extract LLM steps to prompts, in place (and return it)."""
+    import json
+
+    summaries: set[str] = set()
+    for step in definition.get("steps") or []:
+        if step.get("kind") != "llm" or "prompt" in step:
+            continue
+        action = step.pop("action", None)
+        inputs = step.pop("inputs", None) or {}
+        text = _as_prompt_text(inputs.get("text", ""))
+        if action == "extract":
+            schema = inputs.get("schema") or {}
+            step["prompt"] = (
+                f"Extract fields from {text}. Reply with JSON that matches this JSON schema:\n"
+                f"{json.dumps(schema, indent=2)}"
+            )
+            step["reply"] = "json"
+        else:
+            lines = inputs.get("max_lines")
+            limit = (
+                f" in at most {int(lines)} lines"
+                if isinstance(lines, (int, float)) and lines
+                else ""
+            )
+            step["prompt"] = f"Summarize {text}{limit}."
+            step["reply"] = "text"
+            summaries.add(str(step.get("id")))
+    if summaries:
+        old = re.compile(
+            r"\bctx\.steps\.(" + "|".join(map(re.escape, summaries)) + r")\.output\.summary\b"
+        )
+        rewrite_paths(definition, lambda p: old.sub(r"ctx.steps.\1.output.text", p))
+    return definition
+
+
+def normalize_definition(definition: dict[str, Any]) -> dict[str, Any]:
+    """Bring a stored definition up to date, in place: LLM prompts, then titles and ids."""
+    return normalize_titles(normalize_llm_steps(definition))
+
+
 # ---- validation -----------------------------------------------------------------------
+
+
+def _limit_schema() -> Any:
+    """The size and shape limits as a Pydantic schema (built once, on first use)."""
+    from typing import Annotated, Optional, Union
+
+    from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
+    from typing_extensions import TypeAliasType
+
+    text = Annotated[str, StringConstraints(max_length=LIMITS["string"])]
+    # Any JSON value whose strings (and keys) are all within the limit.
+    value = TypeAliasType(  # type: ignore[misc]
+        "LimitedValue",
+        Union[text, bool, int, float, None, list["LimitedValue"], dict[text, "LimitedValue"]],  # type: ignore[valid-type]  # noqa: F821 - the alias's own name
+    )
+
+    class Step(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        title: Optional[Annotated[str, StringConstraints(max_length=LIMITS["title"])]] = None
+        prompt: Optional[Annotated[str, StringConstraints(max_length=LIMITS["prompt"])]] = None
+        model: Optional[Annotated[str, StringConstraints(pattern=MODEL_ID_PATTERN)]] = None
+        inputs: Optional[dict[text, value]] = Field(None, max_length=LIMITS["inputs"])  # type: ignore[valid-type]
+        fields: Optional[dict[text, value]] = Field(None, max_length=LIMITS["fields"])  # type: ignore[valid-type]
+        rules: Optional[list[dict[text, value]]] = Field(None, max_length=LIMITS["rules"])  # type: ignore[valid-type]
+
+    class Trigger(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        inputs: Optional[list[dict[text, value]]] = Field(None, max_length=LIMITS["trigger_inputs"])  # type: ignore[valid-type]
+
+    class Definition(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        trigger: Optional[Trigger] = None
+        steps: Optional[list[Step]] = Field(None, max_length=LIMITS["steps"])
+        edges: Optional[list[dict[str, Any]]] = Field(None, max_length=LIMITS["edges"])
+
+    return TypeAdapter(Definition)
+
+
+_SCHEMA: Any = None
+_LIMIT_ERRORS = {"string_too_long", "too_long", "string_pattern_mismatch"}
+_UNION_TAG = re.compile(r"^(constrained-str|str|bool|int|float|none|list\[.*\]|dict\[.*\])$")
+
+
+def limit_problem(definition: Mapping[str, Any]) -> str | None:
+    """Why a definition can't be saved (too big, or a model id that isn't valid), or None."""
+    from pydantic import ValidationError
+
+    global _SCHEMA
+    if _SCHEMA is None:
+        _SCHEMA = _limit_schema()
+    try:
+        _SCHEMA.validate_python(definition)
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False)
+        # A value is a union (string, number, list, …): report the limit it broke, not the
+        # branches it didn't match, and leave the union's branch names out of the location.
+        err = next((e for e in errors if e["type"] in _LIMIT_ERRORS), errors[0])
+        loc = [
+            p if len(str(p)) <= 40 else f"{str(p)[:40]}…"
+            for p in err["loc"]
+            if not (isinstance(p, str) and _UNION_TAG.match(p))
+        ]
+        where = ".".join(str(p) for p in loc)
+        if len(loc) > 1 and loc[0] == "steps" and isinstance(loc[1], int):
+            sid = ((definition.get("steps") or [])[loc[1]] or {}).get("id") or f"step {loc[1] + 1}"
+            where = ".".join([str(sid), *(str(p) for p in loc[2:])])
+        message = (
+            "the model id isn't valid"
+            if loc[-1:] == ["model"]
+            else err["msg"][:1].lower() + err["msg"][1:]
+        )
+        return f"{where}: {message}"
+    return None
 
 
 def signature(step: Mapping[str, Any]) -> Any:
@@ -356,6 +549,8 @@ def signature(step: Mapping[str, Any]) -> Any:
         "rules",
         "match",
         "fields",
+        "prompt",
+        "reply",
     )
     return tuple((k, _freeze(step.get(k))) for k in keys)
 
@@ -389,6 +584,7 @@ def validate(
     trigger_keys = {
         str(i.get("key")) for i in (definition.get("trigger") or {}).get("inputs") or []
     }
+    after_error = graph.after_error()
     for sid, step in graph.steps.items():
         kind = step.get("kind")
         if not STEP_ID.match(sid):
@@ -407,13 +603,16 @@ def validate(
                     issues.append(Issue(sid, "ref", f"{fld}: trigger has no input {key!r}"))
             elif target is not None and target not in ups:
                 issues.append(Issue(sid, "ref", f"{fld}: {target} is not upstream"))
+            elif is_error_path(path):
+                if sid not in after_error:
+                    issues.append(Issue(sid, "ref", f"{fld}: no error output leads here"))
             elif (
                 target is None
                 and path not in ("ctx.tenant",)
                 and not path.startswith("ctx.trigger")
             ):
                 issues.append(Issue(sid, "ref", f"{fld}: unknown path {path}"))
-        if kind in ("connector", "llm") and not step.get("action"):
+        if kind == "connector" and not step.get("action"):
             issues.append(Issue(sid, "action", "choose an action"))
         if (
             kind in ("connector", "llm", "transform")
@@ -456,6 +655,9 @@ def validate(
                     issues.append(
                         Issue(sid, "rule", f"rule {i + 1}: unknown operator", blocking=True)
                     )
-        if kind == "llm" and step.get("action") not in LLM_ACTIONS:
-            issues.append(Issue(sid, "action", "LLM steps summarize or extract", blocking=True))
+        if kind == "llm":
+            if not str(step.get("prompt") or "").strip():
+                issues.append(Issue(sid, "action", "write a prompt", blocking=True))
+            if (step.get("reply") or "text") not in LLM_REPLIES:
+                issues.append(Issue(sid, "action", "reply is text or json", blocking=True))
     return issues

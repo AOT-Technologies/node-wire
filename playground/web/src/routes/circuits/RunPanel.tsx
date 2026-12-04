@@ -17,11 +17,13 @@ export const stepWord = (s: StepRun) => (s.status === 'not_run' ? s.note ?? 'not
 
 export function buildCtx(run: Run): Record<string, unknown> {
   const steps: Record<string, unknown> = {};
-  for (const s of run.steps) {
+  let error: Record<string, unknown> | undefined;
+  for (const s of [...run.steps].sort((a, b) => a.ord - b.ord)) {
     if (s.step_id === 'trigger') continue;
     steps[s.step_id] = { status: s.status, ...(s.output !== null && s.output !== undefined ? { output: s.output } : {}), ...(s.error ? { error: s.error } : {}), ...(s.result != null ? { result: s.result } : {}) };
+    if (s.status === 'failed' && s.error) error = { step: s.step_id, ...s.error };
   }
-  return { tenant: run.tenant, trigger: run.inputs, steps };
+  return { tenant: run.tenant, trigger: run.inputs, steps, ...(error ? { error } : {}) };
 }
 
 /** The run's state for the tab bar: "Last run · failed at step 5". */
@@ -32,9 +34,9 @@ function runMeta(run: Run | null, numbers: Record<string, number>): string {
   return `Last run · ${run.status}${run.handled_errors ? ` · ${run.handled_errors} handled error${run.handled_errors === 1 ? '' : 's'}` : ''}`;
 }
 
-export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanvas, onShowOnCanvas, open, onToggle, title }: {
+export function RunPanel({ circuitId, runs, run, numbers, onPickRun, open, onToggle, title }: {
   circuitId: string; runs: RunSummary[]; run: Run | null; numbers: Record<string, number>;
-  onPickRun: (id: string) => void; showOnCanvas: boolean; onShowOnCanvas: (v: boolean) => void;
+  onPickRun: (id: string) => void;
   open: boolean; onToggle: () => void; title: (stepId: string) => string;
 }) {
   const [tab, setTab] = useState('run');
@@ -65,7 +67,6 @@ export function RunPanel({ circuitId, runs, run, numbers, onPickRun, showOnCanva
                 <Stack gap={4}>
                   <Inline gap={3} align="center" wrap>
                     <NativeSelect label="Showing" size="sm" mono value={run.id} onChange={onPickRun} options={runs.map((r) => ({ value: r.id, label: runLabel(r) }))} />
-                    <SwitchChip label="Show on canvas" checked={showOnCanvas} onChange={onShowOnCanvas} />
                     {run.status === 'running' && <Button size="sm" variant="outline" icon="square" onClick={() => post(`runs/${run.id}/cancel`)}>Cancel run</Button>}
                     <span className={css.spacer} />
                     <LinkButton to="/circuits/$id/runs/$runId" params={{ id: circuitId, runId: run.id }} variant="quiet" size="sm" iconRight="external-link">Open run view</LinkButton>

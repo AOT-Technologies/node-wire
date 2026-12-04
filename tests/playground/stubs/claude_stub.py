@@ -53,7 +53,7 @@ if fmt == "json":
             )
         )
         sys.exit(0)
-    if "Extract fields" in prompt:
+    if "Reply with one JSON value only" in prompt:
         print(
             json.dumps(
                 {

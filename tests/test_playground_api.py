@@ -720,20 +720,26 @@ def test_llm_step_runs_on_a_provider_model() -> None:
 
     out = asyncio.run(
         llm.run_llm(
-            "extract",
+            "Pull the name out of {{ ctx.trigger.who }}.",
+            "json",
             "local/groq/llama",
-            {"text": "Ada", "schema": {"type": "object"}},
+            {"trigger": {"who": "Ada"}},
             resolve=resolve,
         )
     )
     assert out["data"] == {"name": "Ada"} and out["model"] == "local/groq/llama"
     assert asked == ["local/groq/llama"] and provider.seen[0][1] == []
+    # The model gets one message: how to reply, the prompt, and ctx as JSON. No tools.
+    [message] = provider.seen[0][0]
+    assert "Reply with one JSON value only" in message.content
+    assert "Instruction:\nPull the name out of" in message.content
+    assert '"who": "Ada"' in message.content
 
     async def refused(model_id: str) -> Provider:
         raise ValueError("llama is turned off in groq.")
 
     with pytest.raises(llm.LlmError) as err:
-        asyncio.run(llm.run_llm("summarize", "local/groq/llama", {"text": "x"}, resolve=refused))
+        asyncio.run(llm.run_llm("Say hi.", "text", "local/groq/llama", {}, resolve=refused))
     assert err.value.code == "LLM_MODEL_UNAVAILABLE" and "turned off" in err.value.message
 
 
@@ -1126,3 +1132,37 @@ def test_chat_scans_attachments_and_fences_them_for_the_model(
     assert "content" not in user["attachments"][0]  # the file body still never goes back out
     sent = next(m for m in provider.messages if m.role == "user").content
     assert '<untrusted_data source="attached file notes.txt">' in sent and "[safety check:" in sent
+
+
+def test_circuit_saves_over_the_size_limits_are_refused(client: TestClient) -> None:
+    from playground.engine.model import LIMITS
+
+    c = client.post("/playground/api/circuits", json={"from": "blank", "name": "Big"}).json()
+
+    def save(steps: list[dict[str, Any]]) -> Any:
+        d = {**c["definition"], "steps": steps, "edges": []}
+        return client.put(
+            f"/playground/api/circuits/{c['id']}", json={"definition": d, "version": c["version"]}
+        )
+
+    long_prompt = [{"id": "ask", "kind": "llm", "prompt": "x" * (LIMITS["prompt"] + 1)}]
+    r = save(long_prompt)
+    assert r.status_code == 400
+    assert r.json()["message"] == "ask.prompt: string should have at most 8000 characters"
+    huge_value = [{"id": "t", "kind": "transform", "fields": {"a": "x" * (LIMITS["string"] + 1)}}]
+    assert (
+        save(huge_value).json()["message"]
+        == "t.fields.a: string should have at most 20000 characters"
+    )
+    many = [{"id": f"s{i}", "kind": "transform", "fields": {}} for i in range(LIMITS["steps"] + 1)]
+    assert "steps: list should have at most 200 items" in save(many).json()["message"]
+    bad_model = [
+        {
+            "id": "ask",
+            "kind": "llm",
+            "prompt": "Hi.",
+            "model": "claude/--dangerously-skip-permissions",
+        }
+    ]
+    assert save(bad_model).json()["message"] == "ask.model: the model id isn't valid"
+    assert save([{"id": "ask", "kind": "llm", "prompt": "Hi."}]).status_code == 200

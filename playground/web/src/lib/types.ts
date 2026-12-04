@@ -75,6 +75,10 @@ export interface StepDef {
   match?: 'all' | 'any';
   rules?: { left: string; op: CondOp; right?: string }[];
   fields?: Record<string, Value>;
+  /** LLM step: the instruction, with optional {{ ctx… }} placeholders. The model also gets ctx. */
+  prompt?: string;
+  /** LLM step: `text` gives output.text, `json` parses the reply into output.data. */
+  reply?: 'text' | 'json';
 }
 export interface TriggerInput { key: string; type: string; required: boolean }
 export interface CircuitDef {

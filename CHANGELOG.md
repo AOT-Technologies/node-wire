@@ -35,6 +35,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   template. Expressions run in a separate worker process that is stopped after about a second per expression, so a runaway one
   can't stall the playground. Transform steps now have an error output. New dependencies: `jsonata-python` (Apache-2.0) in the
   repository's development environment and `jsonata` (MIT) in the playground frontend.
+- **Playground circuits: `ctx.error`.** When a step fails, the run context also holds the failure as `ctx.error`: `step` (the
+  id of the step that failed) plus its `code`, `category`, `message`, and `vendor_code` or `trace_id` when present. One handler
+  fed by several error outputs can report whichever step failed. References, text templates and expressions can all read it,
+  the editor offers its paths only on steps an error output leads to, and a step anywhere else that reads it gets a warning
+  (in the editor and in server-side validation). `ctx.steps.<id>.error` is unchanged. The `incident_to_webhook` and
+  `external_patient_viewer` sample circuits now read `ctx.error`.
+- **Playground circuits: LLM steps run a custom prompt.** The LLM step's Summarize and Extract fields actions are replaced by
+  a prompt (with optional `{{ ctx… }}` placeholders) and **Reply as** Text (`output.text`) or JSON (`output.data`). The model gets
+  the prompt and the run context and nothing else. The run context is treated as untrusted: secrets masked, hidden Unicode
+  stripped, the context and placeholder values fenced as data the model must not take instructions from, and scanned for prompt
+  injection (findings in `output.safety`). A reply with injected instructions, a script or a data-leaking link fails the step
+  with the new `CONTENT_UNSAFE` code. Saved summarize and extract steps are converted to prompts when a circuit loads, and
+  `output.summary` reads become `output.text`; the `active_patient_summary` sample circuit uses a prompt.
+- **Playground circuits: size limits on saved circuits**, checked with a Pydantic schema: at most 200 steps, titles up to 120
+  characters, prompts up to 8,000 and any other value up to 20,000. A save over a limit, or with a model id that could pass as a
+  `claude` option, is refused.
+- **Playground circuits: click to connect.** Clicking a step's dot draws a dashed line that follows the cursor until you click
+  another step's dot; Escape or a click on empty canvas cancels it.
 
 ### Changed
 
@@ -86,6 +104,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The playground loads faster** and scores 100 in Lighthouse on every page. Nothing moves while a page loads: the tenant
   switcher renders straight away, and the fonts are preloaded with size-matched fallbacks. The first-paint CSS is inlined and the
   home artwork is an inline SVG. The AI models dialog and the header's tenant picker load their code when first used.
+- **Playground circuits: the last run shows on the canvas automatically.** After a run finishes, its results stay on the
+  canvas while the circuit still matches what ran; changing a step, a line or the run inputs hides them (moving steps doesn't).
+  The **Show on canvas** switch is removed; picking a run in **Showing**, or selecting the run status in the top bar, still
+  shows that run until the next change.
+- **Playground circuits: transform field placeholders are examples built from the step's own ctx paths**, so an empty
+  Expression field shows valid JSONata for that step (for example `ctx.error.step & " failed: " & ctx.error.message` after an
+  error output). The playground README has a new run context reference and expression examples.
 
 ### Removed
 
@@ -96,6 +121,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   HTTP Connector keeps its IT-ops panel.
 - The playground's hand-coded "Google Drive & IAM Vault" panel, its `POST /scenarios/gdrive-archival` route and its Playwright tests
   (`tests/playground/gdrive/`). Google Drive now shows as the generic playground card, with every action of the connector.
+
+### Fixed
+
+- **Playground circuits: switching an empty transform field to Expression leaves it empty.** It used to fill in `""` (an empty
+  JSONata string), which hid the example placeholder.
+- **Playground circuits: a step's top dot is fully clickable.** The step card covered the bottom half of the dot, so only
+  its top few pixels took a click.
 
 ## [1.1.2] - 2026-11-06
 

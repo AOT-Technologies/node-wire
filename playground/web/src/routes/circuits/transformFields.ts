@@ -4,7 +4,7 @@
 // Expression (JSONata). The engine still accepts every stored form (a literal, {$ref}, {$template},
 // {$expr}); older forms are shown as the kind that covers them and only converted when edited.
 import type { Value } from '../../lib/types';
-import { isExpr, isRef, isTemplate } from '../../domain/circuit';
+import { isExpr, isRef, isTemplate, type CtxOption } from '../../domain/circuit';
 
 export type FieldKind = 'text' | 'expr';
 
@@ -56,6 +56,8 @@ export function exprToText(expr: string): string {
 /** A field switched to the other kind, keeping what it means where it can. */
 export function switchKind(v: Value, to: FieldKind): Value {
   if (to === fieldKind(v)) return v;
+  // An empty field stays empty, so it shows its example instead of a bare "".
+  if (!fieldSource(v).trim()) return to === 'expr' ? { $expr: '' } : '';
   return to === 'expr' ? { $expr: textToExpr(fieldSource(v)) } : textValue(exprToText(fieldSource(v)));
 }
 
@@ -64,3 +66,34 @@ export const insertPath = (kind: FieldKind, source: string, path: string): strin
   const piece = kind === 'text' ? `{{ ${path} }}` : path;
   return source.trim() ? `${source}${kind === 'text' ? '' : ' '}${piece}` : piece;
 };
+
+/**
+ * The empty field's placeholder: an example of how to write this kind of field, built from paths
+ * the step can read, so copying it gives something that runs.
+ */
+export function fieldPlaceholder(kind: FieldKind, options: CtxOption[]): string {
+  const has = (path: string) => options.some((o) => o.path === path);
+  const firstWhere = (test: (o: CtxOption) => boolean) => options.find(test)?.path;
+  const trigger = firstWhere((o) => o.group === 'Trigger');
+  const list = firstWhere((o) => o.path.startsWith('ctx.steps.') && o.type.endsWith('[]'));
+  const value = firstWhere((o) => /^ctx\.steps\.[^.]+\.output\.[^.]+$/.test(o.path) && !o.type.endsWith('[]'));
+  if (kind === 'text') {
+    if (has('ctx.error.message')) return 'Step {{ ctx.error.step }} failed: {{ ctx.error.message }}';
+    return `Hello {{ ${trigger ?? value ?? 'ctx.tenant'} }}`;
+  }
+  if (has('ctx.error.message')) return 'ctx.error.step & " failed: " & ctx.error.message';
+  if (list) return `$count(${list}) > 0 ? "found" : "none"`;
+  if (trigger) return `$exists(${trigger}) ? ${trigger} : "default"`;
+  if (value) return `$string(${value})`;
+  return '$uppercase(ctx.tenant)';
+}
+
+/** The empty LLM prompt's placeholder: an instruction that reads a real path this step can see. */
+export function promptPlaceholder(options: CtxOption[]): string {
+  if (options.some((o) => o.path === 'ctx.error.message')) return 'Explain {{ ctx.error.message }} to the on-call engineer in one sentence, and suggest a fix.';
+  const output = options.find((o) => /^ctx\.steps\.[^.]+\.output$/.test(o.path))?.path;
+  if (output) return `Summarize {{ ${output} }} in at most 3 lines.`;
+  const input = options.find((o) => o.group === 'Trigger')?.path;
+  if (input) return `Write a short, friendly reply to {{ ${input} }}.`;
+  return 'Write a one-line status update for tenant {{ ctx.tenant }}.';
+}
