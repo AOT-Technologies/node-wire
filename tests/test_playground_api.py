@@ -167,6 +167,16 @@ def test_circuits_name_steps_by_title_on_save_and_from_templates(client: TestCli
     assert post["inputs"]["body"] == {"$ref": "ctx.steps.build_payload.output"}
 
 
+def test_saving_malformed_steps_is_a_400_not_a_500(client: TestClient) -> None:
+    c = client.post("/playground/api/circuits", json={"from": "blank", "name": "Bad"}).json()
+    for steps in (["x"], [5], [[1]], [{"id": "a", "rules": ["x"]}]):
+        d = {**c["definition"], "steps": steps}
+        r = client.put(
+            f"/playground/api/circuits/{c['id']}", json={"definition": d, "version": c["version"]}
+        )
+        assert r.status_code == 400, (steps, r.text)
+
+
 def test_sse_sends_a_snapshot_then_events_and_closes() -> None:
     from playground.api.sse import Hub, format_event
 

@@ -526,7 +526,9 @@ def limit_problem(definition: Mapping[str, Any]) -> str | None:
         ]
         where = ".".join(str(p) for p in loc)
         if len(loc) > 1 and loc[0] == "steps" and isinstance(loc[1], int):
-            sid = ((definition.get("steps") or [])[loc[1]] or {}).get("id") or f"step {loc[1] + 1}"
+            # The step itself may be what's malformed (a string, number or list), not a dict.
+            step = (definition.get("steps") or [])[loc[1]]
+            sid = (step.get("id") if isinstance(step, Mapping) else None) or f"step {loc[1] + 1}"
             where = ".".join([str(sid), *(str(p) for p in loc[2:])])
         message = (
             "the model id isn't valid"

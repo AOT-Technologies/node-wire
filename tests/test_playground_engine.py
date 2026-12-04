@@ -890,6 +890,14 @@ def test_a_model_id_cant_pass_as_a_claude_option() -> None:
     assert llm_mod._cli_model("claude/sonnet") == "sonnet"
 
 
+def test_a_step_that_isnt_an_object_is_a_save_problem_not_a_crash() -> None:
+    from playground.engine.model import limit_problem
+
+    for bad in ("x", 5, [1], None):
+        problem = limit_problem({"steps": [bad]})
+        assert problem is not None and problem.startswith("step 1: ")
+
+
 async def test_a_filled_in_value_is_never_read_as_a_placeholder_or_an_expression() -> None:
     from playground.engine.expressions import ExpressionWorker
 
