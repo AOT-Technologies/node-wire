@@ -243,7 +243,7 @@ connectors:
     - rest
     - grpc
     - mcp
-    base_url: https://api.company-information.service.gov.uk
+    base_url: https://api-sandbox.company-information.service.gov.uk
     auth:
       provider: static_token
       secret_key: COMPANIES_HOUSE_BASIC_AUTH
