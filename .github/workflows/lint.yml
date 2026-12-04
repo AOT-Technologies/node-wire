@@ -44,6 +44,30 @@ jobs:
         run: |
           echo "### Lockfile: ${{ steps.lock.outcome }}" >> "$GITHUB_STEP_SUMMARY"
 
+  actionlint:
+    name: Workflow lint (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download actionlint
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "${tarball}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "${tarball}" actionlint
+          rm "${tarball}"
+
+      # shellcheck runs on every run: block (it is preinstalled on ubuntu runners).
+      - name: Lint workflows
+        run: ./actionlint -color
+
   ruff:
     name: Ruff Linters
     runs-on: ubuntu-latest

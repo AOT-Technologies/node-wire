@@ -11,11 +11,13 @@
 # tenant, and calls it the way a ToolHive tenant proxy does (Authorization: Bearer + X-Tenant-ID)
 # against the public Petstore API.
 #
-# Opt-in: path-filtered on pull requests, forced on schedule / workflow_dispatch. Not a required
+# Opt-in: path-filtered on pull requests, forced on push to main / schedule / workflow_dispatch. Not a required
 # check. The Kubernetes side (MCPRemoteProxy headerForward, NetworkPolicy) is not exercised here.
 name: stacklok MCP e2e (pet-store)
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   schedule:

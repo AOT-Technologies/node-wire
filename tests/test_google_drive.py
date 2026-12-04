@@ -341,8 +341,6 @@ async def test_upload_needs_the_standard_drive_address(monkeypatch: pytest.Monke
 async def test_upload_logs_sizes_but_not_names_content_or_the_token(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    import logging
-
     caplog.set_level(logging.DEBUG)
     _install(monkeypatch, _Recorder())
     await _authed().run(

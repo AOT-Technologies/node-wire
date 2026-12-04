@@ -1,0 +1,88 @@
+##
+## SPDX-FileCopyrightText: 2026 AOT Technologies
+## SPDX-License-Identifier: Apache-2.0
+##
+
+# Posts to Google Chat when a check fails on main: after a merge (the full pytest
+# matrix runs only there), or on a scheduled or manual run.
+#
+# Needs the repository secret GOOGLE_CHAT_WEBHOOK_URL: an incoming-webhook URL
+# from the Chat space (Apps & integrations > Webhooks). Without it the job warns
+# and exits.
+#
+# workflow_run matches workflow `name:` values exactly. Keep this list in step
+# with the workflows that run on main.
+name: Main failure notify
+
+on:
+  workflow_run:
+    workflows:
+      - "CI – Pytest"
+      - "Lint and Type Check"
+      - "Quality gates"
+      - "CodeQL"
+      - "docs"
+      - "Docker policy"
+      - "Python package security PR checks"
+      - "Secret scan"
+      - "MCP builder e2e (pet-store)"
+      - "stacklok MCP e2e (pet-store)"
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+
+jobs:
+  notify:
+    name: Report failure to Google Chat
+    # Only runs on main itself, not on pull request runs whose head branch is named main (forks).
+    if: >-
+      github.event.workflow_run.event != 'pull_request' &&
+      contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List failed jobs
+        id: jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS_URL: ${{ github.event.workflow_run.jobs_url }}
+        run: |
+          set -euo pipefail
+          failed="$(gh api --paginate "${JOBS_URL}" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "• " + .name' \
+            | head -n 20)"
+          {
+            echo "failed<<EOF"
+            echo "${failed:-• (no job-level detail)}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Post to Google Chat
+        env:
+          WEBHOOK_URL: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TRIGGER: ${{ github.event.workflow_run.event }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          COMMIT_MSG: ${{ github.event.workflow_run.head_commit.message }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          REPO: ${{ github.repository }}
+          FAILED_JOBS: ${{ steps.jobs.outputs.failed }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${WEBHOOK_URL}" ]]; then
+            echo "::warning::GOOGLE_CHAT_WEBHOOK_URL is not set; skipping notification"
+            exit 0
+          fi
+          title="$(printf '%s' "${COMMIT_MSG}" | head -n 1)"
+          text="$(printf '❌ *%s* %s on main (%s)\n%s @ %s by %s: %s\n\nFailed jobs:\n%s\n\n%s' \
+            "${WORKFLOW}" "${CONCLUSION}" "${TRIGGER}" \
+            "${REPO}" "${SHA:0:7}" "${ACTOR}" "${title}" \
+            "${FAILED_JOBS}" "${RUN_URL}")"
+          jq -n --arg text "${text}" '{text: $text}' \
+            | curl -sSf --retry 3 -X POST -H 'Content-Type: application/json; charset=UTF-8' \
+                --data-binary @- "${WEBHOOK_URL}" > /dev/null
+          echo "Posted failure of ${WORKFLOW} to Google Chat"
