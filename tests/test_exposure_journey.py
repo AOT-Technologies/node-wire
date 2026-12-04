@@ -101,6 +101,12 @@ def workspace(
     monkeypatch.chdir(root)
     monkeypatch.setenv("NW_CONFIG_PATH", str(root / "config" / "connectors.yaml"))
     monkeypatch.setenv("NW_ALLOWED_CONNECTORS", "github")
+    # The real connectors.yaml points plaid and companies_house at sandbox hosts off their
+    # built-in ones, which the config check accepts only when listed here. They are in the
+    # registry whenever another test has imported them.
+    monkeypatch.setenv(
+        "NW_REST_ALLOWED_HOSTS", "sandbox.plaid.com,api-sandbox.company-information.service.gov.uk"
+    )
     monkeypatch.setenv("GITHUB_TOKEN", "test-token-not-real")
     monkeypatch.setenv("NW_MCP_AUTH_DISABLED", "true")
     monkeypatch.setenv("NW_MCP_SCOPE_POLICY_DEFAULT", "allow")
