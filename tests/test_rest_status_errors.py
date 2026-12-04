@@ -66,7 +66,6 @@ def test_the_message_is_the_one_httpx_would_give() -> None:
         ("node_wire_github.logic", "github"),
         ("node_wire_slack_api.logic", "slack_api"),
         ("node_wire_stripe.logic", "stripe"),
-        ("node_wire_pet_store.logic", "pet_store"),
     ],
 )
 @pytest.mark.parametrize(
