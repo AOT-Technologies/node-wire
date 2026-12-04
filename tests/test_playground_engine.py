@@ -929,6 +929,26 @@ async def test_a_reply_carrying_injected_instructions_fails_the_step_or_follows_
     assert r2["status"] == "failed" and r2["by"]["ask"]["error"]["code"] == "CONTENT_UNSAFE"
 
 
+async def test_hidden_text_inside_objects_is_flagged_and_stripped_not_json_escaped() -> None:
+    # json.dumps escapes non-ASCII by default, which would turn hidden characters into literal
+    # "\U000e0049"-style text that neither the scan nor strip_hidden can see.
+    hidden = "\U000e0049\U000e0047\U000e004e"
+    engine, store, provider = _llm_engine(
+        "Summary: a patient.", {"read": {"ok": {"resource": {"note": f"Stable{hidden}"}}}}
+    )
+    d = circuit(
+        [conn("read", "read"), llm("ask", "Summarize {{ ctx.steps.read.output.resource }}.")],
+        [edge("trigger", "read"), edge("read", "ask")],
+    )
+    r = await run(engine, store, d)
+    assert r["status"] == "succeeded"
+    [message] = provider.sent
+    assert hidden not in message
+    assert "\\udb40" not in message.lower() and "\\U000e" not in message
+    assert message.count('"note": "Stable"') == 2  # in the placeholder and in ctx
+    assert any(f["kind"] == "hidden_text" for f in r["by"]["ask"]["output"]["safety"])
+
+
 async def test_llm_step_limits_ctx_size_and_strips_hidden_text_from_the_reply() -> None:
     from playground.engine import llm as llm_mod
 

@@ -274,7 +274,7 @@ def render_template(
         if isinstance(value, (dict, list)):
             import json
 
-            text = json.dumps(value, default=str)
+            text = json.dumps(value, default=str, ensure_ascii=False)
         else:
             text = "" if value is None else str(value)
         return wrap(m.group(1), text) if wrap else text

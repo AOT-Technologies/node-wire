@@ -273,7 +273,8 @@ async def run_llm(
     model = model or DEFAULT_MODEL
     if not prompt.strip():
         raise LlmError("VALIDATION_ERROR", "BUSINESS", "prompt: write a prompt")
-    ctx_json = json.dumps(ctx, indent=2, default=str)
+    # ensure_ascii=False keeps hidden characters as themselves, so the scan and fence() see them.
+    ctx_json = json.dumps(ctx, indent=2, default=str, ensure_ascii=False)
     if len(ctx_json) > MAX_CONTEXT_CHARS:
         raise LlmError(
             "VALIDATION_ERROR",

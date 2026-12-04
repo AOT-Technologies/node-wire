@@ -46,7 +46,7 @@
         "title": "Summarize",
         "model": "claude/sonnet",
         "on_error": "stop",
-        "prompt": "Summarize the patient record in ctx.steps.read_patient.output.resource for the care team, in at most 3 lines.",
+        "prompt": "Summarize this patient record for the care team, in at most 3 lines: {{ ctx.steps.read_patient.output.resource }}",
         "reply": "text"
       },
       {
