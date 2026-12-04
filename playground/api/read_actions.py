@@ -48,6 +48,15 @@ PROBES: Mapping[str, tuple[str, Mapping[str, Any]]] = {
         {"dataset": "default", "q": "nodewireprobe", "limit": 1},
     ),
     "fineract": ("retrieve_currencies", {}),
+    # plaid: nearly every action is a POST, so the generated-connector pick lands on an FDX GET.
+    # This reads the public sandbox bank (needs no customer token) and checks the key headers.
+    "plaid": ("institutions_get_by_id", {"institution_id": "ins_109508", "country_codes": ["US"]}),
+    # companies_house: the generated-connector pick lands on advanced-search, which the sandbox
+    # host does not serve (404). Plain company search works on both sandbox and live.
+    "companies_house": ("get_search_companies", {"q": "nodewireprobe"}),
+    # n8n: the first GET alphabetically is a policy endpoint that needs an Enterprise license
+    # (403 on Community). Listing one workflow works on every edition and checks the API key.
+    "n8n": ("list_workflows", {"limit": 1}),
     # experian_businesses: deliberately no probe — every action is a billed credit-report POST.
 }
 

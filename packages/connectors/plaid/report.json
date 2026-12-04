@@ -1,0 +1,3826 @@
+{
+  "summary": {
+    "id": "plaid",
+    "spec_source": "https://raw.githubusercontent.com/plaid/plaid-openapi/master/2020-09-14.yml",
+    "spec_version": "3.0.0",
+    "generator_version": "1.1.2",
+    "spec_content_hash": "f57c9483c933ec30ae240a996fc8debee72df334f77932d99d40e6b18a42637f",
+    "error": null,
+    "total_operations": 351,
+    "generated": 351,
+    "soft_dropped": 0,
+    "deprecated": 48,
+    "coverage_warning": false,
+    "default_base_url": "https://sandbox.plaid.com"
+  },
+  "generated_actions": [
+    {
+      "name": "asset_report_create",
+      "method": "POST",
+      "path": "/asset_report/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_get",
+      "method": "POST",
+      "path": "/asset_report/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_pdf_get",
+      "method": "POST",
+      "path": "/asset_report/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_refresh",
+      "method": "POST",
+      "path": "/asset_report/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_filter",
+      "method": "POST",
+      "path": "/asset_report/filter",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_remove",
+      "method": "POST",
+      "path": "/asset_report/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_audit_copy_create",
+      "method": "POST",
+      "path": "/asset_report/audit_copy/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_audit_copy_get",
+      "method": "POST",
+      "path": "/asset_report/audit_copy/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_audit_copy_pdf_get",
+      "method": "POST",
+      "path": "/asset_report/audit_copy/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "asset_report_audit_copy_remove",
+      "method": "POST",
+      "path": "/asset_report/audit_copy/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_monitoring_insights_subscribe",
+      "method": "POST",
+      "path": "/cra/monitoring_insights/subscribe",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_monitoring_insights_unsubscribe",
+      "method": "POST",
+      "path": "/cra/monitoring_insights/unsubscribe",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_monitoring_insights_get",
+      "method": "POST",
+      "path": "/cra/monitoring_insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_audit_copy_token_update",
+      "method": "POST",
+      "path": "/credit/audit_copy_token/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_partner_insights_get",
+      "method": "POST",
+      "path": "/cra/partner_insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_check_report_income_insights_get",
+      "method": "POST",
+      "path": "/cra/check_report/income_insights/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_base_report_get",
+      "method": "POST",
+      "path": "/cra/check_report/base_report/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_pdf_get",
+      "method": "POST",
+      "path": "/cra/check_report/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_check_report_create",
+      "method": "POST",
+      "path": "/cra/check_report/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_check_report_partner_insights_get",
+      "method": "POST",
+      "path": "/cra/check_report/partner_insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_check_report_cashflow_insights_get",
+      "method": "POST",
+      "path": "/cra/check_report/cashflow_insights/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_lend_score_get",
+      "method": "POST",
+      "path": "/cra/check_report/lend_score/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_network_insights_get",
+      "method": "POST",
+      "path": "/cra/check_report/network_insights/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_verification_get",
+      "method": "POST",
+      "path": "/cra/check_report/verification/get",
+      "auth": true
+    },
+    {
+      "name": "cra_check_report_verification_pdf_get",
+      "method": "POST",
+      "path": "/cra/check_report/verification/pdf/get",
+      "auth": true
+    },
+    {
+      "name": "cra_loans_applications_register",
+      "method": "POST",
+      "path": "/cra/loans/applications/register",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_loans_register",
+      "method": "POST",
+      "path": "/cra/loans/register",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_loans_update",
+      "method": "POST",
+      "path": "/cra/loans/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_loans_unregister",
+      "method": "POST",
+      "path": "/cra/loans/unregister",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_servicing_subscription_create",
+      "method": "POST",
+      "path": "/cra/servicing/subscription/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_servicing_subscription_delete",
+      "method": "POST",
+      "path": "/cra/servicing/subscription/delete",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_servicing_subscription_get",
+      "method": "POST",
+      "path": "/cra/servicing/subscription/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_servicing_subscription_list",
+      "method": "POST",
+      "path": "/cra/servicing/subscription/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_servicing_subscription_update",
+      "method": "POST",
+      "path": "/cra/servicing/subscription/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_report_create",
+      "method": "POST",
+      "path": "/cra/report/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cra_report_get",
+      "method": "POST",
+      "path": "/cra/report/get",
+      "auth": true
+    },
+    {
+      "name": "cra_credit_profile_report_get",
+      "method": "POST",
+      "path": "/cra/credit_profile/report/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "consumer_report_pdf_get",
+      "method": "POST",
+      "path": "/consumer_report/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "oauth_token",
+      "method": "POST",
+      "path": "/oauth/token",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "oauth_introspect",
+      "method": "POST",
+      "path": "/oauth/introspect",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "oauth_revoke",
+      "method": "POST",
+      "path": "/oauth/revoke",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "statements_list",
+      "method": "POST",
+      "path": "/statements/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "statements_download",
+      "method": "POST",
+      "path": "/statements/download",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "statements_refresh",
+      "method": "POST",
+      "path": "/statements/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "consent_events_get",
+      "method": "POST",
+      "path": "/consent/events/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_activity_list",
+      "method": "POST",
+      "path": "/item/activity/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_application_list",
+      "method": "POST",
+      "path": "/item/application/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_application_unlink",
+      "method": "POST",
+      "path": "/item/application/unlink",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_application_scopes_update",
+      "method": "POST",
+      "path": "/item/application/scopes/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "application_get",
+      "method": "POST",
+      "path": "/application/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_get",
+      "method": "POST",
+      "path": "/item/get",
+      "auth": true
+    },
+    {
+      "name": "user_account_session_get",
+      "method": "POST",
+      "path": "/user_account/session/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_account_session_event_send",
+      "method": "POST",
+      "path": "/user_account/session/event/send",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "profile_network_status_get",
+      "method": "POST",
+      "path": "/profile/network_status/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "network_status_get",
+      "method": "POST",
+      "path": "/network/status/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "auth_get",
+      "method": "POST",
+      "path": "/auth/get",
+      "auth": true
+    },
+    {
+      "name": "auth_verify",
+      "method": "POST",
+      "path": "/auth/verify",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_get",
+      "method": "POST",
+      "path": "/transactions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_refresh",
+      "method": "POST",
+      "path": "/transactions/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transactions_create",
+      "method": "POST",
+      "path": "/sandbox/transactions/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cashflow_report_refresh",
+      "method": "POST",
+      "path": "/cashflow_report/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cashflow_report_get",
+      "method": "POST",
+      "path": "/cashflow_report/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cashflow_report_transactions_get",
+      "method": "POST",
+      "path": "/cashflow_report/transactions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "cashflow_report_insights_get",
+      "method": "POST",
+      "path": "/cashflow_report/insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_recurring_get",
+      "method": "POST",
+      "path": "/transactions/recurring/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_sync",
+      "method": "POST",
+      "path": "/transactions/sync",
+      "auth": true
+    },
+    {
+      "name": "transactions_enrich",
+      "method": "POST",
+      "path": "/transactions/enrich",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_transactions_refresh",
+      "method": "POST",
+      "path": "/user/transactions/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_financial_data_refresh",
+      "method": "POST",
+      "path": "/user/financial_data/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "institutions_get",
+      "method": "POST",
+      "path": "/institutions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "institutions_search",
+      "method": "POST",
+      "path": "/institutions/search",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "institutions_get_by_id",
+      "method": "POST",
+      "path": "/institutions/get_by_id",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_remove",
+      "method": "POST",
+      "path": "/item/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_products_terminate",
+      "method": "POST",
+      "path": "/item/products/terminate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "accounts_get",
+      "method": "POST",
+      "path": "/accounts/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "categories_get",
+      "method": "POST",
+      "path": "/categories/get",
+      "auth": false
+    },
+    {
+      "name": "sandbox_processor_token_create",
+      "method": "POST",
+      "path": "/sandbox/processor_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_public_token_create",
+      "method": "POST",
+      "path": "/sandbox/public_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_item_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/item/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_user_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/user/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "accounts_balance_get",
+      "method": "POST",
+      "path": "/accounts/balance/get",
+      "auth": true
+    },
+    {
+      "name": "identity_get",
+      "method": "POST",
+      "path": "/identity/get",
+      "auth": true
+    },
+    {
+      "name": "identity_documents_uploads_get",
+      "method": "POST",
+      "path": "/identity/documents/uploads/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "identity_match",
+      "method": "POST",
+      "path": "/identity/match",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "identity_match_list",
+      "method": "POST",
+      "path": "/identity/match/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "identity_refresh",
+      "method": "POST",
+      "path": "/identity/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "dashboard_user_get",
+      "method": "POST",
+      "path": "/dashboard_user/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "dashboard_user_list",
+      "method": "POST",
+      "path": "/dashboard_user/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "identity_verification_create",
+      "method": "POST",
+      "path": "/identity_verification/create",
+      "auth": true
+    },
+    {
+      "name": "identity_verification_get",
+      "method": "POST",
+      "path": "/identity_verification/get",
+      "auth": true
+    },
+    {
+      "name": "identity_verification_list",
+      "method": "POST",
+      "path": "/identity_verification/list",
+      "auth": true
+    },
+    {
+      "name": "identity_verification_retry",
+      "method": "POST",
+      "path": "/identity_verification/retry",
+      "auth": true
+    },
+    {
+      "name": "watchlist_screening_entity_create",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_get",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_history_list",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/history/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_hit_list",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/hit/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_list",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_program_get",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/program/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_program_list",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/program/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_review_create",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/review/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_review_list",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/review/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_entity_update",
+      "method": "POST",
+      "path": "/watchlist_screening/entity/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_create",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_get",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_history_list",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/history/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_hit_list",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/hit/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_list",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_program_get",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/program/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_program_list",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/program/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_review_create",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/review/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_review_list",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/review/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "watchlist_screening_individual_update",
+      "method": "POST",
+      "path": "/watchlist_screening/individual/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_account_risk_evaluate",
+      "method": "POST",
+      "path": "/beacon/account_risk/v1/evaluate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_create",
+      "method": "POST",
+      "path": "/beacon/user/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_get",
+      "method": "POST",
+      "path": "/beacon/user/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_review",
+      "method": "POST",
+      "path": "/beacon/user/review",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_report_create",
+      "method": "POST",
+      "path": "/beacon/report/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_report_list",
+      "method": "POST",
+      "path": "/beacon/report/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_report_syndication_list",
+      "method": "POST",
+      "path": "/beacon/report_syndication/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_report_get",
+      "method": "POST",
+      "path": "/beacon/report/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_report_syndication_get",
+      "method": "POST",
+      "path": "/beacon/report_syndication/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_update",
+      "method": "POST",
+      "path": "/beacon/user/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_duplicate_get",
+      "method": "POST",
+      "path": "/beacon/duplicate/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "identity_verification_autofill_create",
+      "method": "POST",
+      "path": "/identity_verification/autofill/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_history_list",
+      "method": "POST",
+      "path": "/beacon/user/history/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beacon_user_account_insights_get",
+      "method": "POST",
+      "path": "/beacon/user/account_insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_user_insights_get",
+      "method": "POST",
+      "path": "/protect/user/insights/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_report_create",
+      "method": "POST",
+      "path": "/protect/report/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_cash_advance_decision_create",
+      "method": "POST",
+      "path": "/protect/cash_advance/decision/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_cash_advance_repayment_create",
+      "method": "POST",
+      "path": "/protect/cash_advance/repayment/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_cash_advance_feedback_upload",
+      "method": "POST",
+      "path": "/protect/cash_advance/feedback/upload",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_compute",
+      "method": "POST",
+      "path": "/protect/compute",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_event_send",
+      "method": "POST",
+      "path": "/protect/event/send",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "protect_event_get",
+      "method": "POST",
+      "path": "/protect/event/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "business_verification_get",
+      "method": "POST",
+      "path": "/business_verification/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "business_verification_create",
+      "method": "POST",
+      "path": "/business_verification/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_auth_get",
+      "method": "POST",
+      "path": "/processor/auth/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_account_get",
+      "method": "POST",
+      "path": "/processor/account/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_investments_holdings_get",
+      "method": "POST",
+      "path": "/processor/investments/holdings/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_investments_auth_get",
+      "method": "POST",
+      "path": "/processor/investments/auth/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_investments_transactions_get",
+      "method": "POST",
+      "path": "/processor/investments/transactions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_transactions_get",
+      "method": "POST",
+      "path": "/processor/transactions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_transactions_sync",
+      "method": "POST",
+      "path": "/processor/transactions/sync",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_transactions_refresh",
+      "method": "POST",
+      "path": "/processor/transactions/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_transactions_recurring_get",
+      "method": "POST",
+      "path": "/processor/transactions/recurring/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_signal_evaluate",
+      "method": "POST",
+      "path": "/processor/signal/evaluate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_signal_decision_report",
+      "method": "POST",
+      "path": "/processor/signal/decision/report",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_signal_return_report",
+      "method": "POST",
+      "path": "/processor/signal/return/report",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_signal_prepare",
+      "method": "POST",
+      "path": "/processor/signal/prepare",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_bank_transfer_create",
+      "method": "POST",
+      "path": "/processor/bank_transfer/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_liabilities_get",
+      "method": "POST",
+      "path": "/processor/liabilities/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_identity_get",
+      "method": "POST",
+      "path": "/processor/identity/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_identity_match",
+      "method": "POST",
+      "path": "/processor/identity/match",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_balance_get",
+      "method": "POST",
+      "path": "/processor/balance/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_webhook_update",
+      "method": "POST",
+      "path": "/item/webhook/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_access_token_invalidate",
+      "method": "POST",
+      "path": "/item/access_token/invalidate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_webhook_events_list",
+      "method": "POST",
+      "path": "/beta/webhook_events/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "webhook_verification_key_get",
+      "method": "POST",
+      "path": "/webhook_verification_key/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "liabilities_get",
+      "method": "POST",
+      "path": "/liabilities/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_recipient_create",
+      "method": "POST",
+      "path": "/payment_initiation/recipient/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_payment_reverse",
+      "method": "POST",
+      "path": "/payment_initiation/payment/reverse",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_recipient_get",
+      "method": "POST",
+      "path": "/payment_initiation/recipient/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_recipient_list",
+      "method": "POST",
+      "path": "/payment_initiation/recipient/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_payment_create",
+      "method": "POST",
+      "path": "/payment_initiation/payment/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "create_payment_token",
+      "method": "POST",
+      "path": "/payment_initiation/payment/token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_consent_create",
+      "method": "POST",
+      "path": "/payment_initiation/consent/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_consent_get",
+      "method": "POST",
+      "path": "/payment_initiation/consent/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_consent_revoke",
+      "method": "POST",
+      "path": "/payment_initiation/consent/revoke",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_consent_payment_execute",
+      "method": "POST",
+      "path": "/payment_initiation/consent/payment/execute",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_item_reset_login",
+      "method": "POST",
+      "path": "/sandbox/item/reset_login",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_item_application_seed",
+      "method": "POST",
+      "path": "/sandbox/item/application/seed",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_fdx_consent_seed",
+      "method": "POST",
+      "path": "/sandbox/fdx/consent/seed",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_item_set_verification_status",
+      "method": "POST",
+      "path": "/sandbox/item/set_verification_status",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_user_reset_login",
+      "method": "POST",
+      "path": "/sandbox/user/reset_login",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_public_token_exchange",
+      "method": "POST",
+      "path": "/item/public_token/exchange",
+      "auth": true
+    },
+    {
+      "name": "item_create_public_token",
+      "method": "POST",
+      "path": "/item/public_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_create",
+      "method": "POST",
+      "path": "/user/create",
+      "auth": true
+    },
+    {
+      "name": "user_get",
+      "method": "POST",
+      "path": "/user/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_identity_remove",
+      "method": "POST",
+      "path": "/user/identity/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_update",
+      "method": "POST",
+      "path": "/user/update",
+      "auth": true
+    },
+    {
+      "name": "user_remove",
+      "method": "POST",
+      "path": "/user/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_products_terminate",
+      "method": "POST",
+      "path": "/user/products/terminate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_transfer_limits_get",
+      "method": "POST",
+      "path": "/user/transfer/limits/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_items_get",
+      "method": "POST",
+      "path": "/user/items/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_items_associate",
+      "method": "POST",
+      "path": "/user/items/associate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_items_remove",
+      "method": "POST",
+      "path": "/user/items/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_third_party_token_create",
+      "method": "POST",
+      "path": "/user/third_party_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "user_third_party_token_remove",
+      "method": "POST",
+      "path": "/user/third_party_token/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_sessions_get",
+      "method": "POST",
+      "path": "/credit/sessions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_payment_get",
+      "method": "POST",
+      "path": "/payment_initiation/payment/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_initiation_payment_list",
+      "method": "POST",
+      "path": "/payment_initiation/payment/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "investments_holdings_get",
+      "method": "POST",
+      "path": "/investments/holdings/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "investments_transactions_get",
+      "method": "POST",
+      "path": "/investments/transactions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "investments_refresh",
+      "method": "POST",
+      "path": "/investments/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "investments_auth_get",
+      "method": "POST",
+      "path": "/investments/auth/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_token_create",
+      "method": "POST",
+      "path": "/processor/token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_token_permissions_set",
+      "method": "POST",
+      "path": "/processor/token/permissions/set",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_token_permissions_get",
+      "method": "POST",
+      "path": "/processor/token/permissions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_token_webhook_update",
+      "method": "POST",
+      "path": "/processor/token/webhook/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_stripe_bank_account_token_create",
+      "method": "POST",
+      "path": "/processor/stripe/bank_account_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "processor_apex_processor_token_create",
+      "method": "POST",
+      "path": "/processor/apex/processor_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "item_import",
+      "method": "POST",
+      "path": "/item/import",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "link_token_create",
+      "method": "POST",
+      "path": "/link/token/create",
+      "auth": true
+    },
+    {
+      "name": "link_token_get",
+      "method": "POST",
+      "path": "/link/token/get",
+      "auth": true
+    },
+    {
+      "name": "link_oauth_correlation_id_exchange",
+      "method": "POST",
+      "path": "/link/oauth/correlation_id/exchange",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "session_token_create",
+      "method": "POST",
+      "path": "/session/token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_get",
+      "method": "POST",
+      "path": "/transfer/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_recurring_get",
+      "method": "POST",
+      "path": "/transfer/recurring/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_get",
+      "method": "POST",
+      "path": "/bank_transfer/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_authorization_create",
+      "method": "POST",
+      "path": "/transfer/authorization/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_authorization_cancel",
+      "method": "POST",
+      "path": "/transfer/authorization/cancel",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_balance_get",
+      "method": "POST",
+      "path": "/transfer/balance/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_capabilities_get",
+      "method": "POST",
+      "path": "/transfer/capabilities/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_configuration_get",
+      "method": "POST",
+      "path": "/transfer/configuration/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_ledger_get",
+      "method": "POST",
+      "path": "/transfer/ledger/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_ledger_distribute",
+      "method": "POST",
+      "path": "/transfer/ledger/distribute",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_ledger_deposit",
+      "method": "POST",
+      "path": "/transfer/ledger/deposit",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_ledger_withdraw",
+      "method": "POST",
+      "path": "/transfer/ledger/withdraw",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_originator_funding_account_update",
+      "method": "POST",
+      "path": "/transfer/originator/funding_account/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_originator_funding_account_create",
+      "method": "POST",
+      "path": "/transfer/originator/funding_account/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_metrics_get",
+      "method": "POST",
+      "path": "/transfer/metrics/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_create",
+      "method": "POST",
+      "path": "/transfer/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_recurring_create",
+      "method": "POST",
+      "path": "/transfer/recurring/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_create",
+      "method": "POST",
+      "path": "/bank_transfer/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_list",
+      "method": "POST",
+      "path": "/transfer/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_recurring_list",
+      "method": "POST",
+      "path": "/transfer/recurring/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_list",
+      "method": "POST",
+      "path": "/bank_transfer/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_cancel",
+      "method": "POST",
+      "path": "/transfer/cancel",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_recurring_cancel",
+      "method": "POST",
+      "path": "/transfer/recurring/cancel",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_cancel",
+      "method": "POST",
+      "path": "/bank_transfer/cancel",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_event_list",
+      "method": "POST",
+      "path": "/transfer/event/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_ledger_event_list",
+      "method": "POST",
+      "path": "/transfer/ledger/event/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_event_list",
+      "method": "POST",
+      "path": "/bank_transfer/event/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_event_sync",
+      "method": "POST",
+      "path": "/transfer/event/sync",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_event_sync",
+      "method": "POST",
+      "path": "/bank_transfer/event/sync",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_sweep_get",
+      "method": "POST",
+      "path": "/transfer/sweep/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_sweep_get",
+      "method": "POST",
+      "path": "/bank_transfer/sweep/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_sweep_list",
+      "method": "POST",
+      "path": "/transfer/sweep/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_sweep_list",
+      "method": "POST",
+      "path": "/bank_transfer/sweep/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_balance_get",
+      "method": "POST",
+      "path": "/bank_transfer/balance/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "bank_transfer_migrate_account",
+      "method": "POST",
+      "path": "/bank_transfer/migrate_account",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_migrate_account",
+      "method": "POST",
+      "path": "/transfer/migrate_account",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_intent_create",
+      "method": "POST",
+      "path": "/transfer/intent/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_intent_get",
+      "method": "POST",
+      "path": "/transfer/intent/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_repayment_list",
+      "method": "POST",
+      "path": "/transfer/repayment/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_repayment_return_list",
+      "method": "POST",
+      "path": "/transfer/repayment/return/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_platform_requirement_submit",
+      "method": "POST",
+      "path": "/transfer/platform/requirement/submit",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_originator_create",
+      "method": "POST",
+      "path": "/transfer/originator/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_questionnaire_create",
+      "method": "POST",
+      "path": "/transfer/questionnaire/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_diligence_submit",
+      "method": "POST",
+      "path": "/transfer/diligence/submit",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_diligence_document_upload",
+      "method": "POST",
+      "path": "/transfer/diligence/document/upload",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_originator_get",
+      "method": "POST",
+      "path": "/transfer/originator/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_originator_list",
+      "method": "POST",
+      "path": "/transfer/originator/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_refund_create",
+      "method": "POST",
+      "path": "/transfer/refund/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_return_recover",
+      "method": "POST",
+      "path": "/transfer/return/recover",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_refund_get",
+      "method": "POST",
+      "path": "/transfer/refund/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_refund_cancel",
+      "method": "POST",
+      "path": "/transfer/refund/cancel",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_platform_originator_create",
+      "method": "POST",
+      "path": "/transfer/platform/originator/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transfer_platform_person_create",
+      "method": "POST",
+      "path": "/transfer/platform/person/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_bank_transfer_simulate",
+      "method": "POST",
+      "path": "/sandbox/bank_transfer/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_sweep_simulate",
+      "method": "POST",
+      "path": "/sandbox/transfer/sweep/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_simulate",
+      "method": "POST",
+      "path": "/sandbox/transfer/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_refund_simulate",
+      "method": "POST",
+      "path": "/sandbox/transfer/refund/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_ledger_simulate_available",
+      "method": "POST",
+      "path": "/sandbox/transfer/ledger/simulate_available",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_ledger_deposit_simulate",
+      "method": "POST",
+      "path": "/sandbox/transfer/ledger/deposit/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_ledger_withdraw_simulate",
+      "method": "POST",
+      "path": "/sandbox/transfer/ledger/withdraw/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/transfer/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_test_clock_create",
+      "method": "POST",
+      "path": "/sandbox/transfer/test_clock/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_test_clock_advance",
+      "method": "POST",
+      "path": "/sandbox/transfer/test_clock/advance",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_test_clock_get",
+      "method": "POST",
+      "path": "/sandbox/transfer/test_clock/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_transfer_test_clock_list",
+      "method": "POST",
+      "path": "/sandbox/transfer/test_clock/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_payment_profile_reset_login",
+      "method": "POST",
+      "path": "/sandbox/payment_profile/reset_login",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_payment_simulate",
+      "method": "POST",
+      "path": "/sandbox/payment/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "employers_search",
+      "method": "POST",
+      "path": "/employers/search",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "income_verification_create",
+      "method": "POST",
+      "path": "/income/verification/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "income_verification_paystubs_get",
+      "method": "POST",
+      "path": "/income/verification/paystubs/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "income_verification_documents_download",
+      "method": "POST",
+      "path": "/income/verification/documents/download",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "income_verification_taxforms_get",
+      "method": "POST",
+      "path": "/income/verification/taxforms/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "income_verification_precheck",
+      "method": "POST",
+      "path": "/income/verification/precheck",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "employment_verification_get",
+      "method": "POST",
+      "path": "/employment/verification/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_audit_copy_token_create",
+      "method": "POST",
+      "path": "/credit/audit_copy_token/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_report_audit_copy_remove",
+      "method": "POST",
+      "path": "/credit/audit_copy_token/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_asset_report_freddie_mac_get",
+      "method": "POST",
+      "path": "/credit/asset_report/freddie_mac/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_freddie_mac_reports_get",
+      "method": "POST",
+      "path": "/credit/freddie_mac/reports/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_employment_get",
+      "method": "POST",
+      "path": "/beta/credit/v1/bank_employment/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_income_get",
+      "method": "POST",
+      "path": "/credit/bank_income/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_income_pdf_get",
+      "method": "POST",
+      "path": "/credit/bank_income/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_income_refresh",
+      "method": "POST",
+      "path": "/credit/bank_income/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_income_webhook_update",
+      "method": "POST",
+      "path": "/credit/bank_income/webhook/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_payroll_income_parsing_config_update",
+      "method": "POST",
+      "path": "/credit/payroll_income/parsing_config/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_bank_statements_uploads_get",
+      "method": "POST",
+      "path": "/credit/bank_statements/uploads/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_payroll_income_get",
+      "method": "POST",
+      "path": "/credit/payroll_income/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_payroll_income_risk_signals_get",
+      "method": "POST",
+      "path": "/credit/payroll_income/risk_signals/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_payroll_income_precheck",
+      "method": "POST",
+      "path": "/credit/payroll_income/precheck",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_employment_get",
+      "method": "POST",
+      "path": "/credit/employment/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_payroll_income_refresh",
+      "method": "POST",
+      "path": "/credit/payroll_income/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_relay_create",
+      "method": "POST",
+      "path": "/credit/relay/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_relay_get",
+      "method": "POST",
+      "path": "/credit/relay/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_relay_pdf_get",
+      "method": "POST",
+      "path": "/credit/relay/pdf/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_relay_refresh",
+      "method": "POST",
+      "path": "/credit/relay/refresh",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "credit_relay_remove",
+      "method": "POST",
+      "path": "/credit/relay/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_bank_transfer_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/bank_transfer/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_income_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/income/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_bank_income_fire_webhook",
+      "method": "POST",
+      "path": "/sandbox/bank_income/fire_webhook",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_cra_cashflow_updates_update",
+      "method": "POST",
+      "path": "/sandbox/cra/cashflow_updates/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_cra_servicing_simulate",
+      "method": "POST",
+      "path": "/sandbox/cra/servicing/simulate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "sandbox_oauth_select_accounts",
+      "method": "POST",
+      "path": "/sandbox/oauth/select_accounts",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "signal_evaluate",
+      "method": "POST",
+      "path": "/signal/evaluate",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "signal_schedule",
+      "method": "POST",
+      "path": "/signal/schedule",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "signal_decision_report",
+      "method": "POST",
+      "path": "/signal/decision/report",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "signal_return_report",
+      "method": "POST",
+      "path": "/signal/return/report",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "signal_prepare",
+      "method": "POST",
+      "path": "/signal/prepare",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_create",
+      "method": "POST",
+      "path": "/wallet/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_get",
+      "method": "POST",
+      "path": "/wallet/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_list",
+      "method": "POST",
+      "path": "/wallet/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_transaction_execute",
+      "method": "POST",
+      "path": "/wallet/transaction/execute",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_transaction_get",
+      "method": "POST",
+      "path": "/wallet/transaction/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "wallet_transaction_list",
+      "method": "POST",
+      "path": "/wallet/transaction/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_rules_create",
+      "method": "POST",
+      "path": "/beta/transactions/rules/v1/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_rules_list",
+      "method": "POST",
+      "path": "/beta/transactions/rules/v1/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_rules_remove",
+      "method": "POST",
+      "path": "/beta/transactions/rules/v1/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "transactions_user_insights_get",
+      "method": "POST",
+      "path": "/beta/transactions/user_insights/v1/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_ewa_report_v1_get",
+      "method": "POST",
+      "path": "/beta/ewa_report/v1/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_cash_advance_income_insights_v1_get",
+      "method": "POST",
+      "path": "/beta/cash_advance/income_insights/v1/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_issues_v1_get",
+      "method": "POST",
+      "path": "/beta/issues/v1/get",
+      "auth": true
+    },
+    {
+      "name": "beta_issues_v1_list",
+      "method": "POST",
+      "path": "/beta/issues/v1/list",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_issues_v1_match",
+      "method": "POST",
+      "path": "/beta/issues/v1/match",
+      "auth": true
+    },
+    {
+      "name": "beta_issues_v1_subscribe",
+      "method": "POST",
+      "path": "/beta/issues/v1/subscribe",
+      "auth": true
+    },
+    {
+      "name": "beta_issues_v1_unsubscribe",
+      "method": "POST",
+      "path": "/beta/issues/v1/unsubscribe",
+      "auth": true
+    },
+    {
+      "name": "issues_search",
+      "method": "POST",
+      "path": "/issues/search",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "issues_get",
+      "method": "POST",
+      "path": "/issues/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "issues_subscribe",
+      "method": "POST",
+      "path": "/issues/subscribe",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_profile_create",
+      "method": "POST",
+      "path": "/payment_profile/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_profile_get",
+      "method": "POST",
+      "path": "/payment_profile/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "payment_profile_remove",
+      "method": "POST",
+      "path": "/payment_profile/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "partner_customer_create",
+      "method": "POST",
+      "path": "/partner/customer/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "partner_customer_get",
+      "method": "POST",
+      "path": "/partner/customer/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "partner_customer_enable",
+      "method": "POST",
+      "path": "/partner/customer/enable",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "partner_customer_remove",
+      "method": "POST",
+      "path": "/partner/customer/remove",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "partner_customer_oauth_institutions_get",
+      "method": "POST",
+      "path": "/partner/customer/oauth_institutions/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_partner_customer_v1_create",
+      "method": "POST",
+      "path": "/beta/partner/customer/v1/create",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_partner_customer_v1_get",
+      "method": "POST",
+      "path": "/beta/partner/customer/v1/get",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_partner_customer_v1_update",
+      "method": "POST",
+      "path": "/beta/partner/customer/v1/update",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "beta_partner_customer_v1_enable",
+      "method": "POST",
+      "path": "/beta/partner/customer/v1/enable",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "fdx_notifications",
+      "method": "POST",
+      "path": "/fdx/notifications",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "get_recipients",
+      "method": "GET",
+      "path": "/fdx/recipients",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "fdx_consents_list",
+      "method": "GET",
+      "path": "/fdx/consents",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "fdx_consents_revoke",
+      "method": "PUT",
+      "path": "/fdx/consents/{consentId}/revocation",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "fdx_consents_revocation_get",
+      "method": "GET",
+      "path": "/fdx/consents/{consentId}/revocation",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "fdx_consents_get",
+      "method": "GET",
+      "path": "/fdx/consents/{consentId}",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    },
+    {
+      "name": "get_recipient",
+      "method": "GET",
+      "path": "/fdx/recipient/{recipientId}",
+      "auth": true,
+      "auth_scheme": [
+        "clientId",
+        "secret",
+        "plaidVersion"
+      ]
+    }
+  ],
+  "skipped": [],
+  "auth": {
+    "scheme_name": "oauth2",
+    "provider": "static_token",
+    "tier": "host_supplied",
+    "secret_key": "PLAID_ACCESS_TOKEN",
+    "secret_keys": [
+      "PLAID_ACCESS_TOKEN"
+    ],
+    "yaml": {
+      "provider": "static_token",
+      "secret_key": "PLAID_ACCESS_TOKEN",
+      "header_name": "Authorization",
+      "prefix": "Bearer",
+      "host_supplied": true
+    },
+    "notes": [
+      "HOST-SUPPLIED CREDENTIAL: scheme 'oauth2' declares oauth2 flow(s) ['clientCredentials']. Node Wire never acquires this credential \u2014 the host application must obtain it (e.g. complete the provider's own auth flow) and set PLAID_ACCESS_TOKEN itself. Node Wire will present whatever value is there as a Bearer token but performs no refresh and detects no expiry; a stale token surfaces as a plain 401 from the API, not a managed refresh cycle.",
+      "Host auth documentation: tokenUrl=https://api.plaid.com/oauth2/apiv2/token"
+    ],
+    "extra_schemes": {
+      "clientId": {
+        "provider": "static_token",
+        "tier": "self_managed",
+        "secret_key": "PLAID_API_KEY",
+        "secret_keys": [
+          "PLAID_API_KEY"
+        ],
+        "yaml": {
+          "provider": "static_token",
+          "secret_key": "PLAID_API_KEY",
+          "header_name": "PLAID-CLIENT-ID",
+          "prefix": ""
+        },
+        "notes": []
+      },
+      "plaidVersion": {
+        "provider": "static_token",
+        "tier": "self_managed",
+        "secret_key": "PLAID_PLAIDVERSION_API_KEY",
+        "secret_keys": [
+          "PLAID_PLAIDVERSION_API_KEY"
+        ],
+        "yaml": {
+          "provider": "static_token",
+          "secret_key": "PLAID_PLAIDVERSION_API_KEY",
+          "header_name": "Plaid-Version",
+          "prefix": ""
+        },
+        "notes": []
+      },
+      "secret": {
+        "provider": "static_token",
+        "tier": "self_managed",
+        "secret_key": "PLAID_SECRET_API_KEY",
+        "secret_keys": [
+          "PLAID_SECRET_API_KEY"
+        ],
+        "yaml": {
+          "provider": "static_token",
+          "secret_key": "PLAID_SECRET_API_KEY",
+          "header_name": "PLAID-SECRET",
+          "prefix": ""
+        },
+        "notes": []
+      }
+    }
+  },
+  "notes": [
+    "Dropped spec parameter(s) that duplicate the connector credential: access_token (in body), secret (in body), token (in body). The configured AuthProvider supplies the credential; exposing it as a call argument would ask the caller for a secret"
+  ],
+  "gate": {
+    "ok": true,
+    "import_ok": true,
+    "pytest_ok": true,
+    "message": "clean build",
+    "pytest_output": "........................................................................ [ 19%]\n........................................................................ [ 38%]\n........................................................................ [ 57%]\n........................................................................ [ 77%]\n........................................................................ [ 96%]\n..............                                                           [100%]\n374 passed in 6.13s\n"
+  },
+  "wire": {
+    "ok": true,
+    "wired": true
+  }
+}

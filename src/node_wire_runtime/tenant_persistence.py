@@ -74,7 +74,6 @@ SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
 
 # When a secrets map is provided, these logical keys must be present and non-empty.
 REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
-    "google_drive": ["GOOGLE_DRIVE_ACCESS_TOKEN"],
     "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID"],
     "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID"],
     "slack": ["SLACK_BOT_TOKEN"],
@@ -84,6 +83,11 @@ REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
         "SALESFORCE_CLIENT_SECRET",
         "SALESFORCE_REFRESH_TOKEN",
     ],
+}
+
+# Simplified: connectors with two auth modes need one of these keys, not a fixed one.
+ANY_ONE_OF_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
+    "google_drive": ["GOOGLE_DRIVE_ACCESS_TOKEN", "GOOGLE_DRIVE_SA_JSON"],
 }
 
 # Format kind per logical secret key (validated only for newly supplied values).
@@ -486,6 +490,9 @@ def validate_required_secrets(connector_id: str, logical_secrets: Mapping[str, s
     ]
     if missing:
         raise ValueError(f"missing required secrets for {connector_id}: {', '.join(missing)}")
+    any_of = ANY_ONE_OF_SECRETS_BY_CONNECTOR.get(connector_id) or []
+    if any_of and not any(str(logical_secrets.get(k) or "").strip() for k in any_of):
+        raise ValueError(f"missing secrets for {connector_id}: supply one of {', '.join(any_of)}")
 
 
 def validate_secret_formats(connector_id: str, logical_secrets: Mapping[str, str]) -> None:

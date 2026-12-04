@@ -39,6 +39,8 @@ ALL_PACKAGES=(
   packages/connectors/experian_businesses
   packages/connectors/fineract
   packages/connectors/opensanctions
+  packages/connectors/plaid
+  packages/connectors/companies_house
 )
 
 

@@ -208,3 +208,44 @@ connectors:
       secret_key: OPENSANCTIONS_API_KEY
       header_name: Authorization
       prefix: ApiKey
+  plaid:
+    enabled: false  # opt-in: ~6.7k lines of money-moving actions; set NW_EXPOSE_PROFILE=plaid-lending for read-only (expose/plaid/)
+    exposed_via:
+    - rest
+    - grpc
+    - mcp
+    base_url: https://sandbox.plaid.com
+    auth:
+      provider: static_token
+      secret_key: PLAID_ACCESS_TOKEN
+      header_name: Authorization
+      prefix: Bearer
+      host_supplied: true
+    auth_schemes:
+      clientId:
+        provider: static_token
+        secret_key: PLAID_API_KEY
+        header_name: PLAID-CLIENT-ID
+        prefix: ''
+      plaidVersion:
+        provider: static_token
+        secret_key: PLAID_PLAIDVERSION_API_KEY
+        header_name: Plaid-Version
+        prefix: ''
+      secret:
+        provider: static_token
+        secret_key: PLAID_SECRET_API_KEY
+        header_name: PLAID-SECRET
+        prefix: ''
+  companies_house:
+    enabled: true
+    exposed_via:
+    - rest
+    - grpc
+    - mcp
+    base_url: https://api-sandbox.company-information.service.gov.uk
+    auth:
+      provider: static_token
+      secret_key: COMPANIES_HOUSE_BASIC_AUTH
+      prefix: Basic
+      encoding: base64

@@ -102,4 +102,5 @@ commits = [
   "ccd272e5793c1625302c9bf19e1f489e9af8bdfd",  # Added Multiple MCPs      — docs RSA stub
   "0e26561e7e956dd333252860881cf41c804a2dc8",  # Feature/python packages  — connectorplatform key (revoked)
   "92f85f2c22fe1d0659828781e3afb4eb242c4048",  # Added connector package  — connectorplatform key (revoked)
+  "f0aa90af11a824ce4f0e999bf53340384e3f99fe",  # plaid and companies house connector build — fake access-sandbox-… example in plaid test_plaid_models.py
 ]

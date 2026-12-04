@@ -1010,11 +1010,8 @@ class GoogleDriveConnector(RestConnector):
 # NW_SECRET_SHAPE_POLICY=enforce and stores them unvalidated under 'warn'.
 declare_secret_shape(
     "google_drive",
-    required=[
-        "GOOGLE_DRIVE_ACCESS_TOKEN",
-    ],
-    # The service-account key is also a valid secret (provider: service_account in connectors.yaml).
-    # The runtime's own table declares the same shape.
+    # Either the access token or the service-account key is needed, not both: the runtime's
+    # ANY_ONE_OF_SECRETS_BY_CONNECTOR enforces that, so nothing is individually required here.
     formats={
         "GOOGLE_DRIVE_ACCESS_TOKEN": "opaque_secret",  # nosec B105
         "GOOGLE_DRIVE_SA_JSON": "google_sa_json",  # nosec B105
