@@ -79,6 +79,8 @@ export interface StepDef {
   prompt?: string;
   /** LLM step: `text` gives output.text, `json` parses the reply into output.data. */
   reply?: 'text' | 'json';
+  /** LLM step: a JSON Schema a `json` reply must match (kept from extract steps saved before prompts). */
+  schema?: Record<string, unknown>;
 }
 export interface TriggerInput { key: string; type: string; required: boolean }
 export interface CircuitDef {

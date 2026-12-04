@@ -259,11 +259,13 @@ async def run_llm(
     *,
     timeout: float = LLM_TIMEOUT_SECONDS,
     resolve: ProviderResolver | None = None,
+    schema: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run one LLM step. Returns its ``output``; raises :class:`LlmError` on failure.
 
     ``prompt`` is the step's prompt with placeholder values already fenced. ``reply`` ``text``
-    gives ``{"text": …}``; ``json`` parses the reply and gives ``{"data": …}``. Content safety
+    gives ``{"text": …}``; ``json`` parses the reply and gives ``{"data": …}`` (checked against
+    ``schema`` when given, so a reply that doesn't match fails the step). Content safety
     findings in ctx or the reply are added as ``safety``.
     """
     from playground.engine import content_safety
@@ -318,6 +320,10 @@ async def run_llm(
         raise LlmError(
             "VALIDATION_ERROR", "BUSINESS", "The model's reply isn't JSON (the step asks for JSON)."
         ) from None
+    if isinstance(schema, Mapping) and schema:
+        problem = _schema_problem(data, schema)
+        if problem:
+            raise LlmError("VALIDATION_ERROR", "BUSINESS", problem)
     return {"data": data, **meta}
 
 
@@ -421,6 +427,22 @@ def _classify_provider(exc: Exception) -> LlmError:
     if any(k in blob for k in ("429", "rate limit", "overloaded", "529", "503", "timeout")):
         return LlmError("LLM_RATE_LIMITED", "RETRYABLE", "The model is rate limited or busy.")
     return LlmError("LLM_FAILED", "FATAL", f"The model call failed: {str(exc)[:200]}")
+
+
+def _schema_problem(data: Any, schema: Mapping[str, Any]) -> str | None:
+    try:
+        import jsonschema  # type: ignore[import-untyped]
+    except ImportError:  # pragma: no cover - jsonschema ships with the MCP extra
+        if schema.get("type") == "object" and not isinstance(data, dict):
+            return "The model's reply isn't a JSON object (the step's schema asks for one)."
+        return None
+    try:
+        jsonschema.validate(data, dict(schema))
+    except jsonschema.ValidationError as exc:
+        return f"The model's reply doesn't match the step's schema: {exc.message}"
+    except jsonschema.SchemaError:
+        return "The step's schema isn't a valid JSON Schema."
+    return None
 
 
 def _strip_fence(text: str) -> str:

@@ -515,6 +515,7 @@ class Engine:
                         safe_ctx,
                         timeout=self.llm_timeout,
                         resolve=self.llm_resolver,
+                        schema=step["schema"] if isinstance(step.get("schema"), dict) else None,
                     ),
                     timeout=self.llm_timeout * llm_step.MAX_ATTEMPTS + 30,
                 )

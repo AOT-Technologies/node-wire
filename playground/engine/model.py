@@ -8,8 +8,9 @@ A definition is JSON::
      "steps": [Step], "edges": [{"from", "port", "to"}], "layout": {id: {"x", "y"}}}
 
 Steps: ``connector`` (connector_id, action, config, inputs, on_error), ``llm`` (model, prompt,
-reply, on_error), ``condition`` (match, rules), ``transform`` (fields). An LLM step's prompt is text
-that may hold ``{{ ctx.… }}`` placeholders; ``reply`` is ``text`` or ``json``. Input values are a JSON
+reply, schema, on_error), ``condition`` (match, rules), ``transform`` (fields). An LLM step's
+prompt is text that may hold ``{{ ctx.… }}`` placeholders; ``reply`` is ``text`` or ``json``, and an
+optional ``schema`` (a JSON Schema) is checked against a json reply. Input values are a JSON
 literal or ``{"$ref": "ctx.…"}``; transform fields may also be ``{"$template": "… {{ ctx.… }} …"}``
 or a JSONata expression ``{"$expr": "…"}`` (see :mod:`playground.engine.expressions`).
 The trigger is the pseudo-step ``trigger``.
@@ -405,19 +406,45 @@ def normalize_titles(definition: dict[str, Any]) -> dict[str, Any]:
 #
 # LLM steps used to pick a built-in action: ``summarize`` (inputs text, max_lines; output
 # ``summary``) or ``extract`` (inputs text, schema; output ``data``). :func:`normalize_llm_steps`
-# turns them into the prompt they stood for, and points ``output.summary`` reads at ``output.text``.
+# turns them into the prompt they stood for (an extract step keeps its ``schema``, which the reply
+# is still checked against), and points ``output.summary`` reads at ``output.text``.
 
 
 def _as_prompt_text(value: Any) -> str:
+    import json
+
     if is_ref(value):
         return "{{ " + str(value["$ref"]) + " }}"
     if is_template(value):
         return str(value["$template"])
     if isinstance(value, str):
         return value
-    import json
-
     return json.dumps(value)
+
+
+def _expr_input_step(definition: dict[str, Any], step: dict[str, Any], expr: Any) -> str:
+    """Put a transform that computes ``expr`` in front of ``step`` (a prompt can only fill in ctx
+    paths, not evaluate an expression); return the ctx path of its result."""
+    sid = str(step.get("id") or "")
+    title = f"{str(step.get('title') or '').strip() or _id_title(sid)} input"
+    tid = title_id(title) or f"{sid}_input"
+    steps = definition["steps"]
+    steps.insert(
+        steps.index(step),
+        {"id": tid, "kind": "transform", "title": title, "fields": {"text": expr}},
+    )
+    edges = definition.get("edges")
+    if isinstance(edges, list):
+        for e in edges:
+            if isinstance(e, dict) and e.get("to") == sid:
+                e["to"] = tid
+        edges.append({"from": tid, "port": "ok", "to": sid})
+    layout = definition.get("layout")
+    if isinstance(layout, dict) and isinstance(layout.get(sid), dict):
+        pos = layout[sid]
+        if isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
+            layout[tid] = {"x": pos["x"] - 280, "y": pos["y"]}
+    return f"ctx.steps.{tid}.output.text"
 
 
 def normalize_llm_steps(definition: dict[str, Any]) -> dict[str, Any]:
@@ -425,12 +452,16 @@ def normalize_llm_steps(definition: dict[str, Any]) -> dict[str, Any]:
     import json
 
     summaries: set[str] = set()
-    for step in definition.get("steps") or []:
-        if step.get("kind") != "llm" or "prompt" in step:
+    for step in list(definition.get("steps") or []):
+        if not isinstance(step, dict) or step.get("kind") != "llm" or "prompt" in step:
             continue
         action = step.pop("action", None)
         inputs = step.pop("inputs", None) or {}
-        text = _as_prompt_text(inputs.get("text", ""))
+        raw = inputs.get("text", "")
+        if is_expr(raw):
+            text = "{{ " + _expr_input_step(definition, step, raw) + " }}"
+        else:
+            text = _as_prompt_text(raw)
         if action == "extract":
             schema = inputs.get("schema") or {}
             step["prompt"] = (
@@ -438,6 +469,8 @@ def normalize_llm_steps(definition: dict[str, Any]) -> dict[str, Any]:
                 f"{json.dumps(schema, indent=2)}"
             )
             step["reply"] = "json"
+            if isinstance(schema, Mapping) and schema:
+                step["schema"] = dict(schema)
         else:
             lines = inputs.get("max_lines")
             limit = (
@@ -454,6 +487,22 @@ def normalize_llm_steps(definition: dict[str, Any]) -> dict[str, Any]:
         )
         rewrite_paths(definition, lambda p: old.sub(r"ctx.steps.\1.output.text", p))
     return definition
+
+
+def llm_schema_problem(schema: Any) -> str | None:
+    """Why an LLM step's ``schema`` can't be checked against its reply, or None. (A text reply
+    ignores it.)"""
+    if not isinstance(schema, Mapping):
+        return "schema must be a JSON object (a JSON Schema)"
+    try:
+        import jsonschema  # type: ignore[import-untyped]
+    except ImportError:  # pragma: no cover - jsonschema ships with the MCP extra
+        return None
+    try:
+        jsonschema.validators.validator_for(schema).check_schema(schema)
+    except jsonschema.SchemaError as exc:
+        return f"schema isn't a valid JSON Schema: {exc.message}"
+    return None
 
 
 def normalize_definition(definition: dict[str, Any]) -> dict[str, Any]:
@@ -486,6 +535,7 @@ def _limit_schema() -> Any:
         inputs: Optional[dict[text, value]] = Field(None, max_length=LIMITS["inputs"])  # type: ignore[valid-type]
         fields: Optional[dict[text, value]] = Field(None, max_length=LIMITS["fields"])  # type: ignore[valid-type]
         rules: Optional[list[dict[text, value]]] = Field(None, max_length=LIMITS["rules"])  # type: ignore[valid-type]
+        schema_: Optional[dict[text, value]] = Field(None, alias="schema")  # type: ignore[valid-type]
 
     class Trigger(BaseModel):
         model_config = ConfigDict(extra="allow")
@@ -553,6 +603,7 @@ def signature(step: Mapping[str, Any]) -> Any:
         "fields",
         "prompt",
         "reply",
+        "schema",
     )
     return tuple((k, _freeze(step.get(k))) for k in keys)
 
@@ -662,4 +713,9 @@ def validate(
                 issues.append(Issue(sid, "action", "write a prompt", blocking=True))
             if (step.get("reply") or "text") not in LLM_REPLIES:
                 issues.append(Issue(sid, "action", "reply is text or json", blocking=True))
+            if step.get("schema") is not None and step.get("reply") == "json":
+                problem = llm_schema_problem(step.get("schema"))
+                if problem:
+                    # Not blocking (the editor can't edit a schema): the run fails on it instead.
+                    issues.append(Issue(sid, "action", problem))
     return issues

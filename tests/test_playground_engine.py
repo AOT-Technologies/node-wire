@@ -780,6 +780,87 @@ def test_summarize_and_extract_steps_saved_before_become_prompts() -> None:
     assert not [i for i in validate(d) if i.blocking]
 
 
+def test_a_summarize_step_whose_text_was_an_expression_gets_a_transform_that_computes_it() -> None:
+    from playground.engine.model import normalize_definition
+
+    d = circuit(
+        [
+            {
+                "id": "sum",
+                "kind": "llm",
+                "title": "Sum",
+                "action": "summarize",
+                "inputs": {"text": X("$uppercase(ctx.trigger.note)")},
+            },
+            transform("use", {"a": R("ctx.steps.sum.output.summary")}),
+        ],
+        [edge("trigger", "sum"), edge("sum", "use")],
+        inputs=["note"],
+    )
+    d["layout"] = {"sum": {"x": 500, "y": 40}}
+    normalize_definition(d)
+    by = {s["id"]: s for s in d["steps"]}
+    # The prompt reads the computed value, not the expression's source.
+    assert by["sum"]["prompt"] == "Summarize {{ ctx.steps.sum_input.output.text }}."
+    assert by["sum_input"] == {
+        "id": "sum_input",
+        "kind": "transform",
+        "title": "Sum input",
+        "fields": {"text": X("$uppercase(ctx.trigger.note)")},
+    }
+    assert [s["id"] for s in d["steps"]] == ["sum_input", "sum", "use"]
+    assert {(e["from"], e["to"]) for e in d["edges"]} == {
+        ("trigger", "sum_input"),
+        ("sum_input", "sum"),
+        ("sum", "use"),
+    }
+    assert d["layout"]["sum_input"] == {"x": 220, "y": 40}
+    assert by["use"]["fields"] == {"a": R("ctx.steps.sum.output.text")}
+    assert not [i for i in validate(d) if i.blocking]
+
+
+async def test_an_extract_step_saved_before_still_fails_when_the_reply_doesnt_match_its_schema() -> (
+    None
+):
+    from playground.engine.model import normalize_definition
+
+    schema = {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}
+
+    def extract() -> dict[str, Any]:
+        d = circuit(
+            [
+                {
+                    "id": "ext",
+                    "kind": "llm",
+                    "title": "Ext",
+                    "model": "local/p/m",
+                    "action": "extract",
+                    "inputs": {"text": "Ada, 36", "schema": schema},
+                }
+            ],
+            [edge("trigger", "ext")],
+        )
+        return normalize_definition(d)
+
+    assert extract()["steps"][0]["schema"] == schema
+    engine, store, _ = _llm_engine('{"age": 36}')
+    r = await run(engine, store, extract())
+    assert r["by"]["ext"]["error"]["code"] == "VALIDATION_ERROR"
+    assert "doesn't match the step's schema" in r["by"]["ext"]["error"]["message"]
+    engine2, store2, _ = _llm_engine('{"name": "Ada"}')
+    r2 = await run(engine2, store2, extract())
+    assert r2["by"]["ext"]["output"]["data"] == {"name": "Ada"}
+
+
+def test_an_llm_schema_that_isnt_valid_is_a_warning() -> None:
+    bad = {**llm("ext", "Extract.", "json"), "schema": {"type": 5}}
+    issues = [i for i in validate(circuit([bad], [edge("trigger", "ext")])) if i.step == "ext"]
+    assert [(i.kind, i.blocking) for i in issues] == [("action", False)]
+    assert "isn't a valid JSON Schema" in issues[0].message
+    as_text = {**bad, "reply": "text"}  # a text reply ignores the schema
+    assert not [i for i in validate(circuit([as_text], [edge("trigger", "ext")])) if i.step]
+
+
 def test_renaming_a_step_rewrites_llm_prompts() -> None:
     from playground.engine.model import rename_steps
 

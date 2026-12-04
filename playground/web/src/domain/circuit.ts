@@ -351,6 +351,6 @@ export const configWarnCount = (w: Record<string, Warning[]>) => Object.values(w
 
 /** What makes a step "unchanged" for retry reuse (mirrors engine.model.signature). */
 export function signature(s: StepDef): string {
-  const { kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply } = s;
-  return JSON.stringify([kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply]);
+  const { kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply, schema } = s;
+  return JSON.stringify([kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply, schema]);
 }
