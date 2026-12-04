@@ -84,16 +84,20 @@ export function ConfigurationTab({ id, detail, tenant, onShowDocs }: { id: strin
           <ConfigForm key={selected} id={id} detail={detail} config={selected === NEW ? null : current} tenant={tenant}
             // Select a saved config only once the refetched list has it: selecting it first lets the
             // effect above see a list without it and fall back to the first config.
-            onSaved={async (name) => { await refresh(); setSelected(name); }} onDeleted={() => { setSelected(NEW); void refresh(); }} />
+            onSaved={async (name) => { await refresh(); setSelected(name); }} onDeleted={() => { setSelected(NEW); void refresh(); }}
+            onCancel={selected === NEW ? () => {
+              if (configs.length) setSelected(configs.find((c) => c.default)?.name ?? configs[0].name);
+              else setCreatingFirst(false);
+            } : undefined} />
         )}
       </Stack>
     </div>
   );
 }
 
-function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted }: {
+function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted, onCancel }: {
   id: string; detail: ConnectorDetail; config: ConfigEntry | null; tenant: string;
-  onSaved: (name: string) => void; onDeleted: () => void;
+  onSaved: (name: string) => void; onDeleted: () => void; onCancel?: () => void;
 }) {
   const base = useId();
   const fields = detail.config_fields;
@@ -207,6 +211,7 @@ function ConfigForm({ id, detail, config, tenant, onSaved, onDeleted }: {
             <Inline gap={3}>
               <Button variant="primary" loading={busy === 'save'} disabled={!!busy} onClick={save}>Save</Button>
               {config && <Button variant="outline" loading={busy === 'test'} disabled={!!busy || renaming} onClick={runTest}>Test connection</Button>}
+              {onCancel && <Button variant="text" disabled={!!busy} onClick={onCancel}>Cancel</Button>}
             </Inline>
             {config && <Button variant="text" icon="trash" disabled={!!busy} onClick={() => setConfirmDelete(true)}>Delete config</Button>}
           </Inline>
