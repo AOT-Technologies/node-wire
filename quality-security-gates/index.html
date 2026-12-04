@@ -1814,6 +1814,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="CI quality gates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#failure-alerts-on-main" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failure alerts on main
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2653,6 +2670,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="CI quality gates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#failure-alerts-on-main" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failure alerts on main
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2832,20 +2866,29 @@ SPDX-License-Identifier: Apache-2.0
 <p>Workflow: <code>.github/workflows/codeql.yml</code></p>
 <p>Runs GitHub CodeQL static analysis for Python on pull requests, pushes to <code>main</code>, and weekly (Mondays). No repository secrets are required.</p>
 <p>Workflow: <code>.github/workflows/pytest.yml</code></p>
-<p>Runs the full test suite with coverage on every pull request to <code>main</code> and on pushes to <code>main</code>.
-Ubuntu runs Python 3.11, 3.12 and 3.13; macOS and Windows run 3.13.
-Pushes and manual runs use <strong>Linux, macOS, and Windows</strong>. A pull request runs on Ubuntu only, unless it
-touches shipped sources (<code>src/**</code> or the workflow file), which adds macOS and Windows.
-Branch protection requires the <strong>Ubuntu</strong> Python 3.13 cell only; macOS/Windows remain
-informational (OSS portability signal without blocking merges on runner flakiness).
-The workflow also runs these jobs:</p>
+<p>Runs the test suite with coverage on every pull request to <code>main</code> and on pushes to <code>main</code>.</p>
 <ul>
-<li><code>Published packages</code>: installs <code>node-wire-runtime</code>, <code>-bindings</code>, and <code>-toolhive</code> on Python 3.11 and 3.12 and runs the tests that need nothing else.</li>
+<li><strong>Pull requests</strong> run one leg: Ubuntu on Python 3.13.</li>
+<li><strong>Pushes to <code>main</code></strong> (merged pull requests) and manual runs run the full matrix: Ubuntu on
+  Python 3.11, 3.12 and 3.13, plus macOS and Windows on 3.13. Failures are posted to Google Chat
+  (see <a href="#failure-alerts-on-main">Failure alerts</a>).</li>
+</ul>
+<p>Branch protection requires <code>Pytest matrix complete</code>, which passes on a pull request when the Ubuntu
+3.13 leg passes. The workflow also runs these jobs:</p>
+<ul>
+<li><code>Published packages</code>: after merge only, installs <code>node-wire-runtime</code>, <code>-bindings</code>, and <code>-toolhive</code> on Python 3.11 and 3.12 and runs the tests that need nothing else.</li>
 <li><code>Pytest matrix complete</code>: an always-run gate that reports the matrix result under one stable check name.</li>
 <li><code>Patch coverage</code>: on pull requests, fails when changed lines are covered less than 80%.</li>
-<li><code>Playground (frontend checks + e2e)</code>: on Ubuntu, runs the playground frontend's type check, ESLint + Stylelint, Vitest and build, then the Playwright journeys in <code>tests/playground/</code> (stub Claude Code, fake local model, no credentials).</li>
+<li><code>Playground (frontend checks + e2e)</code>: after merge only, on Ubuntu, runs the playground frontend's type check, ESLint + Stylelint, Vitest and build, then the Playwright journeys in <code>tests/playground/</code> (stub Claude Code, fake local model, no credentials).</li>
 </ul>
-<p>Workflow: <code>.github/workflows/lint.yml</code> also runs <code>lockfile-check</code> (<code>uv lock --check</code>) to fail PRs when <code>pyproject.toml</code> changes without an updated <code>uv.lock</code>.</p>
+<p>Workflow: <code>.github/workflows/lint.yml</code> also runs <code>lockfile-check</code> (<code>uv lock --check</code>) to fail PRs when <code>pyproject.toml</code> changes without an updated <code>uv.lock</code>, and <code>actionlint</code> (with shellcheck) on every workflow file.</p>
+<h3 id="failure-alerts-on-main">Failure alerts on main<a class="headerlink" href="#failure-alerts-on-main" title="Anchor link to this section">&para;</a></h3>
+<p>Workflow: <code>.github/workflows/main-failure-notify.yml</code></p>
+<p>When any check workflow fails on <code>main</code> (after a merge, or on a scheduled or manual run), this
+workflow posts the workflow name, commit, failed jobs and run link to a Google Chat space. It reads
+the incoming-webhook URL from the repository secret <code>GOOGLE_CHAT_WEBHOOK_URL</code>; without the secret it
+logs a warning and posts nothing. The list of watched workflows is matched by <code>name:</code>, so add a new
+workflow's name there when it runs on <code>main</code>.</p>
 <p>Workflow: <code>.github/workflows/mcp-builder-e2e.yml</code></p>
 <p>End-to-end gate for the priority surface (<code>nw</code> CLI → connector codegen → MCP
 Docker image → live <code>tools/list</code>). The heavy pet-store job is <strong>path-filtered</strong>
@@ -2926,7 +2969,7 @@ Dependabot merges will stick on a skipped check).</p>
 <li>Security scan runs on every PR: enforced by <code>quality-gates.yml</code> (Bandit) and <code>codeql.yml</code> (CodeQL).</li>
 <li>Builds fail on high-severity Bandit findings: Bandit gate in CI.</li>
 <li>Static analysis visible in GitHub Security tab: CodeQL upload from CI.</li>
-<li>Tests run on every PR: enforced by <code>pytest.yml</code> (required: Ubuntu × Python 3.13).</li>
+<li>Tests run on every PR: enforced by <code>pytest.yml</code> (required: <code>Pytest matrix complete</code>, Ubuntu × Python 3.13 on PRs; full matrix after merge, failures alerted to Google Chat).</li>
 <li>MCP pipeline integrity: <code>mcp-builder-e2e.yml</code> gate required; heavy pet-store job path-filtered.</li>
 <li>Developers run checks locally: documented commands and pre-commit (Bandit).</li>
 <li>Config version-controlled: <code>pyproject.toml</code>, <code>.pre-commit-config.yaml</code>, workflow files.</li>
