@@ -4,6 +4,7 @@
 // nearest ThemeScope (or <dialog>) so it keeps the right theme and stays in the top layer.
 // `pinned` is for the /kit catalogue: shown open, non-modal, no autofocus, never dismissed.
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import * as RDM from '@radix-ui/react-dropdown-menu';
 import * as RP from '@radix-ui/react-popover';
 import { Command } from 'cmdk';
@@ -137,6 +138,8 @@ export interface ComboboxItem {
   /** Leading element (a small Tile). */
   lead?: ReactNode;
   disabled?: boolean;
+  /** Themed hover tooltip with the full text, for labels that get cut off. */
+  title?: string;
 }
 
 export interface ComboboxProps {
@@ -165,9 +168,12 @@ export function Combobox({
   open, onOpenChange, align = 'start', side = 'bottom', width = 'md', pinned,
 }: ComboboxProps) {
   const [innerOpen, setInnerOpen] = useState(false);
+  const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null);
+  const container = usePortalContainer();
   const isOpen = pinned ? true : open ?? innerOpen;
   const setOpen = (v: boolean) => {
     if (pinned) return;
+    setTip(null);
     if (open === undefined) setInnerOpen(v);
     onOpenChange?.(v);
   };
@@ -195,6 +201,8 @@ export function Combobox({
                 value={it.value}
                 keywords={[...(typeof it.label === 'string' ? [it.label] : []), ...(it.keywords ?? [])]}
                 disabled={it.disabled}
+                onPointerEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTip(it.title ? { text: it.title, left: r.left, top: r.bottom + 4 } : null); }}
+                onPointerLeave={() => setTip(null)}
                 className={css.cmdItem}
                 onSelect={() => { onSelect(it.value); setOpen(false); }}
               >
@@ -207,6 +215,7 @@ export function Combobox({
           })}
         </Command.List>
       </Command>
+      {tip && createPortal(<div className={css.tip} role="tooltip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, container ?? document.body)}
     </Popover>
   );
 }
