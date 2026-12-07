@@ -24,6 +24,91 @@ import css from './EditorPage.module.css';
 
 const SAVE_DELAY = 600;
 
+/** Run panel height limits: the minimum keeps the tab bar plus a few rows; the maximum leaves the canvas usable. */
+const RUN_MIN = 120;
+const RUN_MAX_FRACTION = 0.6;
+const RUN_DEFAULT = 260;
+const RUN_STEP = 24;
+/** Dragged below this height, the panel snaps to its collapsed state (just the tab bar). */
+const RUN_SNAP = 80;
+const runMax = () => Math.max(RUN_MIN, Math.round(window.innerHeight * RUN_MAX_FRACTION));
+const clampRun = (h: number) => Math.min(runMax(), Math.max(RUN_MIN, Math.round(h)));
+
+/**
+ * Run panel height: drag (pointer) or arrow keys on the separator, clamped, remembered across reloads.
+ * Dragging below RUN_SNAP collapses the panel live; dragging back up (also from collapsed) reopens it.
+ */
+function useRunPanelHeight(open: boolean, setOpen: (open: boolean) => void, panel: React.RefObject<HTMLElement | null>) {
+  const [height, setHeightState] = useState(() => {
+    try { const v = Number(localStorage.getItem('nw-run-panel-h')); return v ? clampRun(v) : RUN_DEFAULT; } catch { return RUN_DEFAULT; }
+  });
+  const setHeight = useCallback((h: number) => {
+    const v = clampRun(h);
+    setHeightState(v);
+    try { localStorage.setItem('nw-run-panel-h', String(v)); } catch { /* private mode */ }
+  }, []);
+  // Window got shorter: pull the panel back under the maximum.
+  useEffect(() => {
+    const onResize = () => setHeightState((h) => clampRun(h));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // y/h: where the drag started; restore: the height to come back to if the drag ends collapsed.
+  const drag = useRef<{ y: number; h: number; restore: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** Apply a dragged height: below the snap point collapse, otherwise open at the clamped height. */
+  const follow = (raw: number) => {
+    if (raw < RUN_SNAP) { setOpen(false); return; }
+    setOpen(true);
+    setHeightState(clampRun(raw));
+  };
+  const handleProps = {
+    role: 'separator',
+    'aria-orientation': 'horizontal' as const,
+    'aria-label': 'Resize run panel',
+    'aria-valuenow': open ? height : 0,
+    'aria-valuemin': 0,
+    'aria-valuemax': runMax(),
+    tabIndex: 0,
+    'data-dragging': dragging ? '' : undefined,
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const shown = panel.current?.getBoundingClientRect().height ?? height;
+      drag.current = { y: e.clientY, h: open ? height : shown, restore: height };
+      setDragging(true);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (drag.current) follow(drag.current.h + drag.current.y - e.clientY);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      drag.current = null;
+      setDragging(false);
+      const raw = d.h + d.y - e.clientY;
+      if (raw < RUN_SNAP) { setOpen(false); setHeightState(d.restore); } // reopening comes back at the last real height
+      else { setOpen(true); setHeight(raw); }
+    },
+    onPointerCancel: () => { if (drag.current) { setHeightState(drag.current.restore); drag.current = null; } setDragging(false); },
+    onDoubleClick: () => { setOpen(true); setHeight(RUN_DEFAULT); },
+    onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!open) {
+        if (e.key === 'ArrowUp' || e.key === 'End') { e.preventDefault(); setOpen(true); if (e.key === 'End') setHeight(runMax()); }
+        return;
+      }
+      if (e.key === 'ArrowDown' && height <= RUN_MIN) { e.preventDefault(); setOpen(false); return; }
+      const next = e.key === 'ArrowUp' ? height + RUN_STEP : e.key === 'ArrowDown' ? height - RUN_STEP
+        : e.key === 'Home' ? RUN_MIN : e.key === 'End' ? runMax() : null;
+      if (next === null) return;
+      e.preventDefault();
+      setHeight(next);
+    },
+  };
+  return { height, handleProps };
+}
+
 /**
  * Autosave: one PUT at a time. An edit made while a save is in flight waits for it, then saves
  * with the version that save returned (so the editor never 409s against itself). Leaving the
@@ -111,8 +196,12 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
   const [pickedAt, setPickedAt] = useState<string | null>(null);
   const [runDialog, setRunDialog] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
+  const runPanelRef = useRef<HTMLElement>(null);
+  const runPanel = useRunPanelHeight(panelOpen, setPanelOpen, runPanelRef);
   const [showHint, setShowHint] = useState(() => localStorage.getItem('nw-canvas-hint') !== 'off');
   const dismissHint = () => { try { localStorage.setItem('nw-canvas-hint', 'off'); } catch { /* private mode */ } setShowHint(false); };
+  const [paletteOpen, setPaletteOpenState] = useState(() => { try { return localStorage.getItem('nw-palette') !== 'closed'; } catch { return true; } });
+  const setPaletteOpen = (open: boolean) => { try { localStorage.setItem('nw-palette', open ? 'open' : 'closed'); } catch { /* private mode */ } setPaletteOpenState(open); };
   const numbers = useMemo(() => stepNumbers(nodes, edges), [nodes, edges]);
   const needConfig = configWarnCount(warnings);
   // A missing or duplicate title leaves the step without a ctx name: no run until it's fixed.
@@ -141,7 +230,7 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
 
   return (
     <CanvasInfoContext.Provider value={info}>
-      <div className={css.editor} data-panel={panelOpen ? 'open' : 'closed'}>
+      <div className={css.editor} data-panel={panelOpen ? 'open' : 'closed'} data-palette={paletteOpen ? 'open' : 'closed'}>
         <div className={css.bar}>
           <Button variant="text" size="sm" icon="chevron-left" onClick={() => navigate({ to: '/circuits' })}>Circuits</Button>
           <CircuitPicker id={id} name={name} />
@@ -167,8 +256,13 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
           )}
           <Button variant="primary" icon="play" disabled={running || badTitles.length > 0} onClick={() => setRunDialog(true)}>Run circuit</Button>
         </div>
-        <aside className={css.palette} aria-label="Steps palette"><Palette connectors={cat.connectors} /></aside>
+        {paletteOpen && <aside className={css.palette} aria-label="Steps palette"><Palette connectors={cat.connectors} /></aside>}
         <section className={css.canvas} aria-label="Canvas">
+          <div className={css.paletteToggle}>
+            <IconButton icon={paletteOpen ? 'panel-left-close' : 'panel-left-open'} variant="outline" size="sm"
+              label={paletteOpen ? 'Hide steps palette' : 'Show steps palette'} aria-expanded={paletteOpen}
+              onClick={() => setPaletteOpen(!paletteOpen)} />
+          </div>
           <Canvas>
             {showHint && (
               <div className={css.hint}>
@@ -188,7 +282,10 @@ function Editor({ id, circuit }: { id: string; circuit: Circuit }) {
         <aside className={css.inspector} aria-label="Inspector">
           <Inspector catalog={cat} warnings={warnings} tenant={tenant} run={showRun ? stepMap(last) : null} />
         </aside>
-        <section className={css.runPanel} aria-label="Run panel">
+        <div className={css.resizer} {...runPanel.handleProps} title="Drag to resize · drag to the bottom to collapse · double-click to reset">
+          <span className={css.grip} aria-hidden="true" />
+        </div>
+        <section ref={runPanelRef} className={css.runPanel} aria-label="Run panel" style={panelOpen ? { height: runPanel.height } : undefined}>
           <RunPanel circuitId={id} runs={runs.data ?? []} run={last ?? null} numbers={numbers} onPickRun={(r) => { setRunId(r); showPickedRun(); }}
             open={panelOpen} onToggle={() => setPanelOpen(!panelOpen)} title={title} />
         </section>

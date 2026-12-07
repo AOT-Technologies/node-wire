@@ -8,15 +8,29 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "bar bar bar" "palette canvas inspector" "palette run inspector";
   }
+  .editor[data-palette="closed"] { grid-template-columns: 0 minmax(0, 1fr) var(--nw-size-panel); }
   .bar { grid-area: bar; display: flex; align-items: center; gap: var(--nw-space-3); flex-wrap: wrap; padding: var(--nw-space-4) var(--nw-space-8); border-bottom: var(--nw-hairline) solid var(--nw-line); }
   .spacer { flex-grow: 1; }
   .palette { grid-area: palette; overflow: auto; border-right: var(--nw-hairline) solid var(--nw-line); padding: var(--nw-space-5) var(--nw-space-3); }
   .canvas { grid-area: canvas; position: relative; min-height: 0; }
   .inspector { grid-area: inspector; overflow: auto; border-left: var(--nw-hairline) solid var(--nw-line); padding: var(--nw-space-6); }
-  .runPanel { grid-area: run; border-top: var(--nw-hairline) solid var(--nw-line); padding: 0 var(--nw-space-6) var(--nw-space-4); max-height: 32vh; overflow: auto; }
+  .runPanel { grid-area: run; border-top: var(--nw-hairline) solid var(--nw-line); padding: 0 var(--nw-space-6) var(--nw-space-4); overflow: auto; }
+  /* Straddles the canvas / run panel border: a 16px hit area, a pill grip that lights up on hover, focus or drag. */
+  .resizer {
+    grid-area: run; align-self: start; position: relative; z-index: 7;
+    height: var(--nw-space-4); margin-top: calc(var(--nw-space-4) / -2);
+    display: flex; align-items: center; justify-content: center;
+    cursor: ns-resize; touch-action: none; outline: none;
+  }
+  .resizer::before { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: transparent; transition: background 120ms; }
+  .grip { position: relative; width: var(--nw-space-10); height: var(--nw-space-1); border-radius: var(--nw-radius-pill); background: var(--nw-line-2); transition: background 120ms, width 120ms; }
+  .resizer:hover::before, .resizer:focus-visible::before, .resizer[data-dragging]::before { background: var(--nw-control); }
+  .resizer:hover .grip, .resizer:focus-visible .grip, .resizer[data-dragging] .grip { width: var(--nw-space-12); background: var(--nw-fg-2); }
+  .resizer:focus-visible .grip { outline: var(--nw-focus-width) solid var(--nw-focus); outline-offset: 2px; }
   .editor[data-panel="closed"] .runPanel { padding-bottom: 0; }
   .hintText { flex: 1 1 auto; min-width: 0; padding-top: var(--nw-space-1); }
-  .hint { position: absolute; top: var(--nw-space-4); left: var(--nw-space-4); z-index: 5; display: flex; align-items: flex-start; gap: var(--nw-space-2); max-width: calc(var(--nw-size-panel) * 0.8); padding: var(--nw-space-2) var(--nw-space-2) var(--nw-space-2) var(--nw-space-3); border: var(--nw-hairline) solid var(--nw-line-2); border-radius: var(--nw-radius-control); background: var(--nw-bg); }
+  .paletteToggle { position: absolute; top: var(--nw-space-4); left: var(--nw-space-4); z-index: 6; border-radius: var(--nw-radius-control); background: var(--nw-bg); box-shadow: var(--nw-shadow); }
+  .hint { position: absolute; top: var(--nw-space-4); left: calc(var(--nw-space-4) * 2 + var(--nw-control-h)); z-index: 5; display: flex; align-items: flex-start; gap: var(--nw-space-2); max-width: calc(var(--nw-size-panel) * 0.8); padding: var(--nw-space-2) var(--nw-space-2) var(--nw-space-2) var(--nw-space-3); border: var(--nw-hairline) solid var(--nw-line-2); border-radius: var(--nw-radius-control); background: var(--nw-bg); }
   .legend { position: absolute; bottom: var(--nw-space-4); left: var(--nw-space-4); z-index: 5; padding: var(--nw-space-1) var(--nw-space-3); border: var(--nw-hairline) solid var(--nw-line); border-radius: var(--nw-radius-control); background: var(--nw-bg); }
   .zoom { position: absolute; bottom: var(--nw-space-4); right: var(--nw-space-4); z-index: 5; }
   .name { display: inline-flex; align-items: center; gap: var(--nw-space-3); min-height: var(--nw-space-12); max-width: calc(var(--nw-size-pop-md) + var(--nw-space-10)); padding: 0 var(--nw-space-4) 0 var(--nw-space-3); border: var(--nw-hairline) solid var(--nw-control); border-radius: var(--nw-radius-control); background: transparent; color: var(--nw-fg); text-align: start; }
