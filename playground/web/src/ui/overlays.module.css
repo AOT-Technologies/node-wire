@@ -61,6 +61,21 @@
   .content[data-pinned="true"] { position: relative; width: 100%; max-height: none; }
   /* Overlays animate on open only (exit animations left Radix content blocking clicks). */
   .content[data-state="open"] { animation: var(--nw-anim-fade-in) var(--nw-dur-base) var(--nw-ease); }
+  /* Simplified: hover tooltip for cut-off combobox labels (fixed, so the list's overflow can't clip it). */
+  .tip {
+    position: fixed;
+    z-index: 101;
+    max-width: 22rem;
+    padding: var(--nw-space-1) var(--nw-space-3);
+    border-radius: var(--nw-radius-control);
+    background: var(--nw-inv-bg);
+    color: var(--nw-inv-fg);
+    font: var(--nw-role-code);
+    font-size: var(--nw-text-12);
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    box-shadow: var(--nw-shadow);
+  }
   .viewport { display: flex; flex-direction: column; }
 
   .item {

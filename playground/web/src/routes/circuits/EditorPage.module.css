@@ -22,11 +22,11 @@
     display: flex; align-items: center; justify-content: center;
     cursor: ns-resize; touch-action: none; outline: none;
   }
-  .resizer::before { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: transparent; transition: background 120ms; }
+  .resizer::before { content: ""; position: absolute; inset: calc(50% - var(--nw-focus-width) / 2) 0 auto; height: var(--nw-focus-width); background: transparent; transition: background 120ms; }
   .grip { position: relative; width: var(--nw-space-10); height: var(--nw-space-1); border-radius: var(--nw-radius-pill); background: var(--nw-line-2); transition: background 120ms, width 120ms; }
   .resizer:hover::before, .resizer:focus-visible::before, .resizer[data-dragging]::before { background: var(--nw-control); }
   .resizer:hover .grip, .resizer:focus-visible .grip, .resizer[data-dragging] .grip { width: var(--nw-space-12); background: var(--nw-fg-2); }
-  .resizer:focus-visible .grip { outline: var(--nw-focus-width) solid var(--nw-focus); outline-offset: 2px; }
+  .resizer:focus-visible .grip { outline: var(--nw-focus-width) solid var(--nw-focus); outline-offset: var(--nw-focus-offset); }
   .editor[data-panel="closed"] .runPanel { padding-bottom: 0; }
   .hintText { flex: 1 1 auto; min-width: 0; padding-top: var(--nw-space-1); }
   .paletteToggle { position: absolute; top: var(--nw-space-4); left: var(--nw-space-4); z-index: 6; border-radius: var(--nw-radius-control); background: var(--nw-bg); box-shadow: var(--nw-shadow); }

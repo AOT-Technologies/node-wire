@@ -159,6 +159,17 @@ describe('Combobox', () => {
     expect(screen.queryByRole('combobox', { name: 'Pick a value' })).toBeNull();
   });
 
+  it('shows the full-path tooltip on hover and clears it when the search changes', async () => {
+    const user = userEvent.setup();
+    const titled = items.map((i) => ({ ...i, title: i.value }));
+    render(<Combobox label="Pick" items={titled} onSelect={() => {}} trigger={<Button>Bind</Button>} />);
+    await user.click(screen.getByRole('button', { name: 'Bind' }));
+    await user.hover(await screen.findByRole('option', { name: /read\.output\.name/ }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('ctx.steps.read.name');
+    await user.type(screen.getByRole('combobox', { name: 'Pick' }), 'patient');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('shows the empty text when nothing matches', async () => {
     const user = userEvent.setup();
     render(<Combobox label="Pick" items={items} onSelect={() => {}} emptyText="Nothing matches." trigger={<Button>Bind</Button>} />);
