@@ -189,10 +189,11 @@ export function Combobox({
             className={css.cmdInput}
             placeholder={placeholder}
             autoFocus={!pinned}
-            {...(serverSide ? { value: search ?? '', onValueChange: onSearchChange } : {})}
+            {...(serverSide ? { value: search ?? '' } : {})}
+            onValueChange={(v) => { setTip(null); onSearchChange?.(v); }}
           />
         </div>
-        <Command.List className={css.cmdList}>
+        <Command.List className={css.cmdList} onScroll={() => setTip(null)}>
           <Command.Empty className={css.cmdEmpty}>{emptyText}</Command.Empty>
           {groups.map(([g, list], gi) => {
             const body = list.map((it) => (
