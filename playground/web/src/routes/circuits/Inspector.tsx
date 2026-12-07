@@ -253,7 +253,7 @@ function ConditionFields({ step, lookup }: { step: StepDef; lookup: ActionLookup
       {rules.map((r, i) => (
         <Stack key={i} gap={2}>
           <Inline justify="between"><Text role="label" as="span">Rule {i + 1}</Text><IconButton icon="trash" size="sm" label={`Remove rule ${i + 1}`} onClick={() => set(rules.filter((_, j) => j !== i))} /></Inline>
-          <Combobox label={`Value for rule ${i + 1}`} placeholder="Search ctx paths" items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type }))}
+          <Combobox label={`Value for rule ${i + 1}`} placeholder="Search ctx paths" items={options.map((o) => ({ value: o.path, label: <code>{o.path}</code>, group: o.group, hint: o.type, title: o.path }))}
             onSelect={(p) => set(rules.map((x, j) => (j === i ? { ...x, left: p } : x)))}
             trigger={<Button variant="outline" size="sm" full iconRight="braces">{r.left || 'Pick a value from context'}</Button>} />
           <Select label="Operator" hideLabel size="sm" value={r.op} onValueChange={(op) => set(rules.map((x, j) => (j === i ? { ...x, op: op as CondOp } : x)))}
