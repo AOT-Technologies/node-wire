@@ -1,0 +1,38 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer components {
+  .actions { display: inline-flex; align-items: center; gap: var(--nw-space-1); }
+  .tree { white-space: pre; }
+  /* Every line reserves a toggle-sized gutter so keys line up whether or not the line is collapsible. */
+  .line { position: relative; padding-left: calc(var(--depth, 0) * 2ch + 2ch); }
+  .toggle {
+    position: absolute;
+    left: calc(var(--depth, 0) * 2ch);
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2ch;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--nw-muted);
+    cursor: pointer;
+  }
+  .toggle:hover { color: var(--nw-fg); }
+  .summary {
+    padding: 0 var(--nw-space-1);
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: var(--nw-muted);
+    cursor: pointer;
+  }
+  .summary:hover { color: var(--nw-fg); text-decoration: underline; }
+  .key { color: var(--nw-fg); font-weight: 600; }
+  .index { color: var(--nw-muted); }
+  .str { color: var(--nw-ok); }
+  .num { color: var(--nw-run); }
+  .lit { color: var(--nw-muted); font-style: italic; }
+}

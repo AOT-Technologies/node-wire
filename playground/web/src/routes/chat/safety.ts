@@ -3,7 +3,7 @@
 // Render-side safety for chat content, checked before anything is parsed or previewed:
 // size and depth limits, a scan of HTML/SVG for active code, a sanitiser for HTML previews, and the
 // image policy for Markdown. The server scans tool outputs and attachments for prompt injection
-// (playground/api/content_safety.py); its findings arrive as `safety` on tool calls and files.
+// (playground/engine/content_safety.py); its findings arrive as `safety` on tool calls and files.
 import type { SafetyFinding } from '../../lib/types';
 
 /** Larger content is shown as plain, collapsed text: never parsed into a tree or table, never previewed. */

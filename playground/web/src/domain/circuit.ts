@@ -30,8 +30,10 @@ export function templatePaths(t: string): string[] {
 }
 /** The ctx paths an expression reads, cut to the step or trigger input (mirrors expression_refs). */
 export function expressionRefs(expr: string): string[] {
-  return [...expr.matchAll(/\bctx\.(steps\.[A-Za-z0-9_]+|trigger\.[A-Za-z0-9_]+|tenant)\b/g)].map((m) => `ctx.${m[1]}`);
+  return [...expr.matchAll(/\bctx\.(steps\.[A-Za-z0-9_]+|trigger\.[A-Za-z0-9_]+|tenant|error)\b/g)].map((m) => `ctx.${m[1]}`);
 }
+/** `ctx.error` (the run's latest failure) or a path inside it. */
+export const isErrorPath = (path: string) => path === 'ctx.error' || path.startsWith('ctx.error.') || path.startsWith('ctx.error[');
 export function valueRefs(v: Value): string[] {
   if (isRef(v)) return [v.$ref];
   if (isTemplate(v)) return templatePaths(v.$template);
@@ -43,6 +45,7 @@ export function stepRefs(s: StepDef): { field: string; path: string }[] {
   for (const [k, v] of Object.entries(s.inputs ?? {})) for (const p of valueRefs(v)) out.push({ field: k, path: p });
   for (const [k, v] of Object.entries(s.fields ?? {})) for (const p of valueRefs(v)) out.push({ field: k, path: p });
   (s.rules ?? []).forEach((r, i) => { if (r.left) out.push({ field: `rule ${i + 1}`, path: r.left }); });
+  if (s.prompt) for (const p of templatePaths(s.prompt)) out.push({ field: 'prompt', path: p });
   return out;
 }
 
@@ -69,6 +72,29 @@ export function fromFlow(nodes: StepNode[], edges: StepEdge[]): CircuitDef {
   };
 }
 
+/** JSON with sorted object keys, so two equal values always give the same string. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const entries = Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${stableJson(x)}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/**
+ * What a run depends on: trigger, steps and edges, ignoring layout and the order steps and edges
+ * were added in. Two definitions with the same key run the same way.
+ */
+export function logicKey(def: CircuitDef): string {
+  const byId = <T,>(xs: T[], id: (x: T) => string) => [...xs].sort((a, b) => (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0));
+  return stableJson({
+    trigger: def.trigger,
+    steps: byId(def.steps, (s) => s.id),
+    edges: byId(def.edges, (e) => `${e.from}\u0000${e.port}\u0000${e.to}`),
+  });
+}
+
 // ---- graph ------------------------------------------------------------------------------
 type E = { source: string; target: string; sourceHandle?: string | null };
 export const incoming = <T extends E>(edges: T[], id: string) => edges.filter((e) => e.target === id);
@@ -84,6 +110,18 @@ export function descendants(edges: E[], id: string): Set<string> {
   while (stack.length) { const cur = stack.pop()!; for (const e of edges) if (e.source === cur && !out.has(e.target)) { out.add(e.target); stack.push(e.target); } }
   return out;
 }
+/** Steps a failure can lead to: each error edge's target and everything after it (mirrors engine Graph.after_error). */
+export function afterError(edges: E[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of edges) {
+    if (e.sourceHandle !== 'error' || out.has(e.target)) continue;
+    out.add(e.target);
+    for (const d of descendants(edges, e.target)) out.add(d);
+  }
+  return out;
+}
+/** What `ctx.error` holds: the failed step's id plus its node-wire error. */
+export const ERROR_FIELDS = ['step', 'code', 'category', 'message', 'vendor_code'] as const;
 /** The editor refuses an edge that would create a cycle (or a self-loop). */
 export const wouldCycle = (edges: E[], source: string, target: string) => source === target || descendants(edges, target).has(source);
 
@@ -158,6 +196,7 @@ function renameInStep(s: StepDef, from: string, to: string): StepDef {
     ...(s.inputs ? { inputs: map(s.inputs) } : {}),
     ...(s.fields ? { fields: map(s.fields) } : {}),
     ...(s.rules ? { rules: s.rules.map((r) => ({ ...r, left: renamePath(r.left ?? '', from, to) })) } : {}),
+    ...(s.prompt ? { prompt: renamePath(s.prompt, from, to) } : {}),
   };
 }
 
@@ -183,14 +222,18 @@ export interface ActionInfo { inputs: FieldInfo[]; outputs: FieldInfo[] }
 export type ActionLookup = (connectorId: string, action: string) => ActionInfo | undefined;
 export interface CtxOption { path: string; type: string; group: string }
 
-export const LLM_ACTIONS: Record<string, ActionInfo> = {
-  summarize: { inputs: [{ key: 'text', type: 'any', required: true }, { key: 'max_lines', type: 'number' }], outputs: [{ key: 'summary', type: 'string' }] },
-  extract: { inputs: [{ key: 'text', type: 'any', required: true }, { key: 'schema', type: 'object', required: true }], outputs: [{ key: 'data', type: 'object' }] },
+/** What one circuit may hold (mirrors engine.model.LIMITS): the server refuses saves over these. */
+export const LIMITS = { title: 120, prompt: 8_000, string: 20_000, expression: 10_000 } as const;
+
+/** An LLM step's output: the reply as text, or parsed from JSON. */
+export const LLM_REPLIES: Record<'text' | 'json', ActionInfo> = {
+  text: { inputs: [], outputs: [{ key: 'text', type: 'string' }] },
+  json: { inputs: [], outputs: [{ key: 'data', type: 'any' }] },
 };
 
 export function actionInfo(s: StepDef | null, lookup: ActionLookup): ActionInfo | undefined {
   if (!s) return undefined;
-  if (s.kind === 'llm') return LLM_ACTIONS[s.action ?? 'summarize'];
+  if (s.kind === 'llm') return LLM_REPLIES[s.reply === 'json' ? 'json' : 'text'];
   if (s.kind === 'connector' && s.connector_id && s.action) return lookup(s.connector_id, s.action);
   return undefined;
 }
@@ -211,6 +254,7 @@ export function typeMismatch(inputType: string, sourceType: string): boolean {
 export function ctxOptions(nodes: StepNode[], edges: StepEdge[], id: string, lookup: ActionLookup): CtxOption[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const out: CtxOption[] = [{ path: 'ctx.tenant', type: 'string', group: 'Run' }];
+  if (afterError(edges).has(id)) for (const k of ERROR_FIELDS) out.push({ path: `ctx.error.${k}`, type: 'string', group: 'Error' });
   const ups = ancestors(edges, id);
   for (const uid of topoOrder(nodes, edges).filter((x) => ups.has(x))) {
     const n = byId.get(uid);
@@ -237,6 +281,7 @@ export function ctxOptions(nodes: StepNode[], edges: StepEdge[], id: string, loo
 
 export function resolveType(nodes: StepNode[], path: string, lookup: ActionLookup): string | null {
   if (path === 'ctx.tenant') return 'string';
+  if (isErrorPath(path)) return path === 'ctx.error' ? 'object' : 'string';
   const trig = /^ctx\.trigger\.([^.[]+)$/.exec(path);
   if (trig) return nodes.find((n) => n.id === TRIGGER)?.data.inputs?.find((i) => i.key === trig[1])?.type ?? 'string';
   const m = /^ctx\.steps\.([^.]+)\.(output|result|status|error)(?:\.([^.[]+))?$/.exec(path);
@@ -264,6 +309,7 @@ export const HARD: WarnKind[] = ['title', 'config', 'setup', 'inputs', 'action',
 
 export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnContext): Record<string, Warning[]> {
   const out: Record<string, Warning[]> = {};
+  const handlers = afterError(edges);
   for (const n of nodes) {
     const s = n.data.step;
     if (!s) continue;
@@ -278,6 +324,7 @@ export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnC
       else if (s.config && s.config !== TENANT_DEFAULT && !have.includes(s.config)) w.push({ kind: 'config', text: `config missing: ${s.config}` });
       if (!s.action) w.push({ kind: 'action', text: 'choose an action' });
     }
+    if (s.kind === 'llm' && !s.prompt?.trim()) w.push({ kind: 'action', text: 'write a prompt' });
     const info = actionInfo(s, ctx.lookup);
     const ups = ancestors(edges, n.id);
     if (info) {
@@ -287,6 +334,7 @@ export function computeWarnings(nodes: StepNode[], edges: StepEdge[], ctx: WarnC
     for (const { field, path } of stepRefs(s)) {
       const target = refStep(path);
       if (target && !ups.has(target)) { w.push({ kind: 'ref', field, text: `${field}: ${target} is not upstream` }); continue; }
+      if (isErrorPath(path) && !handlers.has(n.id)) { w.push({ kind: 'ref', field, text: `${field}: no error output leads here` }); continue; }
       const input = info?.inputs.find((i) => i.key === field);
       const t = resolveType(nodes, path, ctx.lookup);
       if (input && t && typeMismatch(input.type, t)) w.push({ kind: 'type', field, text: `${field} expects ${input.type}, gets ${t}` });
@@ -303,6 +351,6 @@ export const configWarnCount = (w: Record<string, Warning[]>) => Object.values(w
 
 /** What makes a step "unchanged" for retry reuse (mirrors engine.model.signature). */
 export function signature(s: StepDef): string {
-  const { kind, connector_id, action, config, inputs, model, rules, match, fields } = s;
-  return JSON.stringify([kind, connector_id, action, config, inputs, model, rules, match, fields]);
+  const { kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply, schema } = s;
+  return JSON.stringify([kind, connector_id, action, config, inputs, model, rules, match, fields, prompt, reply, schema]);
 }

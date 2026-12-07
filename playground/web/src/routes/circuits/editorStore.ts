@@ -112,7 +112,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     const ids = new Set(nodes.map((n) => n.id));
     // Every step starts with a unique title; its id is that title in snake_case.
     const base = spec.kind === 'connector' ? humanise(spec.action ?? spec.connector_id)
-      : spec.kind === 'condition' ? 'Condition' : spec.kind === 'transform' ? 'Transform' : 'Summarize';
+      : spec.kind === 'condition' ? 'Condition' : spec.kind === 'transform' ? 'Transform' : 'Ask AI';
     const title = uniqueTitle(base, ids);
     const id = titleId(title);
     let step: StepDef;
@@ -123,7 +123,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     } else if (spec.kind === 'transform') {
       step = { id, kind: 'transform', title, fields: { value: '' } };
     } else {
-      step = { id, kind: 'llm', title, action: 'summarize', model: DEFAULT_LLM_MODEL, inputs: {}, on_error: 'stop' };
+      step = { id, kind: 'llm', title, model: DEFAULT_LLM_MODEL, prompt: '', reply: 'text', on_error: 'stop' };
     }
     const lowest = nodes.reduce((m, n) => Math.max(m, n.position.y), 0);
     const n: StepNode = { id: step.id, type: 'step', position: position ?? { x: 240, y: lowest + NODE_H + 60 }, data: { step }, selected: true };

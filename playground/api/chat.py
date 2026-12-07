@@ -20,7 +20,7 @@ import time
 from collections import OrderedDict
 from typing import Any
 
-from playground.api import content_safety
+from playground.engine import content_safety
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import PLAYGROUND_BUSY, PlaygroundError, not_found, validation
 from playground.engine.actions import error_view

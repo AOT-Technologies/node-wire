@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 @layer components {
   .wrap { position: relative; }
-  .h.h { width: var(--nw-space-3); height: var(--nw-space-3); min-width: 0; min-height: 0; border-radius: var(--nw-radius-round); border: var(--nw-control-border) solid var(--nw-muted); background: var(--nw-muted); }
+  .h.h { z-index: 1; width: var(--nw-space-3); height: var(--nw-space-3); min-width: 0; min-height: 0; border-radius: var(--nw-radius-round); border: var(--nw-control-border) solid var(--nw-muted); background: var(--nw-muted); }
   .h.h[data-handlepos="top"] { background: var(--nw-bg); }
   .h.h[data-port="true"] { left: 30%; }
   .h.h[data-port="false"] { left: 70%; background: var(--nw-bg); }

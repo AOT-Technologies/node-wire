@@ -97,7 +97,7 @@
             "$ref": "ctx.steps.encounters.output.resources"
           },
           "documents_error": {
-            "$ref": "ctx.steps.documents.error.code"
+            "$ref": "ctx.error.code"
           }
         }
       }

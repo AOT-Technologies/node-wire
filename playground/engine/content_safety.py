@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-"""Chat content safety: find prompt injection, hidden text, active code and exfiltration patterns
-in untrusted text (tool outputs, attached files) before the model reads it or the browser renders it.
+"""Content safety: find prompt injection, hidden text, active code and exfiltration patterns in
+untrusted text (chat tool outputs and attached files, a circuit LLM step's run context and reply)
+before a model reads it or the browser renders it.
 
 Detection is heuristic, so it never blocks on its own: findings are recorded on the tool call or
 attachment and shown in the chat, and the model gets the content fenced as untrusted data with a

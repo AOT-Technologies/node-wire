@@ -9,6 +9,7 @@ import { NODE_W, type StepEdge, type StepNode } from '../domain/circuit';
 import { useEditor, type NewStep } from '../routes/circuits/editorStore';
 import { StepNodeComponent } from './StepNode';
 import { StepEdgeComponent } from './StepEdge';
+import { ClickConnectionLine } from './ClickConnectionLine';
 
 const nodeTypes = { step: StepNodeComponent };
 const edgeTypes = { step: StepEdgeComponent };
@@ -90,6 +91,7 @@ export function Canvas({ children, readOnly, onNodeClick }: { children?: ReactNo
       aria-label="Circuit canvas"
     >
       <Background gap={20} size={1} />
+      {!readOnly && <ClickConnectionLine />}
       {children}
     </ReactFlow>
   );

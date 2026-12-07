@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from playground.api import content_safety as cs
+from playground.engine import content_safety as cs
 
 
 def labels(text: str) -> set[str]:
