@@ -17,6 +17,8 @@ const proOptions = { hideAttribution: true };
 const deleteKeys = ['Delete', 'Backspace'];
 // Room for the overlays: the hint card (top left) and the legend + zoom bar (bottom).
 const fitOpts = { padding: { top: '120px', bottom: '80px', x: '48px' }, maxZoom: 1 } as const;
+/** How long after mount layout changes still refit the graph (the page settling, not the user). */
+const SETTLE_MS = 600;
 export const PALETTE_MIME = 'application/x-nw-step';
 
 export function Canvas({ children, readOnly, onNodeClick }: { children?: ReactNode; readOnly?: boolean; onNodeClick?: (id: string) => void }) {
@@ -30,19 +32,30 @@ export function Canvas({ children, readOnly, onNodeClick }: { children?: ReactNo
   const wrap = useRef<HTMLDivElement>(null);
   const userMoved = useRef(false);
 
-  // The canvas settles its size after mount (run panel, inspector): keep the graph fitted to the
-  // final size until the user pans or zooms.
+  // The canvas settles its size right after mount (run panel, inspector, top bar): keep the graph
+  // fitted to that size until it settles or the user pans/zooms. After that, a layout change (palette
+  // hidden, run panel resized, top bar wrapping) never refits or rescales: the viewport shifts by
+  // however far the canvas's top-left corner moved, so the graph stays put on screen.
   useEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let id = 0;
+    let settled = false;
+    const settle = setTimeout(() => { settled = true; }, SETTLE_MS);
+    let prev = el.getBoundingClientRect();
     const ro = new ResizeObserver(() => {
-      if (userMoved.current) return;
+      const box = el.getBoundingClientRect();
+      const dx = box.left - prev.left;
+      const dy = box.top - prev.top;
+      prev = box;
       cancelAnimationFrame(id);
-      id = requestAnimationFrame(() => rf.fitView(fitOpts));
+      if (!settled && !userMoved.current) { id = requestAnimationFrame(() => rf.fitView(fitOpts)); return; }
+      if (dx === 0 && dy === 0) return;
+      const vp = rf.getViewport();
+      rf.setViewport({ x: vp.x - dx, y: vp.y - dy, zoom: vp.zoom });
     });
     ro.observe(el);
-    return () => { cancelAnimationFrame(id); ro.disconnect(); };
+    return () => { clearTimeout(settle); cancelAnimationFrame(id); ro.disconnect(); };
   }, [rf]);
 
   useEffect(() => {
