@@ -20,7 +20,7 @@ from opentelemetry.sdk.resources import Resource
 
 # Simplified: SDK 1.46 renamed sdk._logs to sdk.logs and moved LoggingHandler to
 # opentelemetry-instrumentation-logging; keep the old imports for older SDKs.
-try:
+try:  # pragma: no cover - which branch runs depends on the installed SDK version
     from opentelemetry.sdk.logs import LoggerProvider
     from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.logs.export import LogRecordExporter as LogExporter
