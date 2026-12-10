@@ -55,3 +55,13 @@ def read_gate(report: Path) -> dict[str, Any] | None:
 def ai_workdir(job_id: str) -> Path:
     """Claude's work folder lives outside the repo, so no repo instructions or skills load."""
     return Path(tempfile.gettempdir()) / "nw-playground-ai" / job_id
+
+
+def read_repairs(report: Path) -> list[dict[str, Any]]:
+    """What the generator repaired in the spec (``report.json`` → ``repairs``), or ``[]``."""
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    repairs = data.get("repairs") if isinstance(data, dict) else None
+    return [r for r in repairs if isinstance(r, dict)] if isinstance(repairs, list) else []

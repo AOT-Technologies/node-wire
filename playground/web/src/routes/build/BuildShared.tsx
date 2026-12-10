@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  AlertDialog, Button, Callout, Card, CheckboxRow, Chip, CodeBlock, Icon, Inline, KeyValue, LinkButton, LiveLog, Stack, StatusIcon, Text, TextLink,
+  AlertDialog, Button, Callout, Card, CheckboxRow, Chip, CodeBlock, Disclosure, Icon, Inline, KeyValue, LinkButton, LiveLog, Stack, StatusIcon, Text, TextLink,
   type RunStatus,
 } from '../../ui';
 import { API, ApiError, post } from '../../lib/api';
@@ -18,6 +18,28 @@ export function ErrorNote({ error }: { error: Error | null }) {
   if (!error) return null;
   const trace = error instanceof ApiError && error.traceId ? ` (trace ${error.traceId})` : '';
   return <Callout kind="error" title="That didn't work">{error.message}{trace}</Callout>;
+}
+
+/** Spec defects the generator fixed so no operation was lost; the spec the user gave is unchanged. */
+export function SpecRepairs({ repairs }: { repairs?: BuildView['repairs'] }) {
+  const list = (repairs ?? []).filter((r) => r.rule !== 'more');
+  if (!list.length) return null;
+  const more = (repairs ?? []).find((r) => r.rule === 'more')?.more ?? 0;
+  return (
+    <Callout kind="info" title={`${plural(list.length + more, 'spec defect')} repaired`}>
+      <Stack gap={2}>
+        <Text role="small">The generator fixed these so no operation was lost. Your spec file is unchanged.</Text>
+        <Disclosure summary="What changed">
+          <Stack gap={1}>
+            {list.slice(0, 50).map((r, i) => (
+              <Text key={i} role="small"><Text role="code" as="span">{r.where || r.rule}</Text>{r.reason ? `: ${r.reason}` : ''}</Text>
+            ))}
+            {list.length > 50 && <Text role="caption" tone="muted">…and {list.length - 50 + more} more in report.json.</Text>}
+          </Stack>
+        </Disclosure>
+      </Stack>
+    </Callout>
+  );
 }
 
 type CheckRow = {

@@ -15,7 +15,7 @@ import {
   AI_RETRY_STEP, AI_STEPS, BUILD_MAX, MAX_LINKS, RESOURCE_MAX, aiStageIndex, allows, checklistState, connectorIdError, costText, fileToBase64, isRetryable, secondsText,
   type BuildView,
 } from './buildModel';
-import { ChecksPanel, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, discardJob } from './BuildShared';
+import { ChecksPanel, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, SpecRepairs, discardJob } from './BuildShared';
 import { useAct, useBuildJob } from './useBuildJob';
 import css from './Build.module.css';
 
@@ -570,6 +570,7 @@ function BuildPanel({ job, marks, busy, onCancel, onTest, onActions }: {
             </Stack>
           </Stack>
         </Card>
+        <SpecRepairs repairs={job.repairs} />
         {job.summary && (
           <Card padding="lg">
             <Stack gap={3}>

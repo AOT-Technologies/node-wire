@@ -28,7 +28,7 @@ from typing import Any
 
 from node_wire_runtime.log_sanitization import single_line
 from playground.api import build_flow, claude_harness
-from playground.api.build_cmds import read_gate, uv_argv
+from playground.api.build_cmds import read_gate, read_repairs, uv_argv
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
     PLAYGROUND_BUSY,
@@ -206,6 +206,7 @@ class BuildService:
             "checks": [],
             "not_checked": [],
             "gate": None,
+            "repairs": [],
             "checks_passed": None,
             "publish": None,
             "error": None,
@@ -433,6 +434,7 @@ class BuildService:
                 "checks": [],
                 "not_checked": [],
                 "gate": None,
+                "repairs": [],
                 "checks_passed": None,
                 "error": None,
                 "command": None,
@@ -530,7 +532,9 @@ class BuildService:
         await self.save(job)  # the edit record must survive for Discard
         actions = await self._actions(job_id, cid, None)
         job = await self.load(job_id)
-        job["state"]["gate"] = read_gate(REPO / "packages" / "connectors" / cid / "report.json")
+        report = REPO / "packages" / "connectors" / cid / "report.json"
+        job["state"]["gate"] = read_gate(report)
+        job["state"]["repairs"] = read_repairs(report)
         job["state"]["actions"] = actions
         await self._finish_step(job, ok=job_id not in self._cancelling)
 

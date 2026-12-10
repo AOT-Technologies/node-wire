@@ -13,7 +13,7 @@ import {
   CLI_STEPS, DOCS_BASE, PROFILE_RE, SPEC_MAX, cliStageIndex, commandLines, connectorIdError, effectiveOptions, elapsedText, existingFromDetails,
   exposeCommand, methodCounts, normaliseRule, previewGenAll, type BuildOptions, type BuildView,
 } from './buildModel';
-import { ChecksPanel, DiscardButton, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, discardJob } from './BuildShared';
+import { ChecksPanel, DiscardButton, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, SpecRepairs, discardJob } from './BuildShared';
 import { useAct, useBuildJob } from './useBuildJob';
 import css from './Build.module.css';
 
@@ -265,6 +265,7 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
         {job?.error && job.stage === 'generate' && (
           <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'gen-all failed'}>{job.error}</Callout>
         )}
+        {builtOk && <SpecRepairs repairs={job.repairs} />}
         {builtOk ? (
           <Callout kind="ready" action={<Button variant="primary" size="sm" iconRight="arrow-right" onClick={onNext}>Choose actions</Button>}>
             <Text role="code" as="span">{job.connector_id}</Text> is built with {plural(job.actions.length, 'action')}.{' '}

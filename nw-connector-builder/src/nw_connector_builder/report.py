@@ -14,6 +14,9 @@ from nw_connector_builder import __version__
 from nw_connector_builder.derive.operations import DeriveResult
 
 
+MAX_REPAIRS = 500  # a huge spec can carry thousands; the report keeps the first ones and a count
+
+
 def build_report(
     *,
     connector_id: str,
@@ -33,6 +36,14 @@ def build_report(
         "error": error,
     }
     report: dict[str, Any] = {"summary": summary}
+    repairs = list(meta.get("repairs") or [])
+    if "input_operations" in meta:
+        summary["input_operations"] = meta["input_operations"]
+    if repairs:
+        summary["repaired"] = len(repairs)
+        report["repairs"] = repairs[:MAX_REPAIRS]
+        if len(repairs) > MAX_REPAIRS:
+            report["repairs"].append({"rule": "more", "more": len(repairs) - MAX_REPAIRS})
 
     if result is not None:
         summary.update(
@@ -114,6 +125,10 @@ def print_report(report: dict[str, Any]) -> None:
         )
         if s.get("coverage_warning"):
             print("  WARNING: usable operations < 50% of document operations")
+    if s.get("repaired"):
+        print(f"  repaired: {s['repaired']} spec defect(s) fixed so the validator accepts it")
+    for r in report.get("repairs") or []:
+        print(f"    ~ {r.get('rule')} {r.get('where') or ''}: {r.get('reason') or r.get('more')}")
     for a in report.get("generated_actions") or []:
         print(f"    + {a['method']} {a['path']} → {a['name']}")
     for d in report.get("skipped") or []:

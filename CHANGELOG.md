@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`nw-connector-builder` repairs three spec defects that used to fail a build or drop operations** (Tier 1): `externalDocs`
+  inside `info`, a response with no `description`, and a path parameter that is not in the URL. Each repair is listed under
+  `repairs` in `report.json` (with `summary.repaired` and `summary.input_operations`), printed by the builder and `nw gen-all`,
+  and shown on the playground's Build a connector and Build with AI screens. A spec the validator already accepts is not
+  touched. The draft-4 and default repairs are listed there too.
+- **`nw-connector-builder` also repairs guessed defects** (Tier 2), on by default and marked `tier: 2` with `(guess)` in the
+  reason: a path parameter renamed to match its URL variable (`{companyNumber}` vs `company_number`), Swagger 1.2 `paramType` /
+  `title`, `type: list`, an unknown parameter `type`, and unknown schema keywords (removed). The real Companies House spec
+  generates 33 of 34 operations instead of 27. Regenerating such a spec adds actions, which can leave an `expose/<id>/` profile stale.
 - **`node-wire-salesforce`** now has **150 actions**: the 8 lead and contact actions plus 142 for the REST API and Bulk API 2.0,
   written against API v68.0 (Winter '27). `api_version` can be set in `connectors.yaml` (default `v68.0`; it was a fixed `v58.0`).
   Four exposure profiles are in `expose/salesforce/`: `salesforce-readonly`, `salesforce-records`, `salesforce-leads-contacts`
@@ -56,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Generated models no longer cap `maxItems` / `maxLength` at 100 000 or more** (it was only `2147483647`). A bound that large
+  limits nothing, and the generated model tests build a value that long, which could hang or exhaust memory in the gate. The
+  build report notes the fields affected. Regenerating a connector whose spec has such a bound drops that one `max_length`.
 - **Breaking: `NW_API_KEYS_FILE` hashes are now scrypt.** Each entry's `hash` is `scrypt$` + 64 hex characters from
   `node_wire_runtime.caller_identity.hash_api_key(key)`; a plain SHA-256 hash fails startup naming the entry. Re-hash existing
   keys (the keys themselves do not change). The hash of each recently presented token is cached, so scrypt runs once per

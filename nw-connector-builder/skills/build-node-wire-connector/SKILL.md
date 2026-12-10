@@ -77,6 +77,8 @@ The only command you may run is `./check-spec`: a check-only generator run on
    taken from the samples, the auth scheme as a `securityScheme`.
 3. Run `./check-spec`. Read `report.json`: `gate.ok` must be true. If it isn't, or operations
    were soft-dropped, fix the spec and run it again. Stop after 5 attempts with `FAILED: <reason>`.
+   Entries under `repairs` are fixes the generator made itself: don't hand-edit those spots or treat
+   them as failures.
 4. Write `build-summary.md`: what the connector covers, the auth it expects (the secret name from
    `report.json`), decisions you made, and a **Left out** section listing every operation you
    didn't include or were asked to remove, with the reason.
