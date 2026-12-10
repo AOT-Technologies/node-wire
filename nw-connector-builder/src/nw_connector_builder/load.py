@@ -21,11 +21,7 @@ from nw_connector_builder.normalize_v2 import (
     normalize_swagger2_to_openapi3,
     sanitize_draft4_schemas,
 )
-from nw_connector_builder.refs import (
-    collect_remote_refs,
-    resolve_local_refs,
-    rewrite_localhost_refs,
-)
+from nw_connector_builder.refs import collect_remote_refs, resolve_local_refs
 from nw_connector_builder.repair import Repair, count_operations, repair_document
 
 logger = logging.getLogger(__name__)
@@ -708,20 +704,6 @@ def load_openapi_document(
     content_hash = hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
     repair_log: dict[str, Any] = {}
-    # Before normalizing: a Swagger 2.0 ``#/definitions/…`` target only exists in the raw document.
-    local_refs = rewrite_localhost_refs(doc)
-    if local_refs:
-        repair_log["repairs"] = [
-            Repair(
-                "localhost-ref",
-                "/",
-                local_refs[:20],
-                None,
-                f"{len(local_refs)} $ref(s) to a localhost URL now point into this document (guess)",
-                tier=2,
-            )
-        ]
-
     if version == "2.0":
         logger.info("Normalizing Swagger 2.0 → OpenAPI 3.0")
         doc = normalize_swagger2_to_openapi3(doc, source_url=origin if from_url else None)

@@ -8,10 +8,8 @@ import copy
 import json
 from pathlib import Path
 
-import pytest
-
 from nw_connector_builder.derive import derive_operations
-from nw_connector_builder.load import SpecLoadError, load_openapi_document
+from nw_connector_builder.load import load_openapi_document
 from nw_connector_builder.pipeline import run_build
 from nw_connector_builder.report import MAX_REPAIRS, build_report
 from nw_connector_builder.repair import count_operations, repair_document
@@ -258,43 +256,3 @@ def test_unknown_schema_keywords_are_only_removed_from_3_0_documents() -> None:
 
     assert [r.rule for r in repair_document(spec("3.0.3"))] == ["unknown-schema-keyword"]
     assert repair_document(spec("3.1.0")) == []
-
-
-LOCALHOST = """swagger: '2.0'
-info: {title: Merged, version: '1'}
-host: api.example
-schemes: [https]
-paths:
-  /items:
-    get:
-      operationId: items
-      responses:
-        '200':
-          description: ok
-          schema: {$ref: '%s'}
-definitions:
-  Item: {type: object, properties: {id: {type: string}}}
-"""
-
-
-def test_a_localhost_ref_into_the_same_document_is_pointed_at_it(tmp_path: Path) -> None:
-    doc, meta = _load(tmp_path, LOCALHOST % "http://127.0.0.1:10000/items.json#/definitions/Item")
-
-    (repair,) = meta["repairs"]
-    assert (repair["rule"], repair["tier"]) == ("localhost-ref", 2)
-    assert repair["before"] == ["http://127.0.0.1:10000/items.json#/definitions/Item"]
-    result = derive_operations(doc, connector_id="merged")
-    assert (len(result.actions), result.drops) == (1, [])
-
-
-@pytest.mark.parametrize(
-    "ref",
-    [
-        "https://evil.example/items.json#/definitions/Item",  # not a local host
-        "http://localhost:1/items.json#/definitions/Nope",  # nothing to point at
-        "http://localhost:1/items.json",  # a whole file, not a pointer
-    ],
-)
-def test_other_remote_refs_are_still_refused(tmp_path: Path, ref: str) -> None:
-    with pytest.raises(SpecLoadError, match="Remote"):
-        _load(tmp_path, LOCALHOST % ref)

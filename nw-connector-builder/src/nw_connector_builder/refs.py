@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
 
 
 def _is_remote_ref(ref: str, *, from_url: bool) -> bool:
@@ -45,49 +45,6 @@ def assert_no_remote_refs(doc: dict[str, Any], *, from_url: bool) -> None:
     remotes = collect_remote_refs(doc, from_url=from_url)
     if remotes:
         raise ValueError(f"remote $ref rejected: {remotes}")
-
-
-def _has_pointer(doc: Any, pointer: str) -> bool:
-    node = doc
-    for part in unquote(pointer).split("/")[1:]:
-        part = part.replace("~1", "/").replace("~0", "~")
-        if isinstance(node, dict) and part in node:
-            node = node[part]
-        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-            node = node[int(part)]
-        else:
-            return False
-    return True
-
-
-def rewrite_localhost_refs(doc: Any) -> list[str]:
-    """Point ``$ref``s to ``http://localhost:…/file.json#/x`` at ``#/x`` in this document.
-
-    A spec split into files and run locally keeps those URLs after merging. Only a literal
-    ``localhost`` / ``127.0.0.1`` / ``[::1]`` host whose ``#/…`` target exists in this document
-    is rewritten; nothing is fetched, and every other remote ``$ref`` stays refused. Returns the
-    original refs that were rewritten.
-    """
-    changed: list[str] = []
-    stack = [doc]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            ref = node.get("$ref")
-            if isinstance(ref, str):
-                url = urlparse(ref)
-                if (
-                    url.scheme in {"http", "https"}
-                    and url.hostname in {"localhost", "127.0.0.1", "::1"}
-                    and url.fragment.startswith("/")
-                    and _has_pointer(doc, url.fragment)
-                ):
-                    node["$ref"] = "#" + url.fragment
-                    changed.append(ref)
-            stack.extend(node.values())
-        elif isinstance(node, list):
-            stack.extend(node)
-    return changed
 
 
 class _NotLocal(Exception):
