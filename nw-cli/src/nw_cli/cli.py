@@ -273,7 +273,7 @@ def _build_connector(
         )
     if summary.get("repaired"):
         progress.log(
-            f"{summary['repaired']} spec defect(s) repaired so no operation was lost "
+            f"{summary['repaired']} spec fix(es) applied to the spec "
             f"(see 'repairs' in packages/connectors/{connector_id}/report.json)"
         )
     if summary.get("coverage_warning"):

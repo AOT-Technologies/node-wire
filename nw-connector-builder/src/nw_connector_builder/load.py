@@ -551,8 +551,8 @@ def resolve_and_validate(
                 )
             )
         if not pre_valid:
-            # Simplified: only a spec the validator already rejected is repaired, so a valid
-            # spec always builds exactly as written.
+            # Simplified: the defect repairs below run only on a spec the validator already
+            # rejected. (The draft-4 and default fixes above run on every spec.)
             tier1 = repair_document(resolved)
             if tier1:
                 logger.warning("Repaired %d spec defect(s) so the validator accepts it", len(tier1))
