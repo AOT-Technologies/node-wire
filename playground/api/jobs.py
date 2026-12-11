@@ -81,6 +81,9 @@ class JobRunner:
                     "PYTHONUTF8": "1",
                 },
                 stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
+                # Simplified: the default 64 KiB line limit breaks on one JSON line (971 actions
+                # are ~180 KB); 4 MiB covers ~20,000 actions and still bounds a runaway line.
+                limit=4 * 1024 * 1024,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 start_new_session=True,
