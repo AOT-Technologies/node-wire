@@ -28,6 +28,49 @@ def strip_ansi(text: str) -> str:
     return ANSI.sub("", text)
 
 
+# What a build subprocess inherits in deployed mode. A build runs a generator and the tests it
+# wrote from a user-supplied spec, so it gets the basics to find uv, Python and the network,
+# and no server secret: no master-key-derived runtime key, no provider or connector credentials.
+_CHILD_ENV_EXACT = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "VIRTUAL_ENV",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+    }
+)
+_CHILD_ENV_PREFIXES = ("LC_", "UV_", "XDG_")
+
+
+def child_base_env() -> dict[str, str]:
+    """The environment a build subprocess starts from (before the job's own ``env``)."""
+    from playground import mode
+
+    if not mode.is_deployed():
+        return dict(os.environ)
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k in _CHILD_ENV_EXACT or k.startswith(_CHILD_ENV_PREFIXES)
+    }
+
+
 class Busy(RuntimeError):
     pass
 
@@ -71,7 +114,7 @@ class JobRunner:
                 *argv,
                 cwd=str(cwd),
                 env={
-                    **os.environ,
+                    **child_base_env(),
                     **(env or {}),
                     "NO_COLOR": "1",
                     "TERM": "dumb",

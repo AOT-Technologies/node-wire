@@ -31,6 +31,15 @@ export class ApiError extends Error {
 
 export const API = '/playground/api';
 
+/** Fired when the server says the session is gone or must change its password; AuthGate listens. */
+export const AUTH_EVENT = 'nw-auth-changed';
+const AUTH_CODES = new Set(['AUTH_REQUIRED', 'AUTH_PASSWORD_CHANGE_REQUIRED']);
+
+function authSignal(status: number, body: unknown): void {
+  const code = (body as { error_code?: string } | undefined)?.error_code;
+  if ((status === 401 || status === 403) && code && AUTH_CODES.has(code)) window.dispatchEvent(new Event(AUTH_EVENT));
+}
+
 export async function request<T>(method: string, path: string, body?: unknown, opts: { tenant?: string | null; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   const tenant = opts.tenant === undefined ? getTenant() : opts.tenant;
@@ -46,7 +55,10 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new ApiError(res.status, data ?? {});
+  if (!res.ok) {
+    authSignal(res.status, data);
+    throw new ApiError(res.status, data ?? {});
+  }
   return data as T;
 }
 
@@ -63,6 +75,9 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
   if (tenant) headers['X-Tenant-ID'] = tenant;
   const res = await fetch(`${API}/${path}`, { method: 'POST', body: form, headers, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data);
+  if (!res.ok) {
+    authSignal(res.status, data);
+    throw new ApiError(res.status, data);
+  }
   return data as T;
 }

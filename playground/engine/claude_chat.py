@@ -149,7 +149,7 @@ class ClaudeCodeProvider(BaseLLMProvider):
             raise llm.LlmError(
                 "LLM_UNAVAILABLE",
                 "FATAL",
-                "Claude Code isn't installed on the server (put `claude` on PATH or set NW_CLAUDE_BIN).",
+                llm.claude_missing_message(),
             )
         argv = llm.headless_argv(binary, self.model)
         prompt = _render(messages, tools)

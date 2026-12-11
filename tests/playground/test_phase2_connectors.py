@@ -58,6 +58,13 @@ def test_create_and_delete_a_tenant_with_placeholders(page_at: Any, seeded: dict
     page.get_by_label("Tenant ID").fill("e2e-tenant")
     page.get_by_role("button", name="Create and set up connectors").click()
     page.wait_for_url("**/connectors")
+    # Real at once, on the server (not only in this browser), before it has any config.
+    listed = {t["id"]: t for t in api(seeded["base"], "GET", "/playground/api/tenants")["items"]}
+    assert listed["e2e-tenant"]["has_configs"] is False
+    page.goto(seeded["ui"] + "/tenants")
+    empty_row = page.get_by_role("row", name="e2e-tenant")
+    expect(empty_row.get_by_role("switch")).to_be_disabled()
+    assert empty_row.get_by_text("draft").count() == 0
     api(
         seeded["base"],
         "POST",

@@ -210,6 +210,34 @@ def _persist_tenants(factory_dep: ConnectorFactory) -> None:
     save_tenants(factory_dep.store)
 
 
+def _guard_address_change(
+    factory_dep: ConnectorFactory,
+    tenant_id: str,
+    cid: str,
+    name: str,
+    body: Dict[str, Any],
+    secrets: Dict[str, str] | None,
+) -> None:
+    """Refuse an update that moves a config to a new address but keeps its saved secrets
+    (see :mod:`bindings.rest_api.config_guard`). Runs in the write's thread hop."""
+    from node_wire_runtime.tenant_persistence import list_secret_logical_keys
+
+    from bindings.rest_api import config_guard
+
+    try:
+        current = factory_dep.store.resolve(tenant_id, cid, name).raw
+    except Exception:  # noqa: BLE001 - absent: the update itself reports it
+        return
+    changed = config_guard.changed_addresses(current, body)
+    missing = config_guard.secrets_to_resupply(
+        list_secret_logical_keys(tenant_id, cid, name), secrets, changed
+    )
+    if missing:
+        raise Rejected(
+            NodeWireError(ErrorCode.VALIDATION_ERROR, config_guard.message(changed, missing)), 400
+        )
+
+
 def _pop_secrets(doc: Dict[str, Any]) -> Dict[str, str] | None:
     """Extract secrets from a config body.
 
@@ -675,6 +703,7 @@ async def config_update(
 
         # Same single thread hop as config_create.
         def _write() -> Any:
+            _guard_address_change(factory_dep, tenant_id, cid, name, body, secrets)
             if secrets:
                 try:
                     upsert_tenant_secrets(tenant_id, cid, secrets, config_name=name)

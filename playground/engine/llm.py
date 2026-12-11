@@ -61,12 +61,27 @@ class LlmError(Exception):
 LOGIN_RUN_HIDDEN_ENV = ("NW_", "ANTHROPIC_")
 
 
+def claude_missing_message() -> str:
+    """Why Claude Code can't run here, in words that fit this server."""
+    from playground import mode
+
+    if mode.is_deployed():
+        return "Claude Code is turned off on this server. Pick a model from AI models."
+    return "Claude Code isn't installed on the server (put `claude` on PATH or set NW_CLAUDE_BIN)."
+
+
 def login_run_env() -> dict[str, str]:
     """The environment for Claude Code running on the developer's own login."""
     return {k: v for k, v in os.environ.items() if not k.startswith(LOGIN_RUN_HIDDEN_ENV)}
 
 
 def claude_bin() -> str | None:
+    """The ``claude`` binary, or None. Always None in a deployed playground: Claude Code there
+    would run on whatever login sits on the server, shared by every user."""
+    from playground import mode
+
+    if mode.is_deployed():
+        return None
     explicit = os.environ.get("NW_CLAUDE_BIN", "").strip()
     if explicit:
         return explicit if os.path.isfile(explicit) and os.access(explicit, os.X_OK) else None
@@ -114,9 +129,7 @@ async def check_login(model: str = "haiku", timeout: float = 90.0) -> str | None
     """Ask Claude Code for one tiny answer (no tools). None when it works, else why not."""
     binary = claude_bin()
     if binary is None:
-        return (
-            "Claude Code isn't installed on the server (put `claude` on PATH or set NW_CLAUDE_BIN)."
-        )
+        return claude_missing_message()
     try:
         await _once(headless_argv(binary, model), LOGIN_CHECK_PROMPT, timeout)
     except LlmError as exc:
@@ -363,8 +376,7 @@ async def _via_claude(model: str, prompt: str, timeout: float) -> tuple[str, dic
         raise LlmError(
             "LLM_UNAVAILABLE",
             "FATAL",
-            "Claude Code isn't installed (set NW_CLAUDE_BIN or put `claude` on PATH). "
-            "Pick a model from an AI models provider instead.",
+            claude_missing_message(),
         )
     argv = headless_argv(binary, cli)
     payload = await _retrying(lambda: _once(argv, prompt, timeout))

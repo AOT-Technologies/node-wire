@@ -6,11 +6,14 @@ import { useEffect } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { DeferredSelect, IconButton, Inline, Text } from '../ui';
-import { useStatus, useTenants } from '../lib/queries';
-import { useTenant } from '../lib/tenant';
+import { keys, useStatus, useTenants } from '../lib/queries';
+import { post } from '../lib/api';
+import { takeLegacyDrafts, useTenant } from '../lib/tenant';
 import { useTheme } from '../lib/theme';
 import { AiModelsButton } from './models/AiModelsButton';
 import { AiModelsDialogMount } from './models/AiModelsDialogMount';
+import { AuthGate } from './auth/AuthGate';
+import { UserMenu } from './auth/UserMenu';
 import css from './AppShell.module.css';
 
 const NAV = [
@@ -20,13 +23,29 @@ const NAV = [
 ] as const;
 const MANAGE = '__manage__';
 
+/** Tenants an earlier playground kept only in this browser become real tenants, once. */
+function useHandOverDrafts(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const drafts = takeLegacyDrafts();
+    if (!drafts.length) return;
+    // A tenant that exists already (409) is fine: the draft is simply real now.
+    void Promise.allSettled(drafts.map((id) => post('tenants', { id }, { tenant: null }))).then(() => {
+      void qc.invalidateQueries({ queryKey: keys.tenants });
+      void qc.invalidateQueries({ queryKey: ['tenant-list'] });
+    });
+  }, [enabled, qc]);
+}
+
 export function TenantSwitcher() {
   const status = useStatus().data;
   const tenants = useTenants(!!status?.multitenancy);
-  const { tenant, drafts, setTenant } = useTenant();
+  const { tenant, setTenant } = useTenant();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const all = [...new Set([...(tenants.data ?? []), ...drafts])].sort();
+  const all = tenants.data ?? [];
+  useHandOverDrafts(!!status?.multitenancy);
   useEffect(() => {
     if (!status?.multitenancy || !tenants.data) return;
     if (!tenant || !all.includes(tenant)) setTenant(all[0] ?? null);
@@ -54,14 +73,19 @@ export function TenantSwitcher() {
       }}
       items={[
         ...(loading && tenant && !all.includes(tenant) ? [{ value: tenant, label: tenant, group: 'Tenants' }] : []),
-        ...all.map((t) => ({ value: t, label: t, group: 'Tenants', hint: drafts.includes(t) && !(tenants.data ?? []).includes(t) ? 'draft' : undefined })),
+        ...all.map((t) => ({ value: t, label: t, group: 'Tenants' })),
         { value: MANAGE, label: 'Manage tenants' },
       ]}
     />
   );
 }
 
+/** Sign-in first on a deployed playground: no screen (and no API call it makes) before that. */
 export function AppShell() {
+  return <AuthGate><Shell /></AuthGate>;
+}
+
+function Shell() {
   const [theme, toggle] = useTheme();
   const status = useStatus().data;
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -101,6 +125,7 @@ export function AppShell() {
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></svg>
           </a>
           <IconButton icon="contrast" label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} variant="outline" onClick={toggle} />
+          <UserMenu />
         </Inline>
       </header>
       <main id="main" className={css.main} tabIndex={-1}>
@@ -110,7 +135,7 @@ export function AppShell() {
       {!fullBleed && (
         <footer className={css.footer}>
           <Inline gap={4} justify="between" wrap>
-            <Text role="caption">node-wire {status?.version ?? ''} · local playground</Text>
+            <Text role="caption">node-wire {status?.version ?? ''} · {status?.mode === 'deployed' ? 'deployed playground' : 'local playground'}</Text>
           </Inline>
         </footer>
       )}

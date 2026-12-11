@@ -155,7 +155,8 @@ export interface PickerGroup { title: string; items: { id: string; name: string 
 
 export function pickerGroups(models: Models | undefined, kinds: PickerKinds, hideProvider?: string): PickerGroup[] {
   const groups: PickerGroup[] = [];
-  groups.push({
+  // Deployed: no Claude Code on the server's login, so no group to pick it from.
+  if (models?.mode !== 'deployed') groups.push({
     title: 'Claude Code',
     items: (models?.claude ?? []).map((c) => ({ id: c.id, name: c.label })),
     emptyText: 'No Claude models turned on in Claude Code.',

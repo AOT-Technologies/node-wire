@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Build context for docker/playground/Dockerfile (BuildKit uses this file instead of the root
+# .dockerignore). Unlike the MCP image it needs playground/, but never secrets, local state,
+# virtualenvs, node_modules or build output.
+
+.git
+.github
+.scratch
+**/.venv
+**/node_modules
+**/__pycache__
+**/._*
+**/.DS_Store
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+config/tenants.yaml
+config/tenants.yaml.tmp
+config/playground_tenants.yaml
+config/playground_tenants.yaml.tmp
+playground/dist
+playground/.data
+playground/web/coverage
+playground/web/test-results
+tests
+docs
+site
+grafana
+htmlcov
+coverage.xml
+report.json
+framework-analysis
+**/out
+**/dist
+# Build output and local leftovers: never part of the image (an .egg-info under src/ would even
+# register a connector that isn't there). run.sh builds from git's file list, which skips every
+# ignored file; these patterns cover a plain `docker build` from a busy checkout.
+packages/**/build
+**/*.egg-info
+.coverage
+.coverage.*
+.e2e-toolhive
+nw-stacklok-builder/specs
+nw-stacklok-builder/scoping
+nw-mcp-builder/fixtures

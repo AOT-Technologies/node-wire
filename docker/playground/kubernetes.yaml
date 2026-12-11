@@ -1,0 +1,100 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-License-Identifier: Apache-2.0
+#
+# The deployed playground on Kubernetes: one replica (SQLite, one build at a time), a PVC for
+# /data, and the two secrets as files. Create the Secret from files, not from this manifest:
+#
+#   kubectl create secret generic nw-playground \
+#     --from-file=nw_playground_master_key=./master_key \
+#     --from-file=nw_playground_admin_password=./admin_password
+#
+# Expose it through your Ingress with TLS (the session cookie is Secure) and set
+# NW_REST_TRUSTED_PROXY_HOPS to the number of proxies in front of the pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nw-playground-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nw-playground
+spec:
+  replicas: 1 # SQLite and the one-build slot are per process: never more than one.
+  strategy:
+    type: Recreate # two pods must never share the database
+  selector:
+    matchLabels: { app: nw-playground }
+  template:
+    metadata:
+      labels: { app: nw-playground }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: playground
+          image: node-wire-playground:latest # your registry's copy, pinned by digest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: NW_REST_TRUSTED_PROXY_HOPS
+              value: "1"
+          # Starts as root only to copy the secrets somewhere builds can't read, then drops to
+          # uid 10001 with no capabilities (docker/playground/entrypoint.sh). Needs the
+          # "baseline" Pod Security level; under "restricted", run as 10001 instead (secret
+          # defaultMode 0440) and builds can read the secret files.
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, SETPCAP]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: keys
+              mountPath: /run/nw-keys
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 2Gi }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: nw-playground-data
+        - name: secrets
+          secret:
+            secretName: nw-playground
+            defaultMode: 0400 # root only: the entrypoint copies them for the server, not for builds
+        - name: tmp
+          emptyDir: { sizeLimit: 1Gi }
+        - name: keys
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nw-playground
+spec:
+  selector: { app: nw-playground }
+  ports:
+    - port: 80
+      targetPort: 8000

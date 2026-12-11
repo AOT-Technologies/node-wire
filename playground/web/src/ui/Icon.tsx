@@ -3,7 +3,7 @@
 import {
   ArrowLeft, ArrowRight, ArrowUp, Ban, Book, Box, Braces, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circle,
   CircleAlert, CircleCheck, CircleDashed, CircleX, Clock, Copy, Download, Ellipsis, EllipsisVertical, ExternalLink,
-  Eye, EyeOff, File, Filter, GitBranch, Globe, GripVertical, Info, LayoutGrid, List, LoaderCircle, Lock, Mail, Maximize,
+  Eye, EyeOff, File, Filter, GitBranch, Globe, GripVertical, Info, KeyRound, LayoutGrid, List, LoaderCircle, Lock, Mail, Maximize,
   MessageCircleMore, MessageSquare, Minus, Network, Moon, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, RotateCcw, Search, Send, Settings,
   SlidersHorizontal, Sparkles, Square, Sun, Terminal, Trash, TriangleAlert, Upload, Users, WandSparkles, Workflow, X, Zap,
   type LucideIcon,
@@ -94,6 +94,7 @@ const ICONS = {
   eye: Eye,
   'eye-off': EyeOff,
   lock: Lock,
+  key: KeyRound,
   refresh: RefreshCw,
   circle: Circle,
   'circle-check': CircleCheck,

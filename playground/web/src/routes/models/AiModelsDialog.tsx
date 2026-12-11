@@ -56,14 +56,17 @@ export function AiModelsDialog() {
       }>
       {!models ? <Text role="small" tone="muted">Loading providers…</Text>
         : nav.view === 'choose' ? <ChooseKind models={models} onBack={() => setNav({ view: 'list' })}
-          onPick={(k) => setNav(k === 'anthropic' ? { view: 'claude-method' } : { view: 'form', kind: k, mode: 'add' })} />
+          onPick={(k) => setNav(k === 'anthropic' && cli ? { view: 'claude-method' } : { view: 'form', kind: k, mode: 'add' })} />
+        // No CLI entry (a deployed playground): Anthropic is an API key only, so skip the method step.
+        : nav.view === 'claude-method' && !cli ? <ChooseKind models={models} onBack={() => setNav({ view: 'list' })}
+          onPick={(k) => setNav({ view: 'form', kind: k, mode: 'add' })} />
         : nav.view === 'claude-method' ? <ClaudeMethod cli={cli} onBack={() => setNav({ view: 'choose' })}
           onApiKey={() => setNav({ view: 'form', kind: 'anthropic', mode: 'add' })} onCli={() => setNav({ view: 'claude' })} />
         : nav.view === 'claude' && cli ? <ClaudeCodeDetail c={cli} onBack={() => setNav({ view: 'list' })} />
         : nav.view === 'form' && kind ? (
           <CredentialsForm key={`${nav.kind}-${nav.mode}-${nav.id ?? ''}`} models={models} kind={kind} mode={nav.mode}
             provider={nav.mode === 'edit' ? models.local_models.find((p) => p.id === nav.id) : undefined}
-            onBack={() => setNav(nav.mode === 'edit' && nav.id ? { view: 'detail', id: nav.id } : nav.kind === 'anthropic' ? { view: 'claude-method' } : { view: 'choose' })}
+            onBack={() => setNav(nav.mode === 'edit' && nav.id ? { view: 'detail', id: nav.id } : nav.kind === 'anthropic' && cli ? { view: 'claude-method' } : { view: 'choose' })}
             onSaved={(id, fresh) => setNav({ view: 'detail', id, fresh })} />
         )
         : nav.view === 'detail' && detail ? (

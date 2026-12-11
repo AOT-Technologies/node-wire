@@ -34,6 +34,19 @@ def mount(
     app: FastAPI, *, factory_getter: Callable[[], Any], exposure_getter: Callable[[], Any]
 ) -> Any:
     global _current
+    from playground import crypto, mode
+    from playground.api.data import data_dir
+
+    if mode.is_deployed():
+        # Fail at start, not at the first saved key: no master key, no deployed playground.
+        key = crypto.master_key()
+        store = crypto.configure_runtime_store(data_dir())
+        logger.info(
+            "playground: deployed mode, master key %s loaded from %s; tenant secrets in %s",
+            key.fingerprint,
+            key.source,
+            store,
+        )
     from playground.api import (
         routes_builds,
         routes_chat,
@@ -64,5 +77,20 @@ def mount(
     app.add_middleware(SameOriginMiddleware)
     app.router.on_startup.append(pg.startup)
     app.router.on_shutdown.append(pg.shutdown)
+    # After pg.startup (it opens the database the auth tables live in); its middleware is added
+    # last, so it is the outermost: nothing below runs for a request without a session.
+    from playground import auth
+
+    if mode.is_deployed():
+
+        async def key_status() -> dict[str, Any]:
+            row = await pg.db.one(
+                "SELECT COUNT(*) AS n FROM local_models WHERE api_key_enc IS NOT NULL"
+            )
+            return {**crypto.status(), "provider_keys": int(row["n"]) if row else 0}
+
+        auth.install(app, pg.db, prefix=API_PREFIX, mode_getter=mode.mode, status_getter=key_status)
+    else:
+        auth.install_me(app, prefix=API_PREFIX, mode_getter=mode.mode)
     app.mount("/playground", PlaygroundStatic(DIST_DIR), name="playground")
     return pg

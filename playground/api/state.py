@@ -205,6 +205,13 @@ class Playground:
         if interrupted:
             logger.info("playground: %d interrupted run(s) marked failed", interrupted)
         await asyncio.to_thread(self.db.prune)
+        from playground.api import vault
+
+        migrated = await self.db.write(vault.migrate_legacy)
+        if migrated:
+            logger.info(
+                "playground: re-encrypted %d provider API key(s) with the master key", migrated
+            )
 
     async def shutdown(self) -> None:
         await self.engine.shutdown()

@@ -540,10 +540,13 @@ def _connection_model(
 def test_connection_key_is_encrypted_and_never_returned(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    from playground import crypto
     from playground.api import vault
     from playground.api import current
 
     monkeypatch.setenv("NW_PLAYGROUND_SECRETS_DIR", str(tmp_path / "secrets"))
+    monkeypatch.delenv(crypto.MASTER_KEY_FILE_ENV, raising=False)
+    crypto.reset()
     model_id = _connection_model(client, monkeypatch, name="Groq secret")
     listing = client.get("/playground/api/models")
     assert "gsk_test_secret_value" not in listing.text
@@ -555,9 +558,10 @@ def test_connection_key_is_encrypted_and_never_returned(
             "SELECT api_key_enc FROM local_models WHERE id=?", (conn["id"],)
         ).fetchone()[0]
     )
-    assert enc and "gsk_test" not in enc
-    assert vault.decrypt(enc) == "gsk_test_secret_value"
-    assert (tmp_path / "secrets" / vault.KEY_FILE).stat().st_mode & 0o777 == 0o600
+    assert enc and enc.startswith("v1.") and "gsk_test" not in enc
+    assert vault.decrypt(enc, provider_id=conn["id"]) == "gsk_test_secret_value"
+    assert (tmp_path / "secrets" / crypto.LOCAL_KEY_FILE).stat().st_mode & 0o777 == 0o600
+    crypto.reset()
 
 
 def test_chat_model_must_come_from_a_connection(
@@ -1176,3 +1180,66 @@ def test_circuit_saves_over_the_size_limits_are_refused(client: TestClient) -> N
     ]
     assert save(bad_model).json()["message"] == "ask.model: the model id isn't valid"
     assert save([{"id": "ask", "kind": "llm", "prompt": "Hi."}]).status_code == 200
+
+
+# ---- tenants: real at once, no draft state -------------------------------------------------
+
+
+def test_a_new_tenant_is_real_and_usable_right_away(client: TestClient) -> None:
+    created = client.post("/playground/api/tenants", json={"id": "fresh-co"})
+    assert created.status_code == 201, created.text
+    assert created.json() == {
+        "id": "fresh-co",
+        "connectors": {},
+        "enabled": True,
+        "has_configs": False,
+    }
+    listed = {t["id"]: t for t in client.get("/playground/api/tenants").json()["items"]}
+    assert listed["fresh-co"]["has_configs"] is False and listed["fresh-co"]["enabled"] is True
+    # Usable as the header tenant straight away: its screens work before any config.
+    r = client.get("/playground/api/connectors", headers={"X-Tenant-ID": "fresh-co"})
+    assert r.status_code == 200 and all(c["status"] == "not_set_up" for c in r.json()["items"])
+
+    # Its first config: node-wire knows it too now, and it can be switched off.
+    made = client.post(
+        "/v1/connectors/http_generic/configs",
+        json={"name": "default", "default": True, "config": {}},
+        headers={"X-Tenant-ID": "fresh-co"},
+    )
+    assert made.status_code == 201, made.text
+    listed = {t["id"]: t for t in client.get("/playground/api/tenants").json()["items"]}
+    assert listed["fresh-co"]["has_configs"] is True
+    assert listed["fresh-co"]["connectors"] == {"http_generic": ["default"]}
+
+    # Deleting: its configs go first (the Tenants page does that), then the tenant.
+    still = client.delete("/playground/api/tenants/fresh-co").json()
+    assert still["still_has_configs"] is True
+    assert "fresh-co" in {t["id"] for t in client.get("/playground/api/tenants").json()["items"]}
+    client.delete(
+        "/v1/connectors/http_generic/configs/default", headers={"X-Tenant-ID": "fresh-co"}
+    )
+    assert "fresh-co" not in {
+        t["id"] for t in client.get("/playground/api/tenants").json()["items"]
+    }
+
+
+@pytest.mark.parametrize(
+    ("tenant_id", "status"),
+    [
+        ("Upper", 400),
+        ("-leading", 400),
+        ("has space", 400),
+        ("", 400),
+        ("x" * 64, 400),
+        ("__default__", 400),
+    ],
+)
+def test_tenant_ids_are_checked(client: TestClient, tenant_id: str, status: int) -> None:
+    assert client.post("/playground/api/tenants", json={"id": tenant_id}).status_code == status
+
+
+def test_a_tenant_can_only_be_created_once(client: TestClient) -> None:
+    assert client.post("/playground/api/tenants", json={"id": "twice-co"}).status_code == 201
+    again = client.post("/playground/api/tenants", json={"id": "twice-co"})
+    assert again.status_code == 409 and again.json()["error_code"] == "TENANT_EXISTS"
+    client.delete("/playground/api/tenants/twice-co")

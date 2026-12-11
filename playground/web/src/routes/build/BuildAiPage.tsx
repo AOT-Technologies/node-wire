@@ -3,7 +3,7 @@
 // Build with AI (board 11): Resources (+ Review) → Build → Test → Publish, run by Claude Code headless.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Breadcrumb, Button, Callout, Card, Chip, DropZone, Field, IconButton, Inline, KeyValue, LinkButton, LiveLog,
+  Breadcrumb, Button, Callout, Card, Chip, DropZone, Field, IconButton, Inline, KeyValue, LiveLog,
   Stack, StatusDot, StatusIcon, StatusLine, Stepper, Text, TextArea, TextInput, TextLink, type RunStatus,
 } from '../../ui';
 import { API, del, patch, post } from '../../lib/api';
@@ -49,7 +49,7 @@ export default function BuildAiPage() {
   const shown = viewing ?? stageIdx;
   const published = job?.status === 'published';
   const steps = AI_STEPS.map((label, i) => ({ label, done: i < stageIdx || published }));
-  const available = status?.claude_available ?? true;
+  const deployed = status?.mode === 'deployed';
 
   const startNew = () => { seeded.current = null; setCid(''); setViewing(null); setEditResources(false); act.setError(null); attach(null); };
   const call = (key: string, path: string, body?: unknown) => act.run(key, async () => setView(await post<BuildView>(path, body)));
@@ -72,18 +72,12 @@ export default function BuildAiPage() {
         <Breadcrumb items={[{ label: 'Connectors', to: '/connectors' }, { label: 'Build a connector', to: '/connectors/build' }, { label: 'Build with AI' }]} />
         <div className={css.headAi}>
           <Text role="h1">Build with AI</Text>
-          {available && job?.status !== 'discarded' && (
+          {job?.status !== 'discarded' && (
             <Stepper steps={steps} current={shown} label="Build steps" onStepClick={(i) => { if (i <= stageIdx) setViewing(i === stageIdx ? null : i); }} />
           )}
         </div>
       </Stack>
-      {!available ? (
-        <Callout kind="warning" title="Build with AI needs Claude Code" action={<LinkButton to="/connectors/build" size="sm">Build from a spec instead</LinkButton>}>
-          The playground runs Claude Code headless on this machine, with your own login. Install it (or set NW_CLAUDE_BIN to its path), log in,
-          then restart the playground. If you already have an OpenAPI spec, the CLI flow doesn't need it.
-        </Callout>
-      ) : (
-        <Stack gap={6}>
+      <Stack gap={6}>
           {!jobId && running && (
             <Callout kind="info" title="A build is running" action={<Button size="sm" onClick={() => attach(running.id)}>Reattach</Button>}>
               {running.connector_id || 'A connector'} · {running.stage}. Only one build step runs at a time.
@@ -104,10 +98,8 @@ export default function BuildAiPage() {
                 <Text role="small">{job.error}</Text>
                 {authProblem(job.error) && (
                   <Inline gap={3}>
-                    <Text role="caption" as="span">{splitLocal(job.model) ? 'Update the API key in AI models, or pick another model.' : 'Run claude login on the server, or pick a model from an Anthropic provider.'}</Text>
-                    <Button size="sm" variant="text" icon="sparkles" onClick={() => openAiModels(splitLocal(job.model) ? '' : 'claude-method')}>
-                      {splitLocal(job.model) ? 'Open AI models' : 'Connect Claude with an API key'}
-                    </Button>
+                    <Text role="caption" as="span">{splitLocal(job.model) || deployed ? 'Update the API key in AI models, or pick another model.' : 'Run claude login on the server, or pick a model from AI models.'}</Text>
+                    <Button size="sm" variant="text" icon="sparkles" onClick={() => openAiModels('')}>Open AI models</Button>
                   </Inline>
                 )}
               </Stack>
@@ -149,8 +141,7 @@ export default function BuildAiPage() {
                 onPublish={(tenants) => call('publish', `builds/${job.id}/publish`, { tenants })} />
             </Stack>
           ) : null}
-        </Stack>
-      )}
+      </Stack>
     </Stack>
   );
 }
@@ -172,6 +163,7 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
   setView: (v: BuildView) => void;
   onReview: () => void;
 }) {
+  const claudeAvailable = useStatus().data?.claude_available ?? false;
   const [notes, setNotes] = useState(job?.notes ?? '');
   // The job is created on the first file or link; a model picked before that waits here.
   const [pendingModel, setPendingModel] = useState<string | null>(null);
@@ -233,7 +225,9 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
     if (ok) { setLink(''); setLinkOpen(false); }
   };
 
-  const blocked = !cid ? 'Name the connector first.' : idErr ? 'Fix the connector name.' : !resources.length ? 'Add at least one docs link or file first.' : '';
+  const model = normalizeModelId(job?.model ?? pendingModel) || (claudeAvailable ? DEFAULT_LLM_MODEL : '');
+  const blocked = !cid ? 'Name the connector first.' : idErr ? 'Fix the connector name.' : !resources.length ? 'Add at least one docs link or file first.'
+    : !model ? 'Pick an agent model (add a provider in AI models first).' : '';
 
   return (
     <div className={css.main}>
@@ -301,10 +295,10 @@ function ResourcesPanel({ job, cid, setCid, act, ensure, setView, onReview }: {
           </Field>
           <Stack gap={2}>
             <Text role="label" as="span">Agent model</Text>
-            <ModelPicker kinds="claude" label="Agent model"
-              value={normalizeModelId(job?.model ?? pendingModel) || DEFAULT_LLM_MODEL}
+            <ModelPicker kinds="all" label="Agent model"
+              value={model}
               onChange={(v) => (job ? saveField({ model: v }) : setPendingModel(v))} />
-            <Text role="caption">Only Claude models can run this agent: the server's Claude Code login, or an Anthropic provider's API key from AI models.</Text>
+            <Text role="caption">Any model from AI models can run this agent{claudeAvailable ? ', or Claude Code on this server' : ''}. It reads your resources, drafts the spec and checks it with the generator; models with strong tool calling work best.</Text>
           </Stack>
           <Inline gap={3}>
             <Button variant="primary" disabled={!!blocked || running} loading={act.busy === 'review'}
