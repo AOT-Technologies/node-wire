@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlsplit
 
 from node_wire_runtime.log_sanitization import single_line
 from playground.api import build_flow, claude_harness
@@ -207,6 +208,7 @@ class BuildService:
             "not_checked": [],
             "gate": None,
             "repairs": [],
+            "blocked_host": None,
             "checks_passed": None,
             "publish": None,
             "error": None,
@@ -435,6 +437,7 @@ class BuildService:
                 "not_checked": [],
                 "gate": None,
                 "repairs": [],
+                "blocked_host": None,
                 "checks_passed": None,
                 "error": None,
                 "command": None,
@@ -488,10 +491,24 @@ class BuildService:
         job["connector_id"] = cid
         await self.pg.db.execute("UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id))
         argv = self.gen_all_argv(cid, st["spec"]["path"], opts)
-        st.update({"options": opts, "command": display_command(argv), "error": None})
+        st.update(
+            {"options": opts, "command": display_command(argv), "error": None, "blocked_host": None}
+        )
         job["argv"] = dumps(argv)
         self._clear_log(job_id)
         return await self._launch(job, "generate", lambda: self._run_generate(job_id, argv, opts))
+
+    async def allow_host(self, job_id: str) -> dict[str, Any]:
+        """Add the spec's blocked host to the egress allowlist (after the user said yes), re-run."""
+        job = await self.load(job_id)
+        st = job["state"]
+        host = st.get("blocked_host")
+        if not host or not _HOSTNAME.fullmatch(host):
+            raise validation("There is no blocked host to add.")
+        add_allowed_host(host, REPO / ".env")
+        return await self.generate(
+            job_id, {"connector_id": job["connector_id"], "options": st["options"]}
+        )
 
     async def _run_generate(self, job_id: str, argv: list[str], opts: dict[str, Any]) -> None:
         job = await self.load(job_id)
@@ -527,6 +544,12 @@ class BuildService:
             error = {-2: "Timed out after 30 minutes."}.get(
                 code, f"nw gen-all exited with code {code}. The log shows why."
             )
+            # The log line names no host: it is the spec URL's (split-spec files share it).
+            spec_url = (job["state"].get("spec") or {}).get("url") or ""
+            if "not on the egress allowlist" in "\n".join(
+                log_tail(self.folder(job_id) / "log.txt", 20)
+            ):
+                job["state"]["blocked_host"] = urlsplit(spec_url).hostname
             await self._finish_step(job, ok=False, error=error)
             return
         await self.save(job)  # the edit record must survive for Discard
@@ -1080,6 +1103,37 @@ class BuildService:
         if not failed:
             raise validation("No failed checks to fix.")
         return await self._launch(job, "fix", lambda: claude_harness.run_fix(self, job_id, failed))
+
+
+_HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+_ALLOWED_HOSTS = "NW_REST_ALLOWED_HOSTS"
+
+
+def add_allowed_host(host: str, env_file: Path) -> None:
+    """Add ``host`` to ``NW_REST_ALLOWED_HOSTS`` in ``env_file`` and in this process.
+
+    Both are needed: the build child inherits this process's environment, and ``.env`` never
+    overrides a variable that is already set. The file's own list is the base, so a host added
+    by hand since the playground started is kept.
+    """
+    text = ""
+    if env_file.is_file():
+        with env_file.open(encoding="utf-8", newline="") as f:  # keep the file's line endings
+            text = f.read()
+    line = re.search(rf"^{_ALLOWED_HOSTS}=(.*?)(\r?)$", text, re.M)
+    base = line.group(1).strip().strip("\"'") if line else os.environ.get(_ALLOWED_HOSTS, "")
+    hosts = [h for h in re.split(r"[\s,]+", base) if h]
+    if host not in (h.lower() for h in hosts):
+        hosts.append(host)
+    value = ",".join(hosts)
+    os.environ[_ALLOWED_HOSTS] = value
+    new = f"{_ALLOWED_HOSTS}={value}"
+    if line:
+        text = text[: line.start()] + new + line.group(2) + text[line.end() :]
+    else:
+        text += ("" if not text or text.endswith("\n") else "\n") + new + "\n"
+    with env_file.open("w", encoding="utf-8", newline="") as f:
+        f.write(text)
 
 
 def log_tail(path: Path, lines: int, chunk: int = 64 * 1024) -> list[str]:

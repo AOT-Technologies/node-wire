@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
+  `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
+  running playground) and runs the build again.
 - **`nw-connector-builder` repairs three spec defects that used to fail a build or drop operations** (Tier 1): `externalDocs`
   inside `info`, a response with no `description`, and a path parameter that is not in the URL. Each repair is listed under
   `repairs` in `report.json` (with `summary.repaired` and `summary.input_operations`), printed by the builder and `nw gen-all`,

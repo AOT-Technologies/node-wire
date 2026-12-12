@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -371,3 +372,62 @@ async def test_stop_during_a_tool_call_settles_the_call(chat: ChatService) -> No
     # The stored input is masked; a retry uses the real one kept in memory.
     assert json.loads(row["input"])["api_key"] != "real"
     assert chat._raw_args[row["id"]] == {"api_key": "real"}
+
+
+# ---- a spec host the egress allowlist refuses ---------------------------------------------
+
+
+def test_add_allowed_host_edits_the_file_and_this_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = tmp_path / ".env"
+    monkeypatch.setenv("NW_REST_ALLOWED_HOSTS", "stale.example")
+    # The file's list is the base (a host added by hand since start-up is kept); CRLF is kept.
+    env.write_bytes(b"A=1\r\nNW_REST_ALLOWED_HOSTS=a.example\r\nB=2\r\n")
+    builds_mod.add_allowed_host("api.apis.guru", env)
+    assert env.read_bytes() == b"A=1\r\nNW_REST_ALLOWED_HOSTS=a.example,api.apis.guru\r\nB=2\r\n"
+    assert os.environ["NW_REST_ALLOWED_HOSTS"] == "a.example,api.apis.guru"
+    builds_mod.add_allowed_host("api.apis.guru", env)  # already listed: no change
+    assert env.read_bytes().count(b"api.apis.guru") == 1
+    env.write_text("A=1", encoding="utf-8")  # no line yet: seeded from the process value
+    builds_mod.add_allowed_host("b.example", env)
+    assert (
+        env.read_text(encoding="utf-8")
+        == "A=1\nNW_REST_ALLOWED_HOSTS=a.example,api.apis.guru,b.example\n"
+    )
+
+
+async def test_a_blocked_spec_host_is_offered_then_added_and_the_build_re_runs(
+    svc: BuildService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(builds_mod, "REPO", tmp_path)
+    monkeypatch.setenv("NW_REST_ALLOWED_HOSTS", "a.example")
+    (tmp_path / ".env").write_text("NW_REST_ALLOWED_HOSTS=a.example\n", encoding="utf-8")
+    exit_code = {"value": 1}
+
+    async def fake_run(job_id: str, argv: list[str], **kw: Any) -> int:
+        if "gen-all" in argv:
+            kw["log_file"].parent.mkdir(parents=True, exist_ok=True)
+            with kw["log_file"].open("a", encoding="utf-8") as f:
+                f.write("error: url host is not on the egress allowlist\n")
+            return exit_code["value"]
+        return 0
+
+    svc.runner.run = fake_run  # type: ignore[method-assign]
+    j = await _job(svc, "generate", "idle")
+    with pytest.raises(PlaygroundError):  # nothing blocked yet
+        await svc.allow_host(j["id"])
+    j["state"]["spec"] = {"url": "https://api.apis.guru/v2/specs/x/swagger.json", "path": "u"}
+    await svc.save(j)
+    await svc.generate(j["id"], {"connector_id": "demo", "options": {}})
+    await svc._tasks[j["id"]]
+    assert (await svc.load(j["id"]))["state"]["blocked_host"] == "api.apis.guru"
+
+    exit_code["value"] = 0
+    await svc.allow_host(j["id"])
+    await svc._tasks[j["id"]]
+    after = await svc.load(j["id"])
+    assert after["state"]["blocked_host"] is None
+    assert (tmp_path / ".env").read_text(encoding="utf-8") == (
+        "NW_REST_ALLOWED_HOSTS=a.example,api.apis.guru\n"
+    )
