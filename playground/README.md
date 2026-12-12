@@ -275,7 +275,10 @@ Building a connector runs four stages, in order:
    standalone server needs the wheels, so ticking it builds them too. To add one later, run
    `uv run nw gen-mcp --connector-id <id>`. When the spec URL's host is not in
    `NW_REST_ALLOWED_HOSTS`, the run stops with a warning that offers to add the host to `.env` and
-   run again; nothing is written until you click Yes.
+   run again; nothing is written until you click Yes. When a build fails for another reason, **Fix
+   the spec with AI** asks the agent to repair a copy of the spec (spec defects only, with evidence
+   for each change). The copy must pass the generator check and keep every operation; you then
+   choose whether to run the build again on it. Your original spec is never changed.
 2. **Expose actions** serves either all actions or only those in a profile. A profile is built from
    include and exclude rules (with a match count per rule and a live preview) and saved with
    `nw expose new` (see [Action exposure](../docs/exposure.md)). When the spec has `DELETE`

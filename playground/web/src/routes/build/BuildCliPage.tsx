@@ -105,6 +105,8 @@ export default function BuildCliPage() {
                       });
                     }}
                     onAllow={() => job && act.run('allow', async () => setView(await post<BuildView>(`builds/${job.id}/allow-host`)))}
+                    onAiFix={() => job && act.run('aifix', async () => setView(await post<BuildView>(`builds/${job.id}/ai-fix`)))}
+                    onApplyFix={() => job && act.run('applyfix', async () => setView(await post<BuildView>(`builds/${job.id}/apply-spec-fix`)))}
                     onRun={async () => {
                       if (!job) return;
                       setViewing(0);
@@ -154,7 +156,7 @@ export default function BuildCliPage() {
 const CONNECTOR_ID_OK = (id: string) => !connectorIdError(id) && !!id;
 type Act = ReturnType<typeof useAct>;
 
-function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec, onRun, onAllow, onCancel, onNext }: {
+function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec, onRun, onAllow, onAiFix, onApplyFix, onCancel, onNext }: {
   job: BuildView | undefined;
   cid: string; setCid: (v: string) => void;
   opts: BuildOptions; setOpts: (o: BuildOptions) => void;
@@ -163,17 +165,20 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
   onSpec: (body: { filename: string; content: string } | { url: string }) => Promise<void>;
   onRun: () => void;
   onAllow: () => void;
+  onAiFix: () => void;
+  onApplyFix: () => void;
   onCancel: () => void;
   onNext: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   const [declined, setDeclined] = useState<string | null>(null);
+  const [keepOriginal, setKeepOriginal] = useState(false);
   const [url, setUrl] = useState('');
   const [specErr, setSpecErr] = useState<string | undefined>();
   const idErr = connectorIdError(cid);
   const running = job?.status === 'running' && job.stage === 'generate';
   // A new run asks again: "No" only applies to the run it was clicked on.
-  useEffect(() => { if (running) setDeclined(null); }, [running]);
+  useEffect(() => { if (running) { setDeclined(null); setKeepOriginal(false); } }, [running]);
   const spec = job?.spec ?? null;
   const command = running && job?.command ? job.command : previewGenAll(cid, spec?.url ?? spec?.filename ?? null, opts);
   const builtOk = job && job.stage !== 'generate' && !running;
@@ -278,8 +283,31 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
             <Text role="code" as="span">{job.blocked_host}</Text> is not in NW_REST_ALLOWED_HOSTS, so the spec can't be downloaded. Add it to .env and run again? It will also be allowed for connector calls.
           </Callout>
         ) : (
-          <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'gen-all failed'}>{job.error}</Callout>
+          <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'gen-all failed'}
+            action={job.status === 'failed' && (
+              <Button size="sm" variant="outline" onClick={onAiFix} loading={act.busy === 'aifix'}>Fix the spec with AI</Button>
+            )}>{job.error}</Callout>
         ))}
+        {job?.spec_fix?.status === 'fixed' && (
+          <Callout kind="warning" title="Spec repaired"
+            action={!keepOriginal && (
+              <Inline gap={2}>
+                <Button size="sm" variant="primary" onClick={onApplyFix} loading={act.busy === 'applyfix'}>Yes, run again</Button>
+                <Button size="sm" variant="outline" onClick={() => setKeepOriginal(true)}>No</Button>
+              </Inline>
+            )}>
+            <Stack gap={1}>
+              <Text role="small">The AI repaired {plural(job.spec_fix.changes?.length ?? 0, 'issue')} in a copy of the spec, and the copy passed the generator check. Run the build again on the repaired spec?{keepOriginal ? ' Your original spec is unchanged.' : ''}</Text>
+              {job.spec_fix.changes?.map((c) => <Text key={c} role="small" tone="muted">{c}</Text>)}
+            </Stack>
+          </Callout>
+        )}
+        {job?.spec_fix?.status === 'cannot' && (
+          <Callout kind="warning" title="The AI couldn't repair this spec">
+            <Text role="small">{job.spec_fix.reason}</Text>
+            {job.spec_fix.error && <Text role="small" tone="muted">Original error: {job.spec_fix.error}</Text>}
+          </Callout>
+        )}
         {builtOk && <SpecRepairs repairs={job.repairs} />}
         {builtOk ? (
           <Callout kind="ready" action={<Button variant="primary" size="sm" iconRight="arrow-right" onClick={onNext}>Choose actions</Button>}>

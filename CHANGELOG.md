@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The playground can repair a rejected spec with AI.** A failed Build a connector run offers **Fix the spec with AI**: the agent repairs
+  a copy (Tier 1/2 spec defects only, each change with its evidence; server URLs, auth and removed operations are left alone). The copy
+  must pass the generator check and keep every operation, then you choose whether to run the build again on it.
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
   `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
   running playground) and runs the build again.

@@ -64,6 +64,14 @@ def build_router(pg: Playground) -> APIRouter:
     async def allow_host(job_id: str) -> dict[str, Any]:
         return await svc.allow_host(job_id)
 
+    @r.post("/builds/{job_id}/ai-fix")
+    async def ai_fix(job_id: str) -> dict[str, Any]:
+        return await svc.ai_fix(job_id)
+
+    @r.post("/builds/{job_id}/apply-spec-fix")
+    async def apply_spec_fix(job_id: str) -> dict[str, Any]:
+        return await svc.apply_spec_fix(job_id)
+
     @r.post("/builds/{job_id}/expose/preview")
     async def expose_preview(job_id: str, body: dict = Body(default={})) -> dict[str, Any]:
         return await svc.expose_preview(job_id, body)

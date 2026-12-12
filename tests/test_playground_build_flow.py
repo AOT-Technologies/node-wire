@@ -431,3 +431,94 @@ async def test_a_blocked_spec_host_is_offered_then_added_and_the_build_re_runs(
     assert (tmp_path / ".env").read_text(encoding="utf-8") == (
         "NW_REST_ALLOWED_HOSTS=a.example,api.apis.guru\n"
     )
+
+
+# ---- AI repair of a spec the generator rejected --------------------------------------------
+
+_SPEC = '{"openapi":"3.0.0","paths":{"/a":{"get":{}},"/b":{"post":{}}}}'
+
+
+async def _failed_upload_job(svc: BuildService, tmp_path: Path) -> dict[str, Any]:
+    spec = tmp_path / "spec.json"
+    spec.write_text(_SPEC, encoding="utf-8")
+    j = await _job(svc, "generate", "failed")
+    j["state"].update({"spec": {"source": "upload", "path": str(spec)}, "error": "exited 1"})
+    await svc.save(j)
+    return j
+
+
+def _fake_agent(
+    monkeypatch: pytest.MonkeyPatch, svc: BuildService, *, answer: str, gate_ok: bool = True
+) -> list[list[str]]:
+    """The agent answers ``answer``; the server's check-only run passes iff ``gate_ok``."""
+    runs: list[list[str]] = []
+
+    async def fake_agent(
+        s: Any, job_id: str, text: str, evidence: str
+    ) -> tuple[list[str], str | None]:
+        if answer != "fixed":
+            return [], answer
+        fixed = text.replace('"post":{}', '"post":{},"put":{}')
+        (s.folder(job_id) / "spec-fixed.yaml").write_text(fixed, encoding="utf-8")
+        return ["/paths/~1b: added a response (Tier 1) — error line"], None
+
+    async def fake_run(job_id: str, argv: list[str], **_: Any) -> int:
+        runs.append(argv)
+        if "--report-path" in argv:
+            report = Path(argv[argv.index("--report-path") + 1])
+            report.write_text(json.dumps({"gate": {"ok": gate_ok, "message": "boom"}}), "utf-8")
+        return 0
+
+    monkeypatch.setattr(builds_mod.claude_harness, "available", lambda: True)
+    monkeypatch.setattr(builds_mod.claude_harness, "run_spec_fix", fake_agent)
+    svc.runner.run = fake_run  # type: ignore[method-assign]
+    return runs
+
+
+async def test_ai_fix_offers_the_repaired_copy_and_yes_runs_the_build_on_it(
+    svc: BuildService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = _fake_agent(monkeypatch, svc, answer="fixed")
+    j = await _failed_upload_job(svc, tmp_path)
+    await svc.ai_fix(j["id"])
+    await svc._tasks[j["id"]]
+    after = await svc.load(j["id"])
+    assert (after["status"], after["state"]["spec_fix"]["status"]) == ("idle", "fixed")
+    assert after["state"]["spec_fix"]["error"] == "exited 1"  # the original error is kept
+    await svc.apply_spec_fix(j["id"])
+    await svc._tasks[j["id"]]
+    gen_all = next(a for a in runs if "gen-all" in a)
+    assert gen_all[gen_all.index("--path") + 1].endswith("spec-fixed.yaml")
+    assert (await svc.load(j["id"]))["state"]["spec_fix"] is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "gate_ok", "expected"),
+    [
+        ("Tier 3: the server URL is relative", True, "Tier 3"),
+        ("fixed", False, "still fails the check"),
+    ],
+)
+async def test_ai_fix_that_cannot_be_trusted_is_reported_not_offered(
+    svc: BuildService,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: str,
+    gate_ok: bool,
+    expected: str,
+) -> None:
+    _fake_agent(monkeypatch, svc, answer=answer, gate_ok=gate_ok)
+    j = await _failed_upload_job(svc, tmp_path)
+    await svc.ai_fix(j["id"])
+    await svc._tasks[j["id"]]
+    fix = (await svc.load(j["id"]))["state"]["spec_fix"]
+    assert fix["status"] == "cannot" and expected in fix["reason"]
+    assert not (svc.folder(j["id"]) / "spec-fixed.yaml").exists()
+    with pytest.raises(PlaygroundError):
+        await svc.apply_spec_fix(j["id"])
+
+
+def test_a_repair_that_drops_operations_is_counted() -> None:
+    assert builds_mod._operations(_SPEC) == 2
+    assert builds_mod._operations('{"openapi":"3.0.0","paths":{"/a":{"get":{}}}}') == 1
+    assert builds_mod._operations("not: [valid") == 0

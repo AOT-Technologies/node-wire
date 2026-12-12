@@ -49,6 +49,10 @@ FLOWS: dict[str, dict[str, Step]] = {
     "cli": {
         "set_spec": Step(None, ok_stage="generate", ok_status=IDLE, runs=False),
         "generate": Step(None, running_stage="generate", ok_stage="expose"),
+        # AI repair of a spec the generator rejected: back to idle, the result is in state["spec_fix"].
+        "ai_fix": Step(
+            _s("generate"), running_stage="generate", ok_stage="generate", ok_status=IDLE
+        ),
         "expose": Step(_s("expose", "test", "publish", "done"), ok_stage="test"),
         # "All actions": drops any saved profile, so the checks must run again.
         "skip_expose": Step(
