@@ -118,10 +118,11 @@ def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-# Java's Integer.MAX_VALUE: how Java-based APIs (Fineract) spell "no maximum" for maxItems and
-# maxLength. As a Field bound it limits nothing, but a random-data generator such as
-# polyfactory then picks a length up to 2 billion and the generated model test never ends.
-_NO_MAXIMUM = 2**31 - 1
+# An upper bound this large limits nothing in practice (Java's Integer.MAX_VALUE is how Java APIs
+# such as Fineract spell "no maximum" for maxItems / maxLength; the server enforces any real cap).
+# As a Field bound it would make a random-data generator such as polyfactory build a list or
+# string that long, so the generated model test hangs or exhausts memory. Not emitted.
+_NO_MAXIMUM = 100_000
 
 
 def _size_bound(schema: dict, key: str) -> int | None:
@@ -131,6 +132,17 @@ def _size_bound(schema: dict, key: str) -> int | None:
     if key.startswith("max") and value >= _NO_MAXIMUM:
         return None
     return value
+
+
+def _unbounded(param) -> bool:  # noqa: ANN001
+    """True when the param carries a ``maxItems`` / ``maxLength`` that ``_NO_MAXIMUM`` drops."""
+    schema = param.schema if isinstance(param.schema, dict) else {}
+    return any(
+        isinstance(schema.get(k), int)
+        and not isinstance(schema[k], bool)
+        and schema[k] >= _NO_MAXIMUM
+        for k in ("maxItems", "maxLength")
+    )
 
 
 def _constraint_kwargs(param) -> str:  # noqa: ANN001
@@ -308,6 +320,7 @@ def generate_schema_module(connector_id: str, result: DeriveResult) -> str:
         "",
     ]
 
+    unbounded: list[str] = []
     # Shared body/output placeholders as dict wrappers when schemas exist
     for action in result.actions:
         in_name = _pascal(action.name) + "Input"
@@ -338,6 +351,8 @@ def generate_schema_module(connector_id: str, result: DeriveResult) -> str:
             desc = _short_description(p.description)
             description = f", description={desc!r}" if desc else ""
             constraints = "" if _string_enum(p) else _constraint_kwargs(p)
+            if not _string_enum(p) and _unbounded(p):
+                unbounded.append(f"{action.name}.{p.field_name}")
             lines.append(
                 f"    {p.field_name}: {typ} = Field("
                 f"{default}{alias}{description}{constraints}, "
@@ -381,6 +396,11 @@ def generate_schema_module(connector_id: str, result: DeriveResult) -> str:
         lines.append("")
         lines.append("")
 
+    if unbounded:
+        result.notes.append(
+            "maxItems / maxLength of 100,000 or more treated as no limit "
+            f"({len(unbounded)} field(s): {', '.join(unbounded[:5])}{' ...' if len(unbounded) > 5 else ''})"
+        )
     return "\n".join(lines)
 
 

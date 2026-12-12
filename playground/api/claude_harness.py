@@ -20,7 +20,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from playground.api.build_cmds import ai_workdir, read_gate, uv_argv
+from playground.api.build_cmds import ai_workdir, read_gate, read_repairs, uv_argv
 from playground.api.jobs import REPO
 from playground.engine.llm import claude_bin
 
@@ -507,6 +507,7 @@ async def _build_like(
     job = await svc.load(job_id)
     st = job["state"]
     st["gate"] = read_gate(report)
+    st["repairs"] = read_repairs(report)
     st["scratch"] = str(scratch)
     st["scratch_report"] = str(report)
     if gen_code != 0 or not (st["gate"] or {}).get("ok"):

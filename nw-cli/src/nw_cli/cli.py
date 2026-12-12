@@ -271,6 +271,11 @@ def _build_connector(
             f"{summary.get('soft_dropped')} skipped (details: packages/connectors/"
             f"{connector_id}/report.json)"
         )
+    if summary.get("repaired"):
+        progress.log(
+            f"{summary['repaired']} spec fix(es) applied to the spec "
+            f"(see 'repairs' in packages/connectors/{connector_id}/report.json)"
+        )
     if summary.get("coverage_warning"):
         progress.log("warning: fewer than half of the spec's operations became actions")
 

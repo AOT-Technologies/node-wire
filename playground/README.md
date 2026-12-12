@@ -273,7 +273,9 @@ Building a connector runs four stages, in order:
    host) are both off by default: the playground serves connectors over its own in-process MCP
    server, so you only need them to deploy the connector on its own (Docker/ToolHive). The
    standalone server needs the wheels, so ticking it builds them too. To add one later, run
-   `uv run nw gen-mcp --connector-id <id>`.
+   `uv run nw gen-mcp --connector-id <id>`. When the spec URL's host is not in
+   `NW_REST_ALLOWED_HOSTS`, the run stops with a warning that offers to add the host to `.env` and
+   run again; nothing is written until you click Yes.
 2. **Expose actions** serves either all actions or only those in a profile. A profile is built from
    include and exclude rules (with a match count per rule and a live preview) and saved with
    `nw expose new` (see [Action exposure](../docs/exposure.md)). When the spec has `DELETE`

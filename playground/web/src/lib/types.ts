@@ -187,6 +187,10 @@ export interface Build {
   expose: { profile: string; select: string[]; exclude: string[]; count: number; total: number; hint: string } | null;
   checks: BuildCheck[]; not_checked: { id: string; label: string; reason: string }[];
   gate: { ok: boolean; message: string | null } | null; checks_passed: boolean | null;
+  /** Spec host the egress allowlist refused (`NW_REST_ALLOWED_HOSTS`); the user can add it and re-run. */
+  blocked_host?: string | null;
+  /** Spec defects the generator fixed itself (`report.json` → `repairs`). */
+  repairs?: { rule: string; where?: string; reason?: string; before?: unknown; after?: unknown; more?: number }[];
   publish: { tenants: string[]; published_at: string; restart_note: string; profile_hint: string | null } | null;
   discard?: { reverted: string[]; skipped: string[]; note: string | null };
   error: string | null;

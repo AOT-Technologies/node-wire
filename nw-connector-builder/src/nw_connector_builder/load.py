@@ -10,6 +10,7 @@ import gc
 import json
 import logging
 import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -21,6 +22,7 @@ from nw_connector_builder.normalize_v2 import (
     sanitize_draft4_schemas,
 )
 from nw_connector_builder.refs import collect_remote_refs, resolve_local_refs
+from nw_connector_builder.repair import Repair, count_operations, repair_document
 
 logger = logging.getLogger(__name__)
 
@@ -458,13 +460,13 @@ def resolve_and_validate(
     *,
     from_url: bool,
     base_url: str | None = None,
+    repair_log: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Apply remote-$ref policy then resolve + validate.
 
-    Uses ``prance.util.resolver.RefResolver`` (not ``ResolvingParser(spec_string=…,
-    url=…)``, which breaks on ``ParseResult`` in this prance version) so local
-    relative-file ``$ref``s resolve when ``base_url`` is the absolute path of the
-    root file. Absolute remote ``$ref``s are rejected by the pre-scan first.
+    ``repair_log``: when given, receives ``repairs`` (the spec defects repaired, as
+    :class:`~nw_connector_builder.repair.Repair` objects) and ``input_operations`` (the
+    operation count before any repair or removal).
     """
     drop_extensions(doc)
     remotes = collect_remote_refs(doc, from_url=from_url)
@@ -521,12 +523,16 @@ def resolve_and_validate(
                 len(cut_refs),
                 ", ".join(sorted(cut_refs)),
             )
+        log = repair_log if repair_log is not None else {}
+        log["input_operations"] = count_operations(resolved)
+        repairs: list[Repair] = log.setdefault("repairs", [])
         # After resolution so inlined $ref targets are covered too.
         repaired = sanitize_draft4_schemas(resolved)
         if repaired:
-            logger.warning(
-                "Repaired draft-4 schema constructs invalid in OpenAPI 3.0: %s",
-                ", ".join(f"{k}={v}" for k, v in sorted(repaired.items())),
+            summary = ", ".join(f"{k}={v}" for k, v in sorted(repaired.items()))
+            logger.warning("Repaired draft-4 schema constructs invalid in OpenAPI 3.0: %s", summary)
+            repairs.append(
+                Repair("draft4-schema", "/", None, None, f"draft-4 constructs rewritten: {summary}")
             )
         dropped = drop_mismatched_defaults(resolved)
         if dropped:
@@ -535,7 +541,22 @@ def resolve_and_validate(
                 len(dropped),
                 ", ".join(dropped[:5]) + (" ..." if len(dropped) > 5 else ""),
             )
+            repairs.append(
+                Repair(
+                    "default-mismatch",
+                    "/",
+                    dropped[:20],
+                    None,
+                    f"{len(dropped)} schema default(s) removed because they don't match their schema",
+                )
+            )
         if not pre_valid:
+            # Simplified: the defect repairs below run only on a spec the validator already
+            # rejected. (The draft-4 and default fixes above run on every spec.)
+            tier1 = repair_document(resolved)
+            if tier1:
+                logger.warning("Repaired %d spec defect(s) so the validator accepts it", len(tier1))
+            repairs.extend(tier1)
             _validate_dropping_invalid_parts(resolved)
     except SpecLoadError:
         raise
@@ -682,6 +703,7 @@ def load_openapi_document(
     version = detect_version(doc)
     content_hash = hashlib.sha256(json.dumps(doc, sort_keys=True, default=str).encode()).hexdigest()
 
+    repair_log: dict[str, Any] = {}
     if version == "2.0":
         logger.info("Normalizing Swagger 2.0 → OpenAPI 3.0")
         doc = normalize_swagger2_to_openapi3(doc, source_url=origin if from_url else None)
@@ -706,15 +728,29 @@ def load_openapi_document(
             with tempfile.TemporaryDirectory(prefix="nw-spec-") as tmp:
                 local_root = mirror_split_spec(origin, json.dumps(doc), Path(tmp))
                 resolved = resolve_and_validate(
-                    doc, from_url=False, base_url=str(local_root.resolve())
+                    doc,
+                    from_url=False,
+                    base_url=str(local_root.resolve()),
+                    repair_log=repair_log,
                 )
         else:
-            resolved = resolve_and_validate(doc, from_url=from_url, base_url=base_url)
+            resolved = resolve_and_validate(
+                doc, from_url=from_url, base_url=base_url, repair_log=repair_log
+            )
     except SpecLoadError as exc:
+        meta.update(_repair_meta(repair_log))
         raise SpecLoadError(str(exc), meta=meta) from exc
+    meta.update(_repair_meta(repair_log))
     if from_url:
         _resolve_server_urls(resolved, origin)
     return resolved, meta
+
+
+def _repair_meta(log: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"repairs": [asdict(r) for r in log.get("repairs", [])]}
+    if "input_operations" in log:
+        out["input_operations"] = log["input_operations"]
+    return out
 
 
 def _resolve_server_urls(doc: dict[str, Any], origin: str) -> None:

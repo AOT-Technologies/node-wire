@@ -13,7 +13,7 @@ import {
   CLI_STEPS, DOCS_BASE, PROFILE_RE, SPEC_MAX, cliStageIndex, commandLines, connectorIdError, effectiveOptions, elapsedText, existingFromDetails,
   exposeCommand, methodCounts, normaliseRule, previewGenAll, type BuildOptions, type BuildView,
 } from './buildModel';
-import { ChecksPanel, DiscardButton, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, discardJob } from './BuildShared';
+import { ChecksPanel, DiscardButton, DiscardedPanel, ErrorNote, JobStatus, PublishPanel, SpecRepairs, discardJob } from './BuildShared';
 import { useAct, useBuildJob } from './useBuildJob';
 import css from './Build.module.css';
 
@@ -104,6 +104,7 @@ export default function BuildCliPage() {
                         setViewing(0);
                       });
                     }}
+                    onAllow={() => job && act.run('allow', async () => setView(await post<BuildView>(`builds/${job.id}/allow-host`)))}
                     onRun={async () => {
                       if (!job) return;
                       setViewing(0);
@@ -153,7 +154,7 @@ export default function BuildCliPage() {
 const CONNECTOR_ID_OK = (id: string) => !connectorIdError(id) && !!id;
 type Act = ReturnType<typeof useAct>;
 
-function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec, onRun, onCancel, onNext }: {
+function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec, onRun, onAllow, onCancel, onNext }: {
   job: BuildView | undefined;
   cid: string; setCid: (v: string) => void;
   opts: BuildOptions; setOpts: (o: BuildOptions) => void;
@@ -161,14 +162,18 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
   act: Act;
   onSpec: (body: { filename: string; content: string } | { url: string }) => Promise<void>;
   onRun: () => void;
+  onAllow: () => void;
   onCancel: () => void;
   onNext: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const [declined, setDeclined] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [specErr, setSpecErr] = useState<string | undefined>();
   const idErr = connectorIdError(cid);
   const running = job?.status === 'running' && job.stage === 'generate';
+  // A new run asks again: "No" only applies to the run it was clicked on.
+  useEffect(() => { if (running) setDeclined(null); }, [running]);
   const spec = job?.spec ?? null;
   const command = running && job?.command ? job.command : previewGenAll(cid, spec?.url ?? spec?.filename ?? null, opts);
   const builtOk = job && job.stage !== 'generate' && !running;
@@ -262,9 +267,20 @@ function GeneratePanel({ job, cid, setCid, opts, setOpts, existing, act, onSpec,
       <Stack gap={4} as="section" aria-label="CLI output">
         <LiveLog label="Output · node-wire playground server" lines={job?.log ?? []} maxHeight="lg" minHeight="lg"
           status={<RunWord job={job} />} placeholder="Output appears here when you run the command." />
-        {job?.error && job.stage === 'generate' && (
+        {job?.error && job.stage === 'generate' && (job.blocked_host ? (
+          <Callout kind="warning" title="Host not on the allowlist"
+            action={declined !== job.blocked_host && (
+              <Inline gap={2}>
+                <Button size="sm" variant="primary" onClick={onAllow} loading={act.busy === 'allow'}>Yes, add and re-run</Button>
+                <Button size="sm" variant="outline" onClick={() => setDeclined(job.blocked_host ?? null)}>No</Button>
+              </Inline>
+            )}>
+            <Text role="code" as="span">{job.blocked_host}</Text> is not in NW_REST_ALLOWED_HOSTS, so the spec can't be downloaded. Add it to .env and run again? It will also be allowed for connector calls.
+          </Callout>
+        ) : (
           <Callout kind="error" title={job.status === 'cancelled' ? 'Cancelled' : 'gen-all failed'}>{job.error}</Callout>
-        )}
+        ))}
+        {builtOk && <SpecRepairs repairs={job.repairs} />}
         {builtOk ? (
           <Callout kind="ready" action={<Button variant="primary" size="sm" iconRight="arrow-right" onClick={onNext}>Choose actions</Button>}>
             <Text role="code" as="span">{job.connector_id}</Text> is built with {plural(job.actions.length, 'action')}.{' '}
