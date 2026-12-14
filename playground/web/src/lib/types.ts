@@ -189,8 +189,6 @@ export interface Build {
   gate: { ok: boolean; message: string | null } | null; checks_passed: boolean | null;
   /** Spec host the egress allowlist refused (`NW_REST_ALLOWED_HOSTS`); the user can add it and re-run. */
   blocked_host?: string | null;
-  /** The AI's attempt to repair a spec the generator rejected (`status` is unset while it runs). */
-  spec_fix?: { error?: string | null; status?: 'fixed' | 'cannot'; changes?: string[]; reason?: string } | null;
   /** Spec defects the generator fixed itself (`report.json` → `repairs`). */
   repairs?: { rule: string; where?: string; reason?: string; before?: unknown; after?: unknown; more?: number }[];
   publish: { tenants: string[]; published_at: string; restart_note: string; profile_hint: string | null } | null;

@@ -76,7 +76,20 @@ def prepare_workdir(svc: Any, job: dict[str, Any]) -> Path:
         res_dst.mkdir()
     (work / "notes.md").write_text(job["state"].get("notes") or "(no notes)", encoding="utf-8")
     # The one command the agent may run: codegen + gate into ./scratch, nothing into the repo.
-    gen = check_only_argv("draft-openapi.yaml", job["connector_id"], "scratch", "report.json")
+    gen = uv_argv(
+        "nw-connector-builder",
+        "from-openapi",
+        "--check-only",
+        "--path",
+        "draft-openapi.yaml",
+        "--id",
+        job["connector_id"],
+        "--scratch-dir",
+        "scratch",
+        "--report-path",
+        "report.json",
+        "--no-mcp",
+    )
     script = work / "check-spec"
     script.write_text(
         "#!/bin/sh\n# Check-only generator run: codegen + gate into ./scratch.\nexec "
@@ -86,24 +99,6 @@ def prepare_workdir(svc: Any, job: dict[str, Any]) -> Path:
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP)
     return work
-
-
-def check_only_argv(spec: str, connector_id: str, scratch: str, report: str) -> list[str]:
-    """The check-only generator run (codegen + gate, nothing into the repo)."""
-    return uv_argv(
-        "nw-connector-builder",
-        "from-openapi",
-        "--check-only",
-        "--path",
-        spec,
-        "--id",
-        connector_id,
-        "--scratch-dir",
-        scratch,
-        "--report-path",
-        report,
-        "--no-mcp",
-    )
 
 
 def _sh(arg: str) -> str:
@@ -465,59 +460,6 @@ async def run_fix(svc: Any, job_id: str, failed: list[dict[str, Any]]) -> None:
     await _build_like(svc, job_id, prompt, stage="test", retest=True)
 
 
-async def run_spec_fix(
-    svc: Any, job_id: str, text: str, evidence: str
-) -> tuple[list[str], str | None]:
-    """Let the agent repair ``text``, a spec the generator rejected. ``(changes, None)`` when it
-    says FIXED (the copy is saved as ``spec-fixed.yaml``), else ``([], reason)``.
-
-    Simplified: only the agent's own answer is read here; the caller re-checks the copy itself.
-    """
-    job = await svc.load(job_id)
-    work = await asyncio.to_thread(prepare_workdir, svc, job)
-    (work / "draft-openapi.yaml").write_text(text, encoding="utf-8")
-    job["state"]["workdir"] = str(work)
-    await svc.save(job)
-    prompt = (
-        "./draft-openapi.yaml is an OpenAPI spec that the node-wire connector generator rejected. "
-        "Its last output was:\n"
-        + evidence
-        + "\n\nDo not use any skill. Repair the spec only if the cause is a defect in the spec "
-        "itself:\n"
-        "- Tier 1: one obvious fix (a missing response description, a stray path parameter, an "
-        "unknown keyword).\n"
-        "- Tier 2: a reasonable guess from the surrounding spec; say it is a guess. For example, "
-        'when the first server URL is relative (such as "/") and the spec\'s own servers list '
-        "has an absolute URL, remove the relative entry so the spec's own absolute server is "
-        "used, and say if that host looks like a placeholder (.local, localhost, example).\n"
-        "- Tier 3, change nothing: a host or base URL that is not already in the spec (never "
-        "invent one), authentication, credentials, removing or adding operations, anything the "
-        "output above does not point to.\n"
-        "Every change needs evidence: find the exact spot in the spec first (Grep/Read), never "
-        "edit from memory, and name the output line or OpenAPI rule it breaks. No evidence means "
-        "Tier 3. Never delete an operation. Edit ./draft-openapi.yaml, run ./check-spec, and repeat "
-        "until ./report.json shows the gate passed. End with either\n"
-        "FIXED:\n- <JSON pointer>: <the change> (Tier 1|2) — <evidence>   (one line per change)\n"
-        "or CANNOT_FIX: <reason>."
-    )
-    stream, code = await _run_stage(svc, job_id, "fix", prompt, resume=True)
-    reason = _outcome(stream, code)
-    await svc.save(await _finish(svc, job_id, stream))
-    lines = [x.strip() for x in str((stream.result or {}).get("result") or "").splitlines()]
-    start = next((i for i, x in enumerate(lines) if x.startswith(("FIXED:", "CANNOT_FIX:"))), None)
-    if reason is None and start is None:
-        reason = "the agent gave neither FIXED nor CANNOT_FIX"
-    elif reason is None and lines[start or 0].startswith("CANNOT_FIX:"):
-        reason = lines[start or 0][len("CANNOT_FIX:") :].strip() or "the agent could not fix it"
-    changes = [x[1:].strip() for x in lines[(start or 0) + 1 :] if x.startswith("-")]
-    if reason is None and not changes:
-        reason = "the agent listed no changes"
-    if reason is not None:
-        return [], reason
-    shutil.copy2(work / "draft-openapi.yaml", svc.folder(job_id) / "spec-fixed.yaml")
-    return changes, None
-
-
 async def _build_like(
     svc: Any, job_id: str, prompt: str, *, stage: str, retest: bool = False
 ) -> None:
@@ -539,11 +481,19 @@ async def _build_like(
 
     scratch = svc.folder(job_id) / "scratch"
     report = svc.folder(job_id) / "report.json"
-    argv = check_only_argv(
+    argv = uv_argv(
+        "nw-connector-builder",
+        "from-openapi",
+        "--check-only",
+        "--path",
         str(svc.folder(job_id) / "draft-openapi.yaml"),
+        "--id",
         job["connector_id"],
+        "--scratch-dir",
         str(scratch),
+        "--report-path",
         str(report),
+        "--no-mcp",
     )
     svc._note(job_id, "$ nw-connector-builder from-openapi --check-only (scratch)")
     gen_code = await svc.run_cmd(

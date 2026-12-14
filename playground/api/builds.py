@@ -209,7 +209,6 @@ class BuildService:
             "gate": None,
             "repairs": [],
             "blocked_host": None,
-            "spec_fix": None,
             "checks_passed": None,
             "publish": None,
             "error": None,
@@ -388,7 +387,7 @@ class BuildService:
         job = await self.load(job_id)
         self._guard(job, "set_spec")
         folder = self.folder(job_id)
-        for old in folder.glob("spec*"):  # spec.* and the AI-repaired spec-fixed.yaml
+        for old in folder.glob("spec.*"):
             old.unlink()
         if body.get("url"):
             # The CLI downloads it (and any files a split spec refers to) through its own
@@ -439,7 +438,6 @@ class BuildService:
                 "gate": None,
                 "repairs": [],
                 "blocked_host": None,
-                "spec_fix": None,
                 "checks_passed": None,
                 "error": None,
                 "command": None,
@@ -494,13 +492,7 @@ class BuildService:
         await self.pg.db.execute("UPDATE build_jobs SET connector_id=? WHERE id=?", (cid, job_id))
         argv = self.gen_all_argv(cid, st["spec"]["path"], opts)
         st.update(
-            {
-                "options": opts,
-                "command": display_command(argv),
-                "error": None,
-                "blocked_host": None,
-                "spec_fix": None,
-            }
+            {"options": opts, "command": display_command(argv), "error": None, "blocked_host": None}
         )
         job["argv"] = dumps(argv)
         self._clear_log(job_id)
@@ -514,105 +506,6 @@ class BuildService:
         if not host or not _HOSTNAME.fullmatch(host):
             raise validation("There is no blocked host to add.")
         add_allowed_host(host, REPO / ".env")
-        return await self.generate(
-            job_id, {"connector_id": job["connector_id"], "options": st["options"]}
-        )
-
-    async def ai_fix(self, job_id: str) -> dict[str, Any]:
-        """Ask the agent to repair a spec the generator rejected (a Tier 1/2 defect)."""
-        job = await self.load(job_id)
-        st = job["state"]
-        if not claude_harness.available():
-            raise PlaygroundError(
-                PLAYGROUND_CLAUDE_UNAVAILABLE,
-                "Fixing a spec with AI needs Claude Code: install it (or set NW_CLAUDE_BIN) and log in.",
-            )
-        if job["status"] != build_flow.FAILED or not st.get("spec") or st.get("blocked_host"):
-            raise validation("Only a failed build with a spec can be fixed with AI.")
-        evidence = "\n".join(log_tail(self.folder(job_id) / "log.txt", 25))
-        # start() clears the error; keep it to show (the log's own "error:" line says the cause).
-        cause = next((x for x in reversed(evidence.splitlines()) if x.startswith("error:")), None)
-        st["spec_fix"] = {"error": cause or st.get("error")}
-        return await self._launch(job, "ai_fix", lambda: self._run_ai_fix(job_id, evidence))
-
-    async def _run_ai_fix(self, job_id: str, evidence: str) -> None:
-        folder = self.folder(job_id)
-        try:
-            job = await self.load(job_id)
-            text = await self._spec_text(job)
-            changes, reason = await claude_harness.run_spec_fix(self, job_id, text, evidence)
-            if reason is None:
-                reason = await self._recheck(job_id, text)
-        except PlaygroundError as exc:
-            changes, reason = [], str(exc)
-        job = await self.load(job_id)
-        if job_id in self._cancelling:
-            job["state"]["spec_fix"] = None
-            await self._finish_step(job, ok=False)
-            return
-        fix = job["state"]["spec_fix"] or {}
-        job["state"]["spec_fix"] = (
-            {**fix, "status": "cannot", "reason": reason}
-            if reason
-            else {**fix, "status": "fixed", "changes": changes}
-        )
-        if reason:
-            (folder / "spec-fixed.yaml").unlink(missing_ok=True)
-        await self._finish_step(job, ok=True)
-
-    async def _spec_text(self, job: dict[str, Any]) -> str:
-        spec = job["state"]["spec"]
-        if spec.get("source") == "url":
-            text, _ = await fetch_text(spec["url"], SPEC_MAX)
-        else:
-            text = await asyncio.to_thread(Path(spec["path"]).read_text, encoding="utf-8")
-        try:
-            refs = file_refs(await asyncio.to_thread(parse_spec, text))
-        except Exception:  # noqa: BLE001 - a YAML/JSON syntax error
-            raise validation("The spec can't be parsed, so it can't be repaired here.") from None
-        if refs:
-            raise validation("This spec refers to other files, so it can't be repaired here.")
-        return text
-
-    async def _recheck(self, job_id: str, original: str) -> str | None:
-        """Why the repaired copy can't be trusted (None = it can): it must pass the same
-        check-only run, and must still have every operation the original had."""
-        folder = self.folder(job_id)
-        job = await self.load(job_id)
-        report, scratch = folder / "report-fixed.json", folder / "scratch-fixed"
-        code = await self.run_cmd(
-            job_id,
-            claude_harness.check_only_argv(
-                str(folder / "spec-fixed.yaml"), job["connector_id"], str(scratch), str(report)
-            ),
-            cwd=folder,
-            log_file=folder / "log.txt",
-            on_line=self._log(job_id),
-            timeout=600,
-        )
-        gate = read_gate(report)
-        shutil.rmtree(scratch, ignore_errors=True)
-        if code != 0 or not (gate or {}).get("ok"):
-            return "the repaired spec still fails the check: " + str(
-                (gate or {}).get("message") or f"exit code {code}"
-            )
-        fixed = (folder / "spec-fixed.yaml").read_text(encoding="utf-8")
-        before, after = _operations(original), _operations(fixed)
-        return (
-            f"the repair removed operations ({before} before, {after} after)"
-            if after < before
-            else None
-        )
-
-    async def apply_spec_fix(self, job_id: str) -> dict[str, Any]:
-        """The user said yes: run the build again on the repaired copy (the original is kept)."""
-        job = await self.load(job_id)
-        st = job["state"]
-        fixed = self.folder(job_id) / "spec-fixed.yaml"
-        if (st.get("spec_fix") or {}).get("status") != "fixed" or not fixed.is_file():
-            raise validation("There is no repaired spec to run.")
-        st["spec"] = {**st["spec"], "path": str(fixed), "repaired": True}
-        await self.save(job)
         return await self.generate(
             job_id, {"connector_id": job["connector_id"], "options": st["options"]}
         )
@@ -1210,20 +1103,6 @@ class BuildService:
         if not failed:
             raise validation("No failed checks to fix.")
         return await self._launch(job, "fix", lambda: claude_harness.run_fix(self, job_id, failed))
-
-
-_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
-
-
-def _operations(text: str) -> int:
-    """How many operations a spec document has (0 when it can't be read)."""
-    try:
-        paths = parse_spec(text).get("paths") or {}
-        return sum(
-            1 for item in paths.values() if isinstance(item, dict) for m in item if m in _METHODS
-        )
-    except Exception:  # noqa: BLE001
-        return 0
 
 
 _HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
