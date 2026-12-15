@@ -17,8 +17,17 @@ from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogExporter
+
+# Simplified: SDK 1.46 renamed sdk._logs to sdk.logs and moved LoggingHandler to
+# opentelemetry-instrumentation-logging; keep the old imports for older SDKs.
+try:  # pragma: no cover - which branch runs depends on the installed SDK version
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+    from opentelemetry.sdk.logs.export import LogRecordExporter as LogExporter
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
+except ImportError:  # SDK < 1.46
+    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler  # type: ignore[no-redef,attr-defined,assignment]
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogExporter  # type: ignore[no-redef,attr-defined]
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricExporter, PeriodicExportingMetricReader
 from opentelemetry.sdk.trace import TracerProvider

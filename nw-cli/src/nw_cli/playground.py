@@ -12,12 +12,13 @@ from ``playground/dist/.build-hash`` (Node 22 + pnpm needed); ``--dev`` runs Vit
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import shutil
 import signal
 import socket
-import subprocess
+import subprocess  # nosec B404  # fixed node/pnpm argv, no shell
 import sys
 import threading
 import time
@@ -77,7 +78,9 @@ def _node_major() -> int | None:
     if node is None:
         return None
     try:
-        out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(  # nosec B603  # fixed argv, no shell
+            [node, "--version"], capture_output=True, text=True, timeout=10
+        ).stdout
         return int(out.strip().lstrip("v").split(".")[0])
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -138,7 +141,7 @@ def ensure_built(root: Path, log: Callable[[str], None], *, force: bool = False)
 
 
 def _run(argv: list[str], cwd: Path) -> None:
-    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True)
+    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True)  # nosec B603  # fixed pnpm argv, no shell
     if done.returncode != 0:
         tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-20:])
         raise PlaygroundError(
@@ -190,7 +193,7 @@ def local_secret_store(
         key_file.chmod(0o600)
         log(f"Tenant secrets: a local encrypted store was created in {home}")
     return {
-        "NW_ALLOW_LOCAL_SECRET_FILE": "true",
+        "NW_ALLOW_LOCAL_SECRET_FILE": "true",  # nosec B105  # a flag, not a credential
         "NW_LOCAL_SECRET_KEY": key_file.read_text().strip(),
         "NW_LOCAL_SECRET_FILE": str(home / "secrets.enc"),
     }
@@ -271,10 +274,8 @@ def run(
 
 def _exit_now(code: int) -> None:
     for stream in (sys.stdout, sys.stderr):
-        try:
+        with contextlib.suppress(Exception):
             stream.flush()
-        except Exception:  # noqa: BLE001
-            pass
     os._exit(code)
 
 
