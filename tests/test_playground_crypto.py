@@ -104,7 +104,9 @@ def test_deployed_mode_without_env_uses_run_secrets(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.parametrize(
     "raw",
-    [b"short", base64.b64encode(os.urandom(16)), base64.b64encode(os.urandom(48)), b"!!!!"],
+    # Fixed values: random ones give each xdist worker different test ids.
+    [b"short", base64.b64encode(b"\x01" * 16), base64.b64encode(b"\x02" * 48), b"!!!!"],
+    ids=["short", "16-bytes", "48-bytes", "not-base64"],
 )
 def test_deployed_mode_refuses_a_malformed_key(
     isolated: Path, monkeypatch: pytest.MonkeyPatch, raw: bytes

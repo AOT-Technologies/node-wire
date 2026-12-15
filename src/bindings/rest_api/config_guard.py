@@ -73,9 +73,15 @@ def secrets_to_resupply(
     return sorted(k for k in saved_keys if k not in given)
 
 
-def message(changed: List[str], missing: List[str]) -> str:
+def message(changed: List[str], count: int) -> str:
+    """The error message. It names the changed addresses only: the secrets' names go in the
+    error's ``details`` (``secrets_required``), which the server never logs."""
     shown = ", ".join(changed[:3]) + ("…" if len(changed) > 3 else "")
     return (
         f"Changing {shown} would send this config's saved credentials to a new address. "
-        f"Enter its secrets again in the same update: {', '.join(missing)}."
+        f"Enter its {count} saved secret(s) again in the same update."
     )
+
+
+def details(changed: List[str], missing: List[str]) -> Dict[str, Any]:
+    return {"addresses_changed": list(changed), "secrets_required": list(missing)}

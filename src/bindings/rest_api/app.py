@@ -234,7 +234,12 @@ def _guard_address_change(
     )
     if missing:
         raise Rejected(
-            NodeWireError(ErrorCode.VALIDATION_ERROR, config_guard.message(changed, missing)), 400
+            NodeWireError(
+                ErrorCode.VALIDATION_ERROR,
+                config_guard.message(changed, len(missing)),
+                details=config_guard.details(changed, missing),
+            ),
+            400,
         )
 
 

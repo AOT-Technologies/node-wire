@@ -112,18 +112,18 @@ def _update(c: TestClient, **changes: Any) -> Any:
 def test_moving_the_host_without_secrets_is_refused(client: TestClient) -> None:
     r = _update(client, config={"host": "smtp.attacker.example"})
     assert r.status_code == 400, r.text
-    assert "config.host" in r.text and "SMTP_PASSWORD" in r.text
+    assert "config.host" in r.json()["message"]
+    required = r.json()["details"]["secrets_required"]
+    assert "SMTP_PASSWORD" in required
+    assert not any(name in r.json()["message"] for name in required)  # names never logged
     stored = client.factory.store.resolve("acme", "smtp", "default").raw  # type: ignore[attr-defined]
     assert stored["config"]["host"] == "smtp.example.com"
 
 
 def test_moving_the_host_with_part_of_the_secrets_is_refused(client: TestClient) -> None:
     r = _update(client, config={"host": "smtp.attacker.example"}, secrets={"SMTP_USERNAME": "user"})
-    assert (
-        r.status_code == 400
-        and "SMTP_PASSWORD" in r.text
-        and "SMTP_USERNAME" not in r.text.split(":")[-1]
-    )
+    assert r.status_code == 400, r.text
+    assert r.json()["details"]["secrets_required"] == ["SMTP_PASSWORD"]
 
 
 def test_moving_the_host_with_every_secret_is_allowed(client: TestClient) -> None:

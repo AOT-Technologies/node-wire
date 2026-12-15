@@ -60,7 +60,7 @@ def consume_secret_files() -> list[str]:
             os.unlink(raw)
             removed.append(raw)
         except FileNotFoundError:
-            pass
+            pass  # already gone (a restart, or nothing was copied): nothing to remove
         except OSError as exc:
             logger.warning("could not remove %s after reading it: %s", raw, exc.strerror)
     return removed
@@ -109,4 +109,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

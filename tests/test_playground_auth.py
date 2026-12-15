@@ -473,7 +473,9 @@ def test_user_lifecycle(client: TestClient) -> None:
         assert r.status_code == 200 and r.json()["must_change_password"]
         assert login(dana, "dana", "reset by admin 22").status_code == 200
 
-    assert client.delete(f"{PREFIX}/admin/users/{created['id']}", headers=SAME).status_code == 204
+    deleted = client.delete(f"{PREFIX}/admin/users/{created['id']}", headers=SAME)
+
+    assert deleted.status_code == 204
     actions = [e["action"] for e in client.get(f"{PREFIX}/admin/audit").json()["events"]]
     for action in (
         "user.create",
@@ -491,7 +493,8 @@ def test_last_admin_and_self_guards(client: TestClient) -> None:
     for body in ({"disabled": True}, {"role": "user"}):
         r = client.patch(f"{PREFIX}/admin/users/{uid}", json=body, headers=SAME)
         assert r.status_code == 409, body
-    assert client.delete(f"{PREFIX}/admin/users/{uid}", headers=SAME).status_code == 409
+    deleted = client.delete(f"{PREFIX}/admin/users/{uid}", headers=SAME)
+    assert deleted.status_code == 409
     r = client.post(
         f"{PREFIX}/admin/users/{uid}/reset-password", json={"password": "x" * 20}, headers=SAME
     )

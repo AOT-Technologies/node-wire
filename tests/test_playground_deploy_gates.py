@@ -166,7 +166,8 @@ def test_a_saved_ollama_provider_is_hidden_and_refused_when_deployed(
     assert r.status_code == 400
 
     monkeypatch.delenv(mode.MODE_ENV)
-    assert client.delete(f"/playground/api/local-models/{pid}").status_code == 200
+    deleted = client.delete(f"/playground/api/local-models/{pid}")
+    assert deleted.status_code == 200
 
 
 def test_local_ollama_default_still_trusted(monkeypatch: pytest.MonkeyPatch) -> None:
