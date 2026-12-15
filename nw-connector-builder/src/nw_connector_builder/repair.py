@@ -15,8 +15,9 @@ their schema are not rejected (the generator already keeps such examples out of 
 
 Runs on the resolved document, once, only when the spec failed its first validation (a spec the
 validator already accepts is never touched). Every change is returned as a :class:`Repair` so the
-build report can say exactly what was altered. Rules never change a path, method, required
-parameter, auth scheme or server.
+build report can say exactly what was altered. Rules never change a path, method, auth scheme
+or server, and never remove a parameter the URL uses. The one parameter they drop is a path
+parameter the URL never mentions (it can't be sent, and the validator rejects it).
 """
 
 from __future__ import annotations

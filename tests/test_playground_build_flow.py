@@ -431,3 +431,16 @@ async def test_a_blocked_spec_host_is_offered_then_added_and_the_build_re_runs(
     assert (tmp_path / ".env").read_text(encoding="utf-8") == (
         "NW_REST_ALLOWED_HOSTS=a.example,api.apis.guru\n"
     )
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "169.254.169.254", "8.8.8.8", "localhost"])
+async def test_an_ip_literal_is_never_added_to_the_allowlist(
+    svc: BuildService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    monkeypatch.setattr(builds_mod, "REPO", tmp_path)
+    j = await _job(svc, "generate", "failed")
+    j["state"]["blocked_host"] = host
+    await svc.save(j)
+    with pytest.raises(PlaygroundError):
+        await svc.allow_host(j["id"])
+    assert not (tmp_path / ".env").exists()

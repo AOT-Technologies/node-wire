@@ -1105,7 +1105,11 @@ class BuildService:
         return await self._launch(job, "fix", lambda: claude_harness.run_fix(self, job_id, failed))
 
 
-_HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+# Simplified: the last label must start with a letter, which also refuses IP literals (127.0.0.1,
+# 8.8.8.8): they are never offered, so the allowlist can only ever gain a named host.
+_HOSTNAME = re.compile(
+    r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]([a-z0-9-]*[a-z0-9])?"
+)
 _ALLOWED_HOSTS = "NW_REST_ALLOWED_HOSTS"
 
 
