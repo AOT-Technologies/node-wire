@@ -541,6 +541,32 @@ def test_wrong_current_password_is_refused(client: TestClient) -> None:
     assert r.status_code == 400
 
 
+def test_wrong_current_passwords_end_the_session(client: TestClient) -> None:
+    login(client)
+    wrong = {"current_password": "not it at all", "new_password": "a whole new phrase"}
+    for _ in range(store_mod.MFA_ATTEMPTS - 1):
+        r = client.post(f"{PREFIX}/auth/password", json=wrong, headers=SAME)
+        assert r.status_code == 400 and r.json()["error_code"] == "AUTH_INVALID_CREDENTIALS"
+    r = client.post(f"{PREFIX}/auth/password", json=wrong, headers=SAME)
+    assert r.status_code == 401 and r.json()["error_code"] == "AUTH_REQUIRED"
+    assert client.get("/v1/tenants").status_code == 401
+    right = {"current_password": ADMIN_PW, "new_password": "a whole new phrase"}
+    assert client.post(f"{PREFIX}/auth/password", json=right, headers=SAME).status_code == 401
+
+
+def test_wrong_current_passwords_count_against_the_sign_in_throttle(client: TestClient) -> None:
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    login(client)
+    wrong = {"current_password": "not it at all", "new_password": "a whole new phrase"}
+    client.post(f"{PREFIX}/auth/password", json=wrong, headers=SAME)
+    failures = store.db.read_sync(
+        lambda c: c.execute(
+            "SELECT failures FROM auth_throttle WHERE key LIKE 'user-ip:admin|%'"
+        ).fetchone()[0]
+    )
+    assert failures == 1
+
+
 # ---- the deployed entry point -------------------------------------------------------------
 
 
@@ -759,6 +785,83 @@ def test_recovery_codes_work_once_and_can_be_replaced(client: TestClient) -> Non
         client.post(f"{PREFIX}/auth/totp/verify", json={"code": codes[2]}, headers=SAME).status_code
         == 401
     )
+
+
+def _race_once(
+    store: auth.AuthStore, monkeypatch: pytest.MonkeyPatch, sql: str, *args: Any
+) -> None:
+    """The next write finds ``sql`` already done, as if a concurrent request had just won."""
+    original = store.db.write
+
+    async def write(fn: Any) -> Any:
+        monkeypatch.setattr(store.db, "write", original)
+
+        def raced(c: Any) -> Any:
+            c.execute(sql, args)
+            return fn(c)
+
+        return await original(raced)
+
+    monkeypatch.setattr(store.db, "write", write)
+
+
+def test_a_replayed_code_cant_replace_recovery_codes_twice(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    password_login(client)
+    setup = client.post(f"{PREFIX}/auth/totp/setup", headers=SAME).json()
+    TOTP_SECRETS[_totp_key(client, "admin")] = setup["secret"]
+    codes = client.post(
+        f"{PREFIX}/auth/totp/enable", json={"code": current_code(client, "admin")}, headers=SAME
+    ).json()["recovery_codes"]
+    code = current_code(client, "admin")
+    _race_once(
+        store,
+        monkeypatch,
+        "UPDATE auth_users SET totp_last_step=?",
+        totp.step_at(store.clock()),
+    )
+    r = client.post(f"{PREFIX}/auth/totp/recovery-codes", json={"code": code}, headers=SAME)
+    assert r.status_code == 400 and r.json()["error_code"] == "AUTH_INVALID_CODE"
+    client.cookies.clear()
+    password_login(client)
+    assert (
+        client.post(f"{PREFIX}/auth/totp/verify", json={"code": codes[0]}, headers=SAME).status_code
+        == 200
+    ), "the recovery codes handed out at enrolment still work"
+
+
+def test_wrong_codes_for_new_recovery_codes_end_the_session(client: TestClient) -> None:
+    login(client)
+    for _ in range(store_mod.MFA_ATTEMPTS - 1):
+        r = client.post(f"{PREFIX}/auth/totp/recovery-codes", json={"code": "000000"}, headers=SAME)
+        assert r.status_code == 400
+    r = client.post(f"{PREFIX}/auth/totp/recovery-codes", json={"code": "000000"}, headers=SAME)
+    assert r.status_code == 401 and r.json()["error_code"] == "AUTH_REQUIRED"
+    assert client.get("/v1/tenants").status_code == 401
+
+
+def test_a_second_concurrent_enable_is_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    password_login(client)
+    setup = client.post(f"{PREFIX}/auth/totp/setup", headers=SAME).json()
+    TOTP_SECRETS[_totp_key(client, "admin")] = setup["secret"]
+    code = current_code(client, "admin")
+    _race_once(
+        store,
+        monkeypatch,
+        "UPDATE auth_users SET totp_secret_enc=totp_pending_enc, totp_pending_enc=NULL",
+    )
+    r = client.post(f"{PREFIX}/auth/totp/enable", json={"code": code}, headers=SAME)
+    assert r.status_code == 409
+    issued = store.db.read_sync(
+        lambda c: c.execute("SELECT COUNT(*) FROM auth_recovery_codes").fetchone()[0]
+    )
+    assert issued == 0, "the losing call must not replace the winner's recovery codes"
+    assert client.get(f"{PREFIX}/auth/me").json()["user"]["stage"] == "enroll"
 
 
 def test_admin_resets_another_users_two_factor(client: TestClient) -> None:

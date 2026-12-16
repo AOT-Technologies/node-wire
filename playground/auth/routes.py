@@ -198,11 +198,7 @@ def build_router(
     ) -> JSONResponse:
         current = _str(body, "current_password")
         new = _str(body, "new_password")
-        if not await store.verify_current_password(principal.user_id, current):
-            await store.audit(
-                "password.change", actor=principal.username, ip=client_ip(request.scope), ok=False
-            )
-            raise AuthError(400, "AUTH_INVALID_CREDENTIALS", "The current password is wrong.")
+        await store.check_current_password(principal, current, ip=client_ip(request.scope))
         if new == current:
             raise bad_request("Pick a new password, not the current one.")
         await store.set_password(

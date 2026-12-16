@@ -373,13 +373,34 @@ class AuthStore:
 
         await self.db.write(update)
 
-    async def verify_current_password(self, user_id: str, password: str) -> bool:
+    async def check_current_password(
+        self, principal: Principal, password: str, *, ip: str | None = None
+    ) -> None:
+        """Before a password change: the session holder must know the current password.
+
+        Throttled and counted like a sign-in, so a stolen session can't guess the password:
+        a wrong one counts against the same limits, and enough of them end the session.
+        """
         import asyncio
 
-        row = await self.db.one("SELECT password_hash FROM auth_users WHERE id=?", (user_id,))
+        keys = self._throttle_keys(principal.username, ip or "")
+        await self._raise_if_throttled(keys)
+        row = await self.db.one(
+            "SELECT password_hash FROM auth_users WHERE id=?", (principal.user_id,)
+        )
         stored = row["password_hash"] if row else passwords.dummy_hash()
-        ok = await asyncio.to_thread(passwords.verify_password, password, stored)
-        return ok and row is not None
+        ok = await asyncio.to_thread(passwords.verify_password, password[:1024], stored)
+        if ok and row is not None:
+            return
+
+        def fail(c: sqlite3.Connection) -> bool:
+            ended = self._count_session_failure(c, principal, keys)
+            self._audit(c, "password.change", actor=principal.username, ip=ip, ok=False)
+            return ended
+
+        if await self.db.write(fail):
+            raise AuthError(401, "AUTH_REQUIRED", "Too many wrong attempts. Sign in again.")
+        raise AuthError(400, "AUTH_INVALID_CREDENTIALS", "The current password is wrong.")
 
     # ---- login ---------------------------------------------------------------------------
 
@@ -401,6 +422,32 @@ class AuthStore:
         )
         until = max((r["locked_until"] for r in rows), default=0)
         return max(0, int(until - now + 0.999))
+
+    async def _raise_if_throttled(self, keys: list[tuple[str, int]]) -> None:
+        wait = await self._locked_for(keys)
+        if wait:
+            raise AuthError(
+                429,
+                "AUTH_THROTTLED",
+                "Too many failed sign-ins. Try again later.",
+                retry_after=wait,
+            )
+
+    def _count_session_failure(
+        self, c: sqlite3.Connection, principal: Principal, keys: list[tuple[str, int]]
+    ) -> bool:
+        """Inside a write: a wrong code or password sent from a session. Counts against the
+        sign-in throttle and the session's own limit; returns True if the session was ended."""
+        self._record_failure(c, keys)
+        failures = c.execute(
+            "UPDATE auth_sessions SET mfa_failures = mfa_failures + 1 WHERE id_hash=?"
+            " RETURNING mfa_failures",
+            (principal.session_hash,),
+        ).fetchone()
+        if failures is None or failures[0] >= MFA_ATTEMPTS:
+            c.execute("DELETE FROM auth_sessions WHERE id_hash=?", (principal.session_hash,))
+            return True
+        return False
 
     def _record_failure(self, c: sqlite3.Connection, keys: list[tuple[str, int]]) -> None:
         now = self.clock()
@@ -644,12 +691,15 @@ class AuthStore:
             )
 
         def enable(c: sqlite3.Connection) -> tuple[str, str, list[str]]:
-            c.execute(
+            # Atomic: of two enable calls at once, only one sets two-factor up; the other
+            # rolls back rather than replacing the recovery codes the first one handed out.
+            if not c.execute(
                 "UPDATE auth_users SET totp_secret_enc=totp_pending_enc, totp_pending_enc=NULL,"
                 " totp_enabled_at=?, totp_last_step=?, updated_at=? WHERE id=? AND"
-                " totp_secret_enc IS NULL",
+                " totp_secret_enc IS NULL AND totp_pending_enc IS NOT NULL",
                 (_iso(), step, _iso(), principal.user_id),
-            )
+            ).rowcount:
+                raise conflict("Two-factor is already set up.")
             codes = self._store_recovery_codes(c, principal.user_id)
             # Any other session of this user was opened without two-factor: end it.
             c.execute(
@@ -678,14 +728,7 @@ class AuthStore:
     ) -> tuple[Principal, str]:
         """The second step of sign-in: an authenticator code or an unused recovery code."""
         keys = self._throttle_keys(principal.username, ip)
-        wait = await self._locked_for(keys)
-        if wait:
-            raise AuthError(
-                429,
-                "AUTH_THROTTLED",
-                "Too many failed sign-ins. Try again later.",
-                retry_after=wait,
-            )
+        await self._raise_if_throttled(keys)
         row = await self.db.one(
             "SELECT totp_secret_enc, totp_last_step FROM auth_users WHERE id=?",
             (principal.user_id,),
@@ -717,16 +760,7 @@ class AuthStore:
                 ).rowcount:
                     used = "recovery code"
             if used is None:
-                self._record_failure(c, keys)
-                failures = c.execute(
-                    "UPDATE auth_sessions SET mfa_failures = mfa_failures + 1 WHERE id_hash=?"
-                    " RETURNING mfa_failures",
-                    (principal.session_hash,),
-                ).fetchone()
-                if failures is None or failures[0] >= MFA_ATTEMPTS:
-                    c.execute(
-                        "DELETE FROM auth_sessions WHERE id_hash=?", (principal.session_hash,)
-                    )
+                self._count_session_failure(c, principal, keys)
                 self._audit(
                     c, "login", actor=principal.username, ip=ip, ok=False, detail="wrong code"
                 )
@@ -754,7 +788,13 @@ class AuthStore:
     async def regenerate_recovery_codes(
         self, principal: Principal, code: str, *, ip: str
     ) -> list[str]:
-        """New recovery codes (the old ones stop working), confirmed with a current code."""
+        """New recovery codes (the old ones stop working), confirmed with a current code.
+
+        Throttled and counted like the sign-in code check: a stolen session can't guess its
+        way to a fresh set of recovery codes.
+        """
+        keys = self._throttle_keys(principal.username, ip)
+        await self._raise_if_throttled(keys)
         row = await self.db.one(
             "SELECT totp_secret_enc, totp_last_step FROM auth_users WHERE id=?",
             (principal.user_id,),
@@ -763,20 +803,29 @@ class AuthStore:
             raise bad_request("Two-factor isn't set up.")
         secret = self._unseal(principal.user_id, row["totp_secret_enc"])
         step = totp.match(secret, code, now=self.clock(), after_step=row["totp_last_step"])
-        if step is None:
-            await self.audit("2fa.recovery_codes", actor=principal.username, ip=ip, ok=False)
-            raise AuthError(400, "AUTH_INVALID_CODE", "That code doesn't match.")
 
-        def regenerate(c: sqlite3.Connection) -> list[str]:
-            c.execute(
-                "UPDATE auth_users SET totp_last_step=? WHERE id=? AND totp_last_step < ?",
-                (step, principal.user_id, step),
-            )
-            codes = self._store_recovery_codes(c, principal.user_id)
-            self._audit(c, "2fa.recovery_codes", actor=principal.username, ip=ip)
-            return codes
+        def regenerate(c: sqlite3.Connection) -> list[str] | bool:
+            # Atomic: two requests with the same code can't both pass.
+            if (
+                step is not None
+                and c.execute(
+                    "UPDATE auth_users SET totp_last_step=? WHERE id=? AND totp_last_step < ?",
+                    (step, principal.user_id, step),
+                ).rowcount
+            ):
+                codes = self._store_recovery_codes(c, principal.user_id)
+                self._audit(c, "2fa.recovery_codes", actor=principal.username, ip=ip)
+                return codes
+            ended = self._count_session_failure(c, principal, keys)
+            self._audit(c, "2fa.recovery_codes", actor=principal.username, ip=ip, ok=False)
+            return ended
 
-        return await self.db.write(regenerate)
+        result = await self.db.write(regenerate)
+        if isinstance(result, list):
+            return result
+        if result:
+            raise AuthError(401, "AUTH_REQUIRED", "Too many wrong codes. Sign in again.")
+        raise AuthError(400, "AUTH_INVALID_CODE", "That code doesn't match.")
 
     async def reset_two_factor(
         self, user_id: str, *, actor: Principal, ip: str | None = None
