@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertDialog, Button, Callout, Chip, DataTable, Dialog, EmptyState, Field, Inline, SearchInput, Stack, Switch, Text, TextInput } from '../../ui';
 import { del, get, post, put } from '../../lib/api';
 import { plural } from '../../lib/format';
+import { ADMIN_ONLY_SETTINGS, useCanManageSettings } from '../../lib/auth';
 import { keys, useStatus } from '../../lib/queries';
 import { TENANT_ID, useTenant } from '../../lib/tenant';
 import type { TenantRow } from '../../lib/types';
@@ -23,6 +24,7 @@ export default function TenantsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { tenant, setTenant } = useTenant();
+  const canManage = useCanManageSettings();
   const list = useQuery({ queryKey: ['tenant-list'], queryFn: () => get<{ items: TenantRow[] }>('tenants').then((r) => r.items) });
   const [creating, setCreating] = useState(false);
   const [newId, setNewId] = useState('');
@@ -100,8 +102,9 @@ export default function TenantsPage() {
           <Text role="h1">Tenants</Text>
           <div className={css.lede}><Text role="body" tone="fg2">Create, disable and delete tenants. Each tenant has its own connector configs and secrets, and the header tenant drives every screen.</Text></div>
         </Stack>
-        <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New tenant</Button>
+        {canManage && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New tenant</Button>}
       </div>
+      {!canManage && <Callout kind="info">Only an admin can create, disable or delete tenants.</Callout>}
       <div className={css.toolbar}>
         <div className={css.search}><SearchInput label="Search tenants" placeholder="Search tenants" value={search} onChange={setSearch} /></div>
         <Text role="code" tone="muted" as="span">{plural(rows.length, 'tenant')} · {rows.filter((r) => r.enabled !== false).length} enabled</Text>
@@ -124,14 +127,14 @@ export default function TenantsPage() {
           } },
           { key: 'status', header: 'Status', width: 'md', render: (r) => (
             // Without a config there is nothing in node-wire to switch off yet.
-            <Switch checked={r.enabled !== false} disabled={r.has_configs === false || switching === r.id} hideLabel stateLabels={['Enabled', 'Disabled']}
+            <Switch checked={r.enabled !== false} disabled={!canManage || r.has_configs === false || switching === r.id} hideLabel stateLabels={['Enabled', 'Disabled']}
               label={r.has_configs === false ? `${r.id} has no connector config yet, so there is nothing to disable` : `${r.id} enabled`}
               onChange={(v) => void setEnabled(r, v)} />
           ) },
           { key: 'actions', header: 'Actions', width: 'lg', align: 'end', render: (r) => (
             <Inline gap={2} justify="end" wrap={false}>
               <Button size="sm" disabled title={`Rename · ${LATER}`} aria-label={`Rename ${r.id} · ${LATER}`}>Rename</Button>
-              <Button size="sm" variant="danger" icon="trash" aria-label={`Delete ${r.id}`} onClick={() => setDeleting(r)}>Delete</Button>
+              <Button size="sm" variant="danger" icon="trash" disabled={!canManage} title={canManage ? undefined : ADMIN_ONLY_SETTINGS} aria-label={`Delete ${r.id}`} onClick={() => setDeleting(r)}>Delete</Button>
             </Inline>
           ) },
         ]}

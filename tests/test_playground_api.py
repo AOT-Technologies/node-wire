@@ -849,6 +849,33 @@ def test_discover_lists_a_hosted_providers_models(monkeypatch: pytest.MonkeyPatc
     assert blocked["error"].startswith("Blocked destination")
 
 
+def test_a_saved_custom_endpoint_is_checked_again_at_every_use(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Saving checks the endpoint is public, but its name can point inside later (rebinding)."""
+    from node_wire_runtime import http_safety
+
+    from playground.api import models
+
+    checked: list[str] = []
+
+    async def guard(url: str) -> None:
+        checked.append(url)
+        if "rebound" in url:
+            raise http_safety.SsrfBlockedError("blocked")
+
+    monkeypatch.setattr(http_safety, "assert_safe_destination", guard)
+    row = {"kind": "openai", "name": "Mine", "endpoint": "https://rebound.example/v1"}
+    with pytest.raises(ValueError, match="blocked destination"):
+        asyncio.run(models.check_endpoint(row))
+    asyncio.run(models.check_endpoint({**row, "endpoint": "https://public.example/v1"}))
+    assert checked[-1] == "https://public.example/v1"
+    checked.clear()
+    asyncio.run(models.check_endpoint({**row, "endpoint": "https://api.openai.com/v1"}))
+    asyncio.run(models.check_endpoint({**row, "kind": "groq", "endpoint": "http://10.0.0.1"}))
+    assert checked == [], "built-in endpoints (and ones the client ignores) aren't re-checked"
+
+
 # ---- build specs: blob links, non-spec content, split specs ------------------------------
 
 

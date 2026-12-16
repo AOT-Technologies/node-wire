@@ -7,13 +7,17 @@ Every route needs a signed-in session: ``/playground/api/*``, node-wire's own ``
 without one: ``/health`` and ``/ready``, the app shell and its assets (no data in them), the login
 call and ``/playground/api/auth/me``. After the password, a session is half-open until the second
 factor: it can only send the code (or set two-factor up, the first time) and sign out. A user
-who must change their password can only do that, read ``me`` and sign out. Cookie-authenticated writes must come from the same origin. Every
+who must change their password can only do that, read ``me`` and sign out. Writes to shared
+settings (tenants, configs and secrets, model providers) also need the permission
+:func:`playground.auth.permissions.required_for` names. Cookie-authenticated writes must come
+from the same origin. Every
 response gets security headers; playground pages also get a strict CSP.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import uuid
 from http.cookies import SimpleCookie
@@ -22,7 +26,10 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from playground.auth import permissions
 from playground.auth.store import ENROLL, FULL, MFA, AuthStore, Principal
+
+logger = logging.getLogger("playground.auth")
 
 COOKIE_NAME = "__Host-nw_session"
 STATE_KEY = "principal"
@@ -77,6 +84,21 @@ def is_open(method: str, path: str) -> bool:
     return False
 
 
+_warned_untrusted_proxy = False
+
+
+def _warn_untrusted_proxy() -> None:
+    """Once: requests come through a proxy nobody told us to trust, so every client looks like
+    the proxy and shares one sign-in throttle (30 bad sign-ins from anyone lock out everyone)."""
+    global _warned_untrusted_proxy
+    _warned_untrusted_proxy = True
+    logger.warning(
+        "Requests carry X-Forwarded-For but NW_REST_TRUSTED_PROXY_HOPS is 0: every client is "
+        "seen as the proxy's address, so one client's failed sign-ins lock out everyone. Set "
+        "NW_REST_TRUSTED_PROXY_HOPS to the number of proxies in front of the playground."
+    )
+
+
 def client_ip(scope: Scope) -> str:
     """The client address, trusting ``NW_REST_TRUSTED_PROXY_HOPS`` proxies' X-Forwarded-For."""
     client = scope.get("client")
@@ -86,6 +108,9 @@ def client_ip(scope: Scope) -> str:
     except ValueError:
         hops = 0
     if not hops:
+        headers = scope.get("headers", [])
+        if not _warned_untrusted_proxy and any(n == b"x-forwarded-for" for n, _ in headers):
+            _warn_untrusted_proxy()
         return direct
     for name, value in scope.get("headers", []):
         if name == b"x-forwarded-for":
@@ -202,6 +227,12 @@ class AuthMiddleware:
             ):
                 await _reject(
                     send, 403, "AUTH_PASSWORD_CHANGE_REQUIRED", "Change your password first."
+                )
+                return
+            needed = permissions.required_for(method, path)
+            if needed and not principal.can(needed):
+                await _reject(
+                    send, 403, "AUTH_FORBIDDEN", "Only an admin can change the server's settings."
                 )
                 return
         if not same_origin(method, headers):

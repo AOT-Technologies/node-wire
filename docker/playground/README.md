@@ -69,15 +69,16 @@ NW_SECRETS_DIR=~/.node-wire/secrets docker compose -f docker/playground/compose.
 ```
 
 Open `http://localhost:8000/playground/`, sign in as `admin` and set up two-factor. The container listens on
-`127.0.0.1:8000` only; publish it through your TLS proxy, and set `NW_REST_TRUSTED_PROXY_HOPS` to
-the number of proxies in front of it (sign-in throttling counts failures per client address).
+`127.0.0.1:8000` only; publish it through your TLS proxy. Compose trusts one proxy's
+`X-Forwarded-For` (`NW_REST_TRUSTED_PROXY_HOPS=1`), because sign-in throttling counts failures per
+client address; set it to the number of proxies if you chain more than one.
 
 Optional settings, passed through `compose.yaml`:
 
 | Variable | Effect |
 |---|---|
 | `NW_ALLOWED_CONNECTORS` | Comma-separated connector ids to offer; unset offers the image's list (every shipped connector except the test and demo ones) |
-| `NW_REST_TRUSTED_PROXY_HOPS` | Proxies to trust for `X-Forwarded-For` (default `0`) |
+| `NW_REST_TRUSTED_PROXY_HOPS` | Proxies to trust for `X-Forwarded-For` (default `1` in compose; `0` would make every client look like the proxy and share one sign-in lockout) |
 
 ## Run it on Kubernetes
 
@@ -103,7 +104,9 @@ The first admin is created from `admin_password` when the database has no users;
 file is ignored and can be removed. Other users are created in **Admin** (the account menu in the
 header) with a temporary password. At their first sign-in everyone sets up two-factor (scan a QR
 code with an authenticator app, save 10 one-time recovery codes), then picks their own password.
-Admins manage users and see the key status and audit log; users use the playground. Give each
+Admins manage users, see the key status and audit log, and own the shared settings: tenants,
+connector configs and their secrets, and AI model providers. Users chat, build, and run
+connectors and circuits with what an admin set up, but can't change those settings. Give each
 person their own account: everyone who signs in can use the connectors' saved credentials.
 
 Lost phone? Sign in with a recovery code, or ask an admin for **Reset two-factor**. New recovery
@@ -124,7 +127,8 @@ checkout, not `/data`: they survive a restart but not a new container (an image 
 ## Exposing it to the internet
 
 Put a TLS reverse proxy (or Ingress) in front and set `NW_REST_TRUSTED_PROXY_HOPS` to the number of
-proxies, so sign-in throttling sees real client addresses. Sign-in is password plus two-factor for
+proxies, so sign-in throttling sees real client addresses (the server logs a warning if requests
+carry `X-Forwarded-For` while it is `0`). Sign-in is password plus two-factor for
 every account, with lockouts after repeated failures; a saved credential is only ever sent to the
 address it was entered for (changing a provider's endpoint or a connector config's address asks
 for the key again). Run it on Linux so the build isolation above holds.

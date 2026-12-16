@@ -33,10 +33,12 @@ services:
       - nw_playground_admin_password
     # Passed through only when set in your shell (an empty NW_ALLOWED_CONNECTORS would allow none):
     #   NW_ALLOWED_CONNECTORS       comma-separated connector ids to offer; unset = the image's list
-    #   NW_REST_TRUSTED_PROXY_HOPS  proxies to trust for X-Forwarded-For (sign-in throttling)
     environment:
       - NW_ALLOWED_CONNECTORS
-      - NW_REST_TRUSTED_PROXY_HOPS
+      # Proxies to trust for X-Forwarded-For (sign-in throttling counts failures per client).
+      # 1, because the port above is published on 127.0.0.1 only: a TLS proxy on this host is
+      # always in front. With 0 every client would look like the proxy and share one lockout.
+      - NW_REST_TRUSTED_PROXY_HOPS=${NW_REST_TRUSTED_PROXY_HOPS:-1}
     volumes:
       - playground-data:/data
     # Start as root only to copy the secrets somewhere builds can't read; the entrypoint then

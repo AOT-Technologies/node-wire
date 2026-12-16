@@ -84,6 +84,8 @@ async def resolve_provider(pg: Playground, model_id: str) -> Any:
     pid, model = models.split_local(model_id) or ("", "")
     row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (pid,))
     try:
+        if row is not None:
+            await models.check_endpoint(row)
         return models.build_provider(row, model)
     except ValueError as exc:
         raise validation(str(exc)) from None

@@ -17,6 +17,7 @@ Model ids, the same in Chat, circuit LLM steps and Build with AI:
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Mapping
 
@@ -403,6 +404,45 @@ async def discover_ollama(endpoint: str) -> dict[str, Any]:
         "base_url": base,
         "error": None if names else "No models found on that server.",
     }
+
+
+async def check_endpoint(row: Mapping[str, Any]) -> None:
+    """Before every use of a saved connection: a custom endpoint must still be a public host.
+
+    Saving it ran the same check, but the name may point somewhere internal by now (DNS
+    rebinding), so it is checked again each time. The built-in endpoints and the server's own
+    Ollama are trusted. Raises ``ValueError`` with a message for the user.
+    """
+    from agents.llm_factory import (
+        normalize_openai_compatible_base_url,
+        ollama_origin_from_base_url,
+        resolve_ollama_base_url,
+    )
+    from node_wire_runtime.http_safety import assert_safe_destination
+
+    kind = row["kind"]
+    meta = KINDS.get(kind)
+    if meta is None or not row["endpoint"] or kind in ("groq", "anthropic"):
+        return  # no endpoint, or one the provider client ignores
+    try:
+        if kind == "ollama":
+            target = ollama_origin_from_base_url(row["endpoint"]).rstrip("/")
+            trusted = ollama_origin_from_base_url(
+                resolve_ollama_base_url(os.environ.get("OLLAMA_BASE_URL") or None)
+            ).rstrip("/")
+        else:
+            target = normalize_openai_compatible_base_url(row["endpoint"]).rstrip("/")
+            trusted = meta["endpoint"].rstrip("/")
+    except ValueError:
+        raise ValueError(f"{row['name']}: the saved endpoint isn't a valid URL.") from None
+    if target == trusted:
+        return
+    try:
+        await assert_safe_destination(target)
+    except Exception:  # noqa: BLE001 - SsrfBlockedError and friends
+        raise ValueError(
+            f"{row['name']}: blocked destination. A custom endpoint must be a public host."
+        ) from None
 
 
 def build_provider(row: Mapping[str, Any], model: str) -> Any:

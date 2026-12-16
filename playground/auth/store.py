@@ -384,17 +384,20 @@ class AuthStore:
         import asyncio
 
         keys = self._throttle_keys(principal.username, ip or "")
-        await self._raise_if_throttled(keys)
+        attempt = await self.db.write(
+            lambda c: self._reserve_attempt(c, keys, principal.session_hash)
+        )
         row = await self.db.one(
             "SELECT password_hash FROM auth_users WHERE id=?", (principal.user_id,)
         )
         stored = row["password_hash"] if row else passwords.dummy_hash()
         ok = await asyncio.to_thread(passwords.verify_password, password[:1024], stored)
         if ok and row is not None:
+            await self.db.write(lambda c: self._refund_attempt(c, keys, principal.session_hash))
             return
 
         def fail(c: sqlite3.Connection) -> bool:
-            ended = self._count_session_failure(c, principal, keys)
+            ended = self._end_if_last_attempt(c, principal, attempt)
             self._audit(c, "password.change", actor=principal.username, ip=ip, ok=False)
             return ended
 
@@ -412,19 +415,34 @@ class AuthStore:
             (f"user:{user}", LIMIT_USER),
         ]
 
-    async def _locked_for(self, keys: list[tuple[str, int]]) -> int:
+    # Every password or code check is counted as a failure *before* it is verified, in the same
+    # write that checks the locks, and given back if it passes. Checking the locks first and
+    # counting afterwards would let a burst of parallel guesses all pass the "not locked" check
+    # before any of them was counted.
+
+    def _reserve_attempt(
+        self,
+        c: sqlite3.Connection,
+        keys: list[tuple[str, int]],
+        session_hash: str | None = None,
+    ) -> int:
+        """Inside a write: count one attempt against ``keys`` and, with ``session_hash``, the
+        session's own limit. Raises while locked (nothing counted). Returns the session's attempt
+        number (0 without a session)."""
         now = self.clock()
         names = [k for k, _ in keys]
         marks = ",".join("?" * len(names))
-        rows = await self.db.all(
-            f"SELECT locked_until FROM auth_throttle WHERE key IN ({marks})",  # nosec B608
-            names,
+        until = max(
+            (
+                r["locked_until"]
+                for r in c.execute(
+                    f"SELECT locked_until FROM auth_throttle WHERE key IN ({marks})",  # nosec B608
+                    names,
+                )
+            ),
+            default=0,
         )
-        until = max((r["locked_until"] for r in rows), default=0)
-        return max(0, int(until - now + 0.999))
-
-    async def _raise_if_throttled(self, keys: list[tuple[str, int]]) -> None:
-        wait = await self._locked_for(keys)
+        wait = max(0, int(until - now + 0.999))
         if wait:
             raise AuthError(
                 429,
@@ -432,19 +450,48 @@ class AuthStore:
                 "Too many failed sign-ins. Try again later.",
                 retry_after=wait,
             )
-
-    def _count_session_failure(
-        self, c: sqlite3.Connection, principal: Principal, keys: list[tuple[str, int]]
-    ) -> bool:
-        """Inside a write: a wrong code or password sent from a session. Counts against the
-        sign-in throttle and the session's own limit; returns True if the session was ended."""
+        attempt = 0
+        if session_hash is not None:
+            row = c.execute(
+                "UPDATE auth_sessions SET mfa_failures = mfa_failures + 1"
+                " WHERE id_hash=? AND mfa_failures < ? RETURNING mfa_failures",
+                (session_hash, MFA_ATTEMPTS),
+            ).fetchone()
+            if row is None:  # gone, or every attempt it has is already in flight
+                raise AuthError(401, "AUTH_REQUIRED", "Too many wrong attempts. Sign in again.")
+            attempt = row[0]
         self._record_failure(c, keys)
-        failures = c.execute(
-            "UPDATE auth_sessions SET mfa_failures = mfa_failures + 1 WHERE id_hash=?"
-            " RETURNING mfa_failures",
-            (principal.session_hash,),
-        ).fetchone()
-        if failures is None or failures[0] >= MFA_ATTEMPTS:
+        return attempt
+
+    def _refund_attempt(
+        self,
+        c: sqlite3.Connection,
+        keys: list[tuple[str, int]],
+        session_hash: str | None = None,
+    ) -> None:
+        """Inside a write: the reserved attempt passed, so it no longer counts as a failure."""
+        for key, limit in keys:
+            row = c.execute(
+                "SELECT failures, locked_until FROM auth_throttle WHERE key=?", (key,)
+            ).fetchone()
+            if row is None or row["failures"] <= 0:
+                continue
+            failures = row["failures"] - 1
+            c.execute(
+                "UPDATE auth_throttle SET failures=?, locked_until=? WHERE key=?",
+                (failures, row["locked_until"] if failures >= limit else 0, key),
+            )
+        if session_hash is not None:
+            c.execute(
+                "UPDATE auth_sessions SET mfa_failures = MAX(mfa_failures - 1, 0) WHERE id_hash=?",
+                (session_hash,),
+            )
+
+    def _end_if_last_attempt(
+        self, c: sqlite3.Connection, principal: Principal, attempt: int
+    ) -> bool:
+        """Inside a write: a reserved attempt failed. Ends the session if it was the last one."""
+        if attempt >= MFA_ATTEMPTS:
             c.execute("DELETE FROM auth_sessions WHERE id_hash=?", (principal.session_hash,))
             return True
         return False
@@ -453,9 +500,14 @@ class AuthStore:
         now = self.clock()
         for key, limit in keys:
             row = c.execute(
-                "SELECT failures, window_start FROM auth_throttle WHERE key=?", (key,)
+                "SELECT failures, window_start, locked_until FROM auth_throttle WHERE key=?",
+                (key,),
             ).fetchone()
-            if row is None or now - row["window_start"] > THROTTLE_WINDOW_SECONDS:
+            if (
+                row is None
+                or now - row["window_start"] > THROTTLE_WINDOW_SECONDS
+                or 0 < row["locked_until"] <= now  # a lock that has run out starts afresh
+            ):
                 failures, start = 1, now
             else:
                 failures, start = row["failures"] + 1, row["window_start"]
@@ -464,7 +516,7 @@ class AuthStore:
                 "INSERT INTO auth_throttle (key, failures, window_start, locked_until)"
                 " VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET failures=excluded.failures,"
                 " window_start=excluded.window_start, locked_until=excluded.locked_until",
-                (key, 0 if locked else failures, now if locked else start, locked),
+                (key, failures, start, locked),
             )
 
     async def login(
@@ -478,15 +530,11 @@ class AuthStore:
         import asyncio
 
         keys = self._throttle_keys(username, ip)
-        wait = await self._locked_for(keys)
-        if wait:
+        try:
+            await self.db.write(lambda c: self._reserve_attempt(c, keys))
+        except AuthError:
             await self.audit("login", actor=username[:64], ip=ip, ok=False, detail="throttled")
-            raise AuthError(
-                429,
-                "AUTH_THROTTLED",
-                "Too many failed sign-ins. Try again later.",
-                retry_after=wait,
-            )
+            raise
         row = await self.db.one(
             "SELECT * FROM auth_users WHERE username=?", (username.strip()[:64],)
         )
@@ -495,8 +543,7 @@ class AuthStore:
         if not ok or row is None or row["disabled"]:
             reason = "disabled" if ok and row is not None else "bad credentials"
 
-            def fail(c: sqlite3.Connection) -> None:
-                self._record_failure(c, keys)
+            def fail(c: sqlite3.Connection) -> None:  # the attempt is already counted
                 self._audit(c, "login", actor=username[:64], ip=ip, ok=False, detail=reason)
 
             await self.db.write(fail)
@@ -512,12 +559,14 @@ class AuthStore:
             else None
         )
         # The password alone never opens a full session: the code comes next, or, for an
-        # account without two-factor yet, setting it up. The throttle counters stay until the
-        # second factor passes, so a known password can't reset them between code guesses.
+        # account without two-factor yet, setting it up. Only this attempt is given back: the
+        # earlier failures stay until the second factor passes, so a known password can't reset
+        # them between code guesses.
         stage = MFA if row["totp_secret_enc"] else ENROLL
         lifetime = MFA_SESSION_SECONDS if stage == MFA else ENROLL_SESSION_SECONDS
 
         def open_session(c: sqlite3.Connection) -> None:
+            self._refund_attempt(c, keys)
             if upgraded:
                 c.execute(
                     "UPDATE auth_users SET password_hash=? WHERE id=? AND password_hash=?",
@@ -548,11 +597,23 @@ class AuthStore:
         token = new_token()
         token_hash = hash_token(token)
         now = self.clock()
-        c.execute(
+        # The session must still be there, at the stage it was checked in: a wrong guess may
+        # have ended it meanwhile, or a parallel request already upgraded it. Raising rolls
+        # back the whole write (the code stays unused, the counters stay).
+        if not c.execute(
             "UPDATE auth_sessions SET id_hash=?, stage=?, mfa_failures=0, created_at=?,"
-            " last_seen_at=?, expires_at=? WHERE id_hash=?",
-            (token_hash, FULL, now, now, now + SESSION_ABSOLUTE_SECONDS, principal.session_hash),
-        )
+            " last_seen_at=?, expires_at=? WHERE id_hash=? AND stage=?",
+            (
+                token_hash,
+                FULL,
+                now,
+                now,
+                now + SESSION_ABSOLUTE_SECONDS,
+                principal.session_hash,
+                principal.stage,
+            ),
+        ).rowcount:
+            raise AuthError(401, "AUTH_REQUIRED", "Sign in again.")
         c.execute("UPDATE auth_users SET last_login_at=? WHERE id=?", (_iso(), principal.user_id))
         return token, token_hash
 
@@ -728,13 +789,15 @@ class AuthStore:
     ) -> tuple[Principal, str]:
         """The second step of sign-in: an authenticator code or an unused recovery code."""
         keys = self._throttle_keys(principal.username, ip)
-        await self._raise_if_throttled(keys)
         row = await self.db.one(
             "SELECT totp_secret_enc, totp_last_step FROM auth_users WHERE id=?",
             (principal.user_id,),
         )
         if row is None or not row["totp_secret_enc"]:
             raise AuthError(401, "AUTH_REQUIRED", "Sign in again.")
+        attempt = await self.db.write(
+            lambda c: self._reserve_attempt(c, keys, principal.session_hash)
+        )
         secret = self._unseal(principal.user_id, row["totp_secret_enc"])
         step = totp.match(secret, code, now=self.clock(), after_step=row["totp_last_step"])
         recovery = (
@@ -759,12 +822,15 @@ class AuthStore:
                     (_iso(), principal.user_id, recovery),
                 ).rowcount:
                     used = "recovery code"
-            if used is None:
-                self._count_session_failure(c, principal, keys)
+            if used is None:  # the attempt is already counted
+                self._end_if_last_attempt(c, principal, attempt)
                 self._audit(
                     c, "login", actor=principal.username, ip=ip, ok=False, detail="wrong code"
                 )
                 return None
+            # Signed in: this user's counters start over; the per-IP one only gets this
+            # attempt back (other users behind the same address may be failing).
+            self._refund_attempt(c, [keys[1]])
             c.execute("DELETE FROM auth_throttle WHERE key IN (?, ?)", (keys[0][0], keys[2][0]))
             token, token_hash = self._upgrade_session(c, principal)
             self._audit(c, "login", actor=principal.username, ip=ip, detail=f"with {used}")
@@ -794,13 +860,15 @@ class AuthStore:
         way to a fresh set of recovery codes.
         """
         keys = self._throttle_keys(principal.username, ip)
-        await self._raise_if_throttled(keys)
         row = await self.db.one(
             "SELECT totp_secret_enc, totp_last_step FROM auth_users WHERE id=?",
             (principal.user_id,),
         )
         if row is None or not row["totp_secret_enc"]:
             raise bad_request("Two-factor isn't set up.")
+        attempt = await self.db.write(
+            lambda c: self._reserve_attempt(c, keys, principal.session_hash)
+        )
         secret = self._unseal(principal.user_id, row["totp_secret_enc"])
         step = totp.match(secret, code, now=self.clock(), after_step=row["totp_last_step"])
 
@@ -813,10 +881,11 @@ class AuthStore:
                     (step, principal.user_id, step),
                 ).rowcount
             ):
+                self._refund_attempt(c, keys, principal.session_hash)
                 codes = self._store_recovery_codes(c, principal.user_id)
                 self._audit(c, "2fa.recovery_codes", actor=principal.username, ip=ip)
                 return codes
-            ended = self._count_session_failure(c, principal, keys)
+            ended = self._end_if_last_attempt(c, principal, attempt)
             self._audit(c, "2fa.recovery_codes", actor=principal.username, ip=ip, ok=False)
             return ended
 

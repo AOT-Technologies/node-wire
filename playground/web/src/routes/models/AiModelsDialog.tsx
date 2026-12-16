@@ -6,12 +6,13 @@
 // remove. Every change saves at once into the shared AI models state (lib/aiModels).
 import { useEffect, useId, useState } from 'react';
 import {
-  Button, Dialog, Field, IconButton, Icon, Inline, SearchInput, SecretInput, Stack, StatusDot, Switch, Text, TextInput, Tile,
+  Button, Callout, Chip, Dialog, Field, IconButton, Icon, Inline, SearchInput, SecretInput, Stack, StatusDot, Switch, Text, TextInput, Tile,
 } from '../../ui';
 import {
   PROVIDER_NAME, claudeCli, claudeLabel, credentialFields, fieldError, flipModel, kindLabel, kindMeta, modelSwitchList, orderedKinds,
   suggestName, useAiModels, useAiModelsDialog, useProviderActions, type CredentialField,
 } from '../../lib/aiModels';
+import { useCanManageSettings } from '../../lib/auth';
 import type { CliConnection, ModelConnection, ModelKind, Models } from '../../lib/types';
 import css from './AiModels.module.css';
 
@@ -44,6 +45,24 @@ export function AiModelsDialog() {
   const kind = nav.view === 'form' ? models?.kinds.find((k) => k.kind === nav.kind) : undefined;
   const detail = nav.view === 'detail' ? models?.local_models.find((p) => p.id === nav.id) : undefined;
   const cli = claudeCli(models);
+  const canManage = useCanManageSettings();
+
+  if (!canManage) {
+    // Providers, their keys and which models are on are shared settings: admins only.
+    const on = models ? models.local_models.flatMap((p) => p.models.map((m) => `${p.name} · ${m}`)) : [];
+    return (
+      <Dialog open={open} onClose={close} size="lg" title="AI models"
+        description="The models Chat, circuits and Build with AI can use. Applies to the whole playground."
+        footer={<Inline gap={3} justify="end"><Button onClick={close}>Close</Button></Inline>}>
+        <Stack gap={3}>
+          <Callout kind="info">Only an admin can add providers or turn models on and off.</Callout>
+          {!models ? <Text role="small" tone="muted">Loading providers…</Text>
+            : on.length ? <Inline gap={2} wrap>{on.map((m) => <Chip key={m} tone="code">{m}</Chip>)}</Inline>
+            : <Text role="small" tone="muted">No models are turned on yet. Ask an admin to add a provider.</Text>}
+        </Stack>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onClose={close} size="lg" title="AI models"

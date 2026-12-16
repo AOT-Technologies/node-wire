@@ -6,7 +6,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { del, get, patch, post } from './api';
 import type { PlaygroundMode } from './types';
 
-export const PERM = { users: 'admin:users', security: 'admin:security' } as const;
+export const PERM = { users: 'admin:users', security: 'admin:security', settings: 'settings:manage' } as const;
 
 export interface AuthUser {
   id: string;
@@ -65,6 +65,14 @@ export async function resetSession(qc: QueryClient, me?: Me): Promise<void> {
 }
 
 export const can = (me: Me | undefined, permission: string) => !!me?.user?.permissions.includes(permission);
+
+/** Whether this user may change shared settings (tenants, connector configs and secrets, AI model
+ * providers). Always locally; deployed, only admins. The server enforces it either way. */
+export function useCanManageSettings(): boolean {
+  const me = useMe().data;
+  return !!me && (!me.auth_required || can(me, PERM.settings));
+}
+export const ADMIN_ONLY_SETTINGS = 'Only an admin can change this.';
 
 export const login = (username: string, password: string) => post<Me>('auth/login', { username, password }, { tenant: null });
 export const logout = () => post<{ ok: boolean }>('auth/logout', {}, { tenant: null });

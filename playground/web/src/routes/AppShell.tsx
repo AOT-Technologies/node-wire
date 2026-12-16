@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DeferredSelect, IconButton, Inline, Text } from '../ui';
 import { keys, useStatus, useTenants } from '../lib/queries';
 import { post } from '../lib/api';
+import { useCanManageSettings } from '../lib/auth';
 import { takeLegacyDrafts, useTenant } from '../lib/tenant';
 import { useTheme } from '../lib/theme';
 import { AiModelsButton } from './models/AiModelsButton';
@@ -44,8 +45,9 @@ export function TenantSwitcher() {
   const { tenant, setTenant } = useTenant();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const canManage = useCanManageSettings();
   const all = tenants.data ?? [];
-  useHandOverDrafts(!!status?.multitenancy);
+  useHandOverDrafts(!!status?.multitenancy && canManage);
   useEffect(() => {
     if (!status?.multitenancy || !tenants.data) return;
     if (!tenant || !all.includes(tenant)) setTenant(all[0] ?? null);

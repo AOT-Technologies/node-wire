@@ -23,7 +23,8 @@ sys.path.insert(0, str(REPO))
 
 from playground import auth, crypto  # noqa: E402
 from playground.api.data import Database  # noqa: E402
-from playground.auth import bootstrap, passwords, totp  # noqa: E402
+from playground.auth import bootstrap, passwords, permissions, totp  # noqa: E402
+from playground.auth import middleware as middleware_mod  # noqa: E402
 from playground.auth import store as store_mod  # noqa: E402
 from playground.auth.middleware import COOKIE_NAME, is_open, same_origin  # noqa: E402
 
@@ -372,6 +373,162 @@ def test_lockout_is_per_ip_not_global(env: Path, monkeypatch: pytest.MonkeyPatch
             headers={**SAME, "X-Forwarded-For": "198.51.100.7"},
         )
         assert r.status_code == 200, "the attacker must not lock the admin out everywhere"
+
+
+def test_a_burst_of_parallel_password_guesses_is_bounded(env: Path) -> None:
+    """Every guess is counted before it is checked: parallel ones can't all slip past the lock."""
+    app, store = make_app(env, Clock())
+    with TestClient(app, base_url=HTTPS) as c:
+
+        async def burst() -> list[Any]:
+            return await asyncio.gather(
+                *(
+                    store.login("admin", "wrong password!!", ip="203.0.113.9")
+                    for _ in range(3 * store_mod.LIMIT_USER_IP)
+                ),
+                return_exceptions=True,
+            )
+
+        results = c.portal.call(burst)
+    assert all(isinstance(r, auth.AuthError) for r in results), results
+    statuses = [r.status for r in results]
+    assert statuses.count(401) == store_mod.LIMIT_USER_IP, statuses
+    assert statuses.count(429) == 2 * store_mod.LIMIT_USER_IP
+
+
+def test_a_burst_of_parallel_code_guesses_is_bounded(client: TestClient) -> None:
+    login(client)  # sets two-factor up
+    client.cookies.clear()
+    password_login(client)
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    principal = client.portal.call(store.principal_for, client.cookies.get(COOKIE_NAME))
+    assert principal is not None and principal.stage == "mfa"
+
+    async def burst() -> list[Any]:
+        return await asyncio.gather(
+            *(
+                store.totp_verify(principal, "000000", ip="203.0.113.9")
+                for _ in range(4 * store_mod.MFA_ATTEMPTS)
+            ),
+            return_exceptions=True,
+        )
+
+    results = client.portal.call(burst)
+    assert all(isinstance(r, auth.AuthError) for r in results), results
+    codes = [r.code for r in results]
+    assert codes.count("AUTH_INVALID_CODE") == store_mod.MFA_ATTEMPTS, codes
+    assert set(codes) == {"AUTH_INVALID_CODE", "AUTH_REQUIRED"}
+    assert client.get("/v1/tenants").status_code == 401, "the half-open session is over"
+
+
+def test_a_right_code_after_the_session_ended_opens_nothing(client: TestClient) -> None:
+    login(client)
+    client.cookies.clear()
+    password_login(client)
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    principal = client.portal.call(store.principal_for, client.cookies.get(COOKIE_NAME))
+    r = client.post(f"{PREFIX}/auth/totp/verify", json={"code": "000000"}, headers=SAME)
+    assert r.status_code == 401
+    # A parallel wrong guess ended the session while this right code was being checked.
+    store.db.write_sync(
+        lambda c: c.execute("DELETE FROM auth_sessions WHERE id_hash=?", (principal.session_hash,))
+    )
+    code = current_code(client, "admin")
+    with pytest.raises(auth.AuthError) as err:
+        client.portal.call(lambda: store.totp_verify(principal, code, ip="testclient"))
+    assert err.value.code == "AUTH_REQUIRED"
+    failures = store.db.read_sync(
+        lambda c: c.execute(
+            "SELECT failures FROM auth_throttle WHERE key='user-ip:admin|testclient'"
+        ).fetchone()[0]
+    )
+    assert failures >= 1, "the counters weren't cleared by a sign-in that didn't happen"
+    password_login(client)
+    r = client.post(f"{PREFIX}/auth/totp/verify", json={"code": code}, headers=SAME)
+    assert r.status_code == 200, "the code wasn't used up either"
+
+
+def test_successful_checks_dont_count_as_failures(client: TestClient) -> None:
+    login(client)
+    for _ in range(store_mod.LIMIT_USER_IP + 2):
+        client.cookies.clear()
+        assert password_login(client).status_code == 200
+    client.cookies.clear()
+    assert login(client).status_code == 200
+    store: auth.AuthStore = client.app.state.playground_auth  # type: ignore[attr-defined]
+    rows = store.db.read_sync(
+        lambda c: c.execute("SELECT failures, locked_until FROM auth_throttle").fetchall()
+    )
+    assert all(r["failures"] == 0 and r["locked_until"] == 0 for r in rows), [dict(r) for r in rows]
+
+
+def test_warns_once_when_requests_come_through_an_untrusted_proxy(
+    client: TestClient, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(middleware_mod, "_warned_untrusted_proxy", False)
+    with caplog.at_level("WARNING", logger="playground.auth"):
+        for _ in range(2):
+            client.post(
+                f"{PREFIX}/auth/login",
+                json={"username": "admin", "password": "wrong password!!"},
+                headers={**SAME, "X-Forwarded-For": "203.0.113.9"},
+            )
+    warned = [r for r in caplog.records if "NW_REST_TRUSTED_PROXY_HOPS" in r.getMessage()]
+    assert len(warned) == 1
+
+
+def test_compose_trusts_one_proxy_by_default() -> None:
+    compose = (Path(__file__).resolve().parents[1] / "docker/playground/compose.yaml").read_text()
+    assert "NW_REST_TRUSTED_PROXY_HOPS=${NW_REST_TRUSTED_PROXY_HOPS:-1}" in compose
+
+
+# ---- shared settings need an admin --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "needed"),
+    [
+        ("POST", "/v1/connectors/x/configs", True),
+        ("PUT", "/v1/connectors/x/secrets", True),
+        ("DELETE", "/v1/connectors/x/configs/a", True),
+        ("PUT", "/v1/tenants/acme/enabled", True),
+        ("POST", "/v1/config/init", True),
+        ("GET", "/v1/tenants", False),
+        ("POST", "/playground/api/tenants", True),
+        ("DELETE", "/playground/api/tenants/acme", True),
+        ("POST", "/playground/api/local-models", True),
+        ("POST", "/playground/api/local-models/discover", True),
+        ("PATCH", "/playground/api/local-models/p1", True),
+        ("PATCH", "/playground/api/cli/claude", True),
+        ("GET", "/playground/api/local-models", False),
+        ("POST", "/playground/api/tenantsx", False),
+        ("POST", "/playground/api/connectors/x/actions/a/run", False),
+        ("POST", "/connectors/x/do_thing", False),
+        ("POST", "/playground/api/chats", False),
+    ],
+)
+def test_which_writes_need_manage_settings(method: str, path: str, needed: bool) -> None:
+    assert (permissions.required_for(method, path) == permissions.MANAGE_SETTINGS) is needed
+
+
+def test_only_admins_change_shared_settings(client: TestClient) -> None:
+    login(client)
+    add_user(client, "dana")
+    with TestClient(client.app, base_url=HTTPS) as dana:
+        login(dana, "dana", "temporary pass 1")
+        r = dana.post(
+            f"{PREFIX}/auth/password",
+            json={"current_password": "temporary pass 1", "new_password": "dana's own passphrase"},
+            headers=SAME,
+        )
+        assert r.status_code == 200
+        me = dana.get(f"{PREFIX}/auth/me").json()["user"]
+        assert permissions.MANAGE_SETTINGS not in me["permissions"]
+        assert dana.get("/v1/tenants").status_code == 200, "reading is fine"
+        for path in ("/v1/connectors/x/configs", f"{PREFIX}/local-models", f"{PREFIX}/tenants"):
+            r = dana.post(path, json={}, headers=SAME)
+            assert r.status_code == 403 and r.json()["error_code"] == "AUTH_FORBIDDEN", path
+    assert client.post("/v1/connectors/x/configs", json={}, headers=SAME).status_code == 200
 
 
 # ---- bootstrap ----------------------------------------------------------------------------
