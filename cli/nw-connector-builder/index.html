@@ -3534,6 +3534,10 @@ debugging this stage on its own.</p>
 <td>Resolved with <code>prance</code> + validated with <code>openapi-spec-validator</code>. When the whole document fails, each operation and component is validated on its own; the invalid ones are removed (operations soft-dropped with <code>invalid OpenAPI: &lt;reason&gt;</code>, components named in <code>notes</code>) and the rest is validated again. Anything still invalid fails the build</td>
 </tr>
 <tr>
+<td>Tier 1 and 2 repair</td>
+<td>Defects the validator rejects (<code>info.externalDocs</code>, a response with no <code>description</code>, a path parameter that is not in the URL, unknown schema keywords; guessed: a parameter renamed to its URL variable, <code>paramType</code>, <code>type: list</code>) are fixed when the first validation fails and listed under <code>repairs</code> in the report (see <a href="../nw-connector-builder-codegen/#defects-the-validator-rejects-tier-1-and-tier-2-repairs">Codegen behaviour</a>)</td>
+</tr>
+<tr>
 <td>Draft-4 repair</td>
 <td>Constructs JSON Schema draft-4 allows but OpenAPI 3.0 forbids are rewritten before validation, not rejected (see <a href="../nw-connector-builder-codegen/#draft-4-repair">Codegen behaviour</a>)</td>
 </tr>
@@ -3645,7 +3649,7 @@ full list of what is soft-dropped, and why, is the generator contract's
 <p>Before promote, the builder:</p>
 <ol>
 <li><strong>Import smoke</strong> — load <code>node_wire_&lt;id&gt;.logic</code>, find a <code>RestConnector</code> with matching <code>connector_id</code>, require at least one <code>@nw_action</code></li>
-<li><strong>pytest</strong> — run staged <code>packages/connectors/&lt;id&gt;/tests</code> with <code>PYTHONPATH</code> pointing at staged <code>src/</code></li>
+<li><strong>pytest</strong> — run staged <code>packages/connectors/&lt;id&gt;/tests</code> with <code>PYTHONPATH</code> pointing at staged <code>src/</code>. It stops after <code>NW_GATE_TIMEOUT_SECONDS</code> (default <code>600</code>) and kills the whole test process tree, so a stuck generated test fails the gate with a message instead of hanging</li>
 </ol>
 <p>Gate failure writes <code>report.json</code> to <code>--report-path</code> (default cwd) and exits <code>1</code> without mutating the repo.</p>
 <hr />
@@ -3722,6 +3726,14 @@ full list of what is soft-dropped, and why, is the generator contract's
 <tr>
 <td><code>headers</code></td>
 <td>the <code>--header</code> values, when given</td>
+</tr>
+<tr>
+<td><code>repairs</code></td>
+<td>spec defects fixed so the validator accepts the spec: <code>rule</code>, <code>where</code> (JSON pointer), <code>before</code>, <code>after</code>, <code>reason</code> (first 500; a <code>more</code> entry counts the rest). Absent when nothing was repaired</td>
+</tr>
+<tr>
+<td><code>summary.repaired</code> / <code>summary.input_operations</code></td>
+<td>number of repairs, and operations in the spec before any repair or removal (compare with <code>generated</code> + <code>soft_dropped</code>)</td>
 </tr>
 <tr>
 <td><code>notes</code></td>

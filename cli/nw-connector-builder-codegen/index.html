@@ -1494,6 +1494,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#defects-the-validator-rejects-tier-1-and-tier-2-repairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defects the validator rejects (Tier 1 and Tier 2 repairs)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#huge-upper-bounds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Huge upper bounds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#recursive-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2745,6 +2767,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#defects-the-validator-rejects-tier-1-and-tier-2-repairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Defects the validator rejects (Tier 1 and Tier 2 repairs)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#huge-upper-bounds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Huge upper bounds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#recursive-schemas" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3004,6 +3048,80 @@ truncated, a field was renamed, or a <code>200 OK</code> came back as an error.<
 </span></code></pre></div>
 <p>Only schema defaults are checked; non-schema fields named <code>default</code>, such as server variables, are left alone. Valid defaults stay.</p>
 <p>Swagger 2.0 input gets one more repair during conversion: response <code>examples</code> (keyed by mime type on the response object, which OAS 3 has no property for) moves to <code>content.&lt;mime&gt;.example</code>.</p>
+<h3 id="defects-the-validator-rejects-tier-1-and-tier-2-repairs">Defects the validator rejects (Tier 1 and Tier 2 repairs)<a class="headerlink" href="#defects-the-validator-rejects-tier-1-and-tier-2-repairs" title="Anchor link to this section">&para;</a></h3>
+<p>Some small, meaning-neutral defects make <code>openapi-spec-validator</code> reject the whole document or an operation, which used to lose actions. When the first validation of a spec fails, the loader repairs these and lists each change under <code>repairs</code> in <code>report.json</code> (<code>rule</code>, <code>where</code> as a JSON pointer, <code>before</code>, <code>after</code>, <code>reason</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Defect</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>info-external-docs</code></td>
+<td><code>externalDocs</code> inside <code>info</code> (the Info Object does not allow it)</td>
+<td>Moved to the top level, or removed when the document already has one</td>
+</tr>
+<tr>
+<td><code>response-description</code></td>
+<td>A response with no <code>description</code> (required in 3.0 and 3.1)</td>
+<td>Set to <code>Default response</code></td>
+</tr>
+<tr>
+<td><code>stray-path-parameter</code></td>
+<td>A path parameter whose name is not in the URL (a <code>DELETE</code> that declares <code>loanId</code> but not <code>{loanId}</code>)</td>
+<td>The parameter is removed</td>
+</tr>
+<tr>
+<td><code>unknown-schema-keyword</code></td>
+<td>A keyword no OpenAPI 3.0 schema allows (<code>notifications: string</code> inside a property)</td>
+<td>The keyword is removed (3.0 documents only)</td>
+</tr>
+</tbody>
+</table>
+<p>Tier 2 repairs need a guess. They are on by default, carry <code>"tier": 2</code> and end their reason with <code>(guess)</code>, so review them before publishing:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Defect</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path-variable-rename</code></td>
+<td>URL <code>{companyNumber}</code> but the parameter is <code>company_number</code></td>
+<td>The <strong>parameter</strong> is renamed to the URL's name. Only when exactly one parameter matches ignoring case, <code>_</code> and <code>-</code></td>
+</tr>
+<tr>
+<td><code>param-location</code></td>
+<td>Swagger 1.2 <code>paramType</code> instead of <code>in</code></td>
+<td><code>in</code> is set from <code>paramType</code> (<code>path</code>, <code>query</code>, <code>header</code>); <code>paramType</code> is removed</td>
+</tr>
+<tr>
+<td><code>param-name</code></td>
+<td>A parameter with <code>title</code> and no <code>name</code></td>
+<td><code>name</code> is set from <code>title</code></td>
+</tr>
+<tr>
+<td><code>type-alias</code></td>
+<td>Parameter <code>type: list</code> / <code>set</code></td>
+<td><code>type: array</code> with permissive <code>items: {}</code> (an element type would be a guess that could reject valid values)</td>
+</tr>
+<tr>
+<td><code>param-type</code></td>
+<td>A parameter <code>type</code> that is not a JSON type (<code>query</code>, <code>date</code>)</td>
+<td>The type is removed, so the parameter accepts any value</td>
+</tr>
+</tbody>
+</table>
+<p>A spec the validator already accepts is never touched, and repairing twice changes nothing. A path variable whose parameter has an unrelated name is not guessed: the operation is soft-dropped as before. The earlier draft-4 and default repairs are listed under <code>repairs</code> too (one entry each, with a count).</p>
+<p>Examples that don't match their schema are not a validator error: the generator keeps them out of its tests (the build report notes them) and leaves the spec alone.</p>
+<h3 id="huge-upper-bounds">Huge upper bounds<a class="headerlink" href="#huge-upper-bounds" title="Anchor link to this section">&para;</a></h3>
+<p>An upper bound of 100 000 or more on <code>maxItems</code> / <code>maxLength</code> limits nothing in practice (Java APIs such as Fineract write <code>2147483647</code> for "no maximum"), so the generated model does not emit it as <code>max_length</code>: the generated tests use polyfactory, which builds a list or string up to the bound, and a 2 billion item list hangs the gate or exhausts memory. The server still enforces any real cap. A minimum is always kept. The build report notes the fields affected. A stuck generated test is stopped by the gate timeout (<code>NW_GATE_TIMEOUT_SECONDS</code>, default 600 s), which kills the whole process tree.</p>
 <h3 id="recursive-schemas">Recursive schemas<a class="headerlink" href="#recursive-schemas" title="Anchor link to this section">&para;</a></h3>
 <p>Generated models are built from a fully inlined document, and inlining never ends on a <code>$ref</code>
 cycle. Large real-world specs have cycles. Microsoft Graph's <code>chatMessage.replies</code> is a list of
