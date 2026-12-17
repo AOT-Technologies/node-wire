@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -140,9 +141,9 @@ async def run(
     engine: Engine, store: MemoryStore, definition: dict[str, Any], **kw: Any
 ) -> dict[str, Any]:
     started = await engine.start_run("c1", definition, tenant=kw.pop("tenant", "acme"), **kw)
-    for _ in range(500):
-        if store.runs[started["id"]]["status"] != "running":
-            break
+    deadline = time.monotonic() + 30  # slow CI runners: a wall-clock budget, not a step count
+    while store.runs[started["id"]]["status"] == "running":
+        assert time.monotonic() < deadline, "circuit run didn't finish"
         await asyncio.sleep(0.01)
     full = await store.load_run(started["id"])
     assert full is not None
