@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,31 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 # ---- data module ------------------------------------------------------------------------
+
+
+# Background work (chat turns, circuit runs) finishes on its own schedule; slow CI runners
+# (Windows especially) need a generous wall-clock budget, not a fixed iteration count.
+_WAIT_SECONDS = 30.0
+
+
+def _wait_until(done: Callable[[], bool], what: str) -> None:
+    deadline = time.monotonic() + _WAIT_SECONDS
+    while not done():
+        if time.monotonic() > deadline:
+            raise AssertionError(what)
+        time.sleep(0.02)
+
+
+def _finish_turn(client: TestClient, chat_id: str) -> dict[str, Any]:
+    view: dict[str, Any] = {}
+
+    def finished() -> bool:
+        nonlocal view
+        view = client.get(f"/playground/api/chats/{chat_id}").json()
+        return not view["working"]
+
+    _wait_until(finished, "chat turn didn't finish")
+    return view
 
 
 def test_migrations_version_and_refuse_newer(tmp_path: Path) -> None:
@@ -208,10 +234,10 @@ def test_run_events_stream_snapshot_and_finish(client: TestClient) -> None:
     )
     assert stale.status_code == 409 and stale.json()["error_code"] == "PLAYGROUND_VERSION_CONFLICT"
     run = client.post(f"/playground/api/circuits/{c['id']}/runs", json={}, headers=H).json()
-    for _ in range(100):
-        if client.get(f"/playground/api/runs/{run['id']}").json()["status"] != "running":
-            break
-        time.sleep(0.02)
+    _wait_until(
+        lambda: client.get(f"/playground/api/runs/{run['id']}").json()["status"] != "running",
+        "circuit run didn't finish",
+    )
     with client.stream("GET", f"/playground/api/runs/{run['id']}/events") as resp:
         assert resp.headers["content-type"].startswith("text/event-stream")
         body = "".join(resp.iter_text())
@@ -439,11 +465,7 @@ def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
         f"/playground/api/chats/{chat['id']}/messages", json={"text": "post hi"}, headers=H
     )
     assert sent.status_code == 201
-    for _ in range(200):
-        view = client.get(f"/playground/api/chats/{chat['id']}").json()
-        if not view["working"]:
-            break
-        time.sleep(0.02)
+    view = _finish_turn(client, chat["id"])
     reply = view["messages"][-1]
     assert reply["role"] == "assistant" and reply["text"] == "Posted." and reply["tokens"] == 42
     call = reply["tool_calls"][0]
@@ -464,11 +486,7 @@ def test_chat_turn_streams_tool_cards_and_hides_tenant_tools(
         json={"text": "again"},
         headers={"X-Tenant-ID": "beta"},
     )
-    for _ in range(200):
-        view = client.get(f"/playground/api/chats/{chat['id']}").json()
-        if not view["working"]:
-            break
-        time.sleep(0.02)
+    view = _finish_turn(client, chat["id"])
     assert any(
         m["role"] == "system" and m["text"].startswith("Switched to beta") for m in view["messages"]
     )
@@ -629,11 +647,7 @@ def test_chat_runs_on_claude_code_like_a_provider(
         f"/playground/api/chats/{chat['id']}/messages", json={"text": "hello"}, headers=H
     )
     assert sent.status_code == 201
-    for _ in range(500):
-        view = client.get(f"/playground/api/chats/{chat['id']}").json()
-        if not view["working"]:
-            break
-        time.sleep(0.02)
+    view = _finish_turn(client, chat["id"])
     reply = view["messages"][-1]
     assert reply["status"] == "done" and reply["text"] == "Stub chat answer."
     assert reply["tokens"] == 30  # two steps of 15
@@ -1010,11 +1024,7 @@ def test_chat_flags_and_fences_a_prompt_injection_in_a_tool_output(
     )
     chat = client.post("/playground/api/chats", json={"model": model_id}).json()
     client.post(f"/playground/api/chats/{chat['id']}/messages", json={"text": "read"}, headers=H)
-    for _ in range(200):
-        view = client.get(f"/playground/api/chats/{chat['id']}").json()
-        if not view["working"]:
-            break
-        time.sleep(0.02)
+    view = _finish_turn(client, chat["id"])
     call = view["messages"][-1]["tool_calls"][0]
     found = {f["label"] for f in call["safety"]}
     assert "Tells the AI to ignore its instructions" in found
@@ -1041,15 +1051,6 @@ def _slack_config(client: TestClient, name: str, default: bool) -> None:
         headers=H,
     )
     assert r.status_code in (200, 201), r.text
-
-
-def _finish_turn(client: TestClient, chat_id: str) -> dict[str, Any]:
-    for _ in range(200):
-        view = client.get(f"/playground/api/chats/{chat_id}").json()
-        if not view["working"]:
-            return view
-        time.sleep(0.02)
-    raise AssertionError("chat turn didn't finish")
 
 
 def test_chat_runs_tools_with_the_config_picked_in_its_settings(
@@ -1163,11 +1164,7 @@ def test_chat_scans_attachments_and_fences_them_for_the_model(
         json={"text": "summarise", "attachments": [{"name": "notes.txt", "content": body}]},
         headers=H,
     )
-    for _ in range(200):
-        view = client.get(f"/playground/api/chats/{chat['id']}").json()
-        if not view["working"]:
-            break
-        time.sleep(0.02)
+    view = _finish_turn(client, chat["id"])
     user = next(m for m in view["messages"] if m["role"] == "user")
     assert user["attachments"][0]["safety"][0]["kind"] == "prompt_injection"
     assert "content" not in user["attachments"][0]  # the file body still never goes back out
