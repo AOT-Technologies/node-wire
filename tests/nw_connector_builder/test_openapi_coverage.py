@@ -360,18 +360,22 @@ def test_swagger20_conversion(swagger20: Built, monkeypatch: pytest.MonkeyPatch)
     assert form["files"] == [("note", (None, "n"))]
 
 
-# --- Java's "no maximum" -------------------------------------------------------------------
+# --- an upper bound too big to mean anything -------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("hint", "schema", "expected"),
     [
-        # Integer.MAX_VALUE as a maximum is no limit at all, so it is not emitted.
+        # Integer.MAX_VALUE (Java's "no maximum") and anything from 100 000 up is no limit at all,
+        # so it is not emitted: polyfactory would build a list or string that long in the tests.
         ("list[str]", {"minItems": 1, "maxItems": 2147483647}, ", min_length=1"),
         ("str", {"minLength": 0, "maxLength": 2147483647}, ", min_length=0"),
-        # Real bounds, including a large one below the sentinel, are kept.
+        ("str", {"maxLength": 2147483646}, ""),
+        ("list[str]", {"maxItems": 1_000_000}, ""),
+        ("list[str]", {"maxItems": 100_000}, ""),
+        # Real bounds are kept.
         ("list[str]", {"minItems": 1, "maxItems": 10}, ", min_length=1, max_length=10"),
-        ("str", {"maxLength": 2147483646}, ", max_length=2147483646"),
+        ("str", {"maxLength": 99_999}, ", max_length=99999"),
         # Only a maximum means "unbounded"; a minimum is always a real bound.
         ("list[str]", {"minItems": 2147483647}, ", min_length=2147483647"),
     ],
