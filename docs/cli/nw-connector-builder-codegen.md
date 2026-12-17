@@ -46,6 +46,35 @@ Only schema defaults are checked; non-schema fields named `default`, such as ser
 
 Swagger 2.0 input gets one more repair during conversion: response `examples` (keyed by mime type on the response object, which OAS 3 has no property for) moves to `content.<mime>.example`.
 
+### Defects the validator rejects (Tier 1 and Tier 2 repairs)
+
+Some small, meaning-neutral defects make `openapi-spec-validator` reject the whole document or an operation, which used to lose actions. When the first validation of a spec fails, the loader repairs these and lists each change under `repairs` in `report.json` (`rule`, `where` as a JSON pointer, `before`, `after`, `reason`):
+
+| Rule | Defect | Fix |
+|---|---|---|
+| `info-external-docs` | `externalDocs` inside `info` (the Info Object does not allow it) | Moved to the top level, or removed when the document already has one |
+| `response-description` | A response with no `description` (required in 3.0 and 3.1) | Set to `Default response` |
+| `stray-path-parameter` | A path parameter whose name is not in the URL (a `DELETE` that declares `loanId` but not `{loanId}`) | The parameter is removed |
+| `unknown-schema-keyword` | A keyword no OpenAPI 3.0 schema allows (`notifications: string` inside a property) | The keyword is removed (3.0 documents only) |
+
+Tier 2 repairs need a guess. They are on by default, carry `"tier": 2` and end their reason with `(guess)`, so review them before publishing:
+
+| Rule | Defect | Fix |
+|---|---|---|
+| `path-variable-rename` | URL `{companyNumber}` but the parameter is `company_number` | The **parameter** is renamed to the URL's name. Only when exactly one parameter matches ignoring case, `_` and `-` |
+| `param-location` | Swagger 1.2 `paramType` instead of `in` | `in` is set from `paramType` (`path`, `query`, `header`); `paramType` is removed |
+| `param-name` | A parameter with `title` and no `name` | `name` is set from `title` |
+| `type-alias` | Parameter `type: list` / `set` | `type: array` with permissive `items: {}` (an element type would be a guess that could reject valid values) |
+| `param-type` | A parameter `type` that is not a JSON type (`query`, `date`) | The type is removed, so the parameter accepts any value |
+
+A spec the validator already accepts is never touched, and repairing twice changes nothing. A path variable whose parameter has an unrelated name is not guessed: the operation is soft-dropped as before. The earlier draft-4 and default repairs are listed under `repairs` too (one entry each, with a count).
+
+Examples that don't match their schema are not a validator error: the generator keeps them out of its tests (the build report notes them) and leaves the spec alone.
+
+### Huge upper bounds
+
+An upper bound of 100 000 or more on `maxItems` / `maxLength` limits nothing in practice (Java APIs such as Fineract write `2147483647` for "no maximum"), so the generated model does not emit it as `max_length`: the generated tests use polyfactory, which builds a list or string up to the bound, and a 2 billion item list hangs the gate or exhausts memory. The server still enforces any real cap. A minimum is always kept. The build report notes the fields affected. A stuck generated test is stopped by the gate timeout (`NW_GATE_TIMEOUT_SECONDS`, default 600 s), which kills the whole process tree.
+
 ### Recursive schemas
 
 Generated models are built from a fully inlined document, and inlining never ends on a `$ref`

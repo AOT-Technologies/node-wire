@@ -37,6 +37,14 @@ are authoritative; this is what matters when you draft a spec.
   `limit`) as plain query parameters.
 - No rate-limit metadata from the spec.
 
+## Repairs the generator makes itself
+
+When the first validation of a spec fails, the generator fixes these and lists each under `report.json` →
+`repairs`: `info.externalDocs`, a response with no `description`, a path parameter that is not in the URL, draft-4
+schema constructs, and defaults that don't match their schema. Don't hand-edit them and don't treat them as
+failures. It also makes a few guesses (`tier` 2 in the report: a parameter renamed to its URL variable, `paramType` read as `in`, `type: list` read as an array); mention them in your summary. A path variable with an unrelated parameter name, or an example that doesn't match its schema, is not repaired.
+A `maxItems` / `maxLength` of 100 000 or more is left out of the generated model (see `notes`).
+
 ## Soft-drop vs. failure
 
 An operation the generator can't handle is skipped and listed in `report.json`; the build

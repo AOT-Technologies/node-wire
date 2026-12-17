@@ -234,6 +234,7 @@ uv run --directory nw-connector-builder nw-connector-builder mcp --help
 | Extensions | `x-` keys are removed before `$ref` resolution (the generator reads none); property and header names starting with `x-` are kept |
 | Recursion | `$ref` cycles are cut where they close (see [recursive schemas](nw-connector-builder-codegen.md#recursive-schemas)) |
 | Validation | Resolved with `prance` + validated with `openapi-spec-validator`. When the whole document fails, each operation and component is validated on its own; the invalid ones are removed (operations soft-dropped with `invalid OpenAPI: <reason>`, components named in `notes`) and the rest is validated again. Anything still invalid fails the build |
+| Tier 1 and 2 repair | Defects the validator rejects (`info.externalDocs`, a response with no `description`, a path parameter that is not in the URL, unknown schema keywords; guessed: a parameter renamed to its URL variable, `paramType`, `type: list`) are fixed when the first validation fails and listed under `repairs` in the report (see [Codegen behaviour](nw-connector-builder-codegen.md#defects-the-validator-rejects-tier-1-and-tier-2-repairs)) |
 | Draft-4 repair | Constructs JSON Schema draft-4 allows but OpenAPI 3.0 forbids are rewritten before validation, not rejected (see [Codegen behaviour](nw-connector-builder-codegen.md#draft-4-repair)) |
 | Mismatched defaults | A schema `default` that doesn't validate against its own schema is dropped, not fatal (see [Codegen behaviour](nw-connector-builder-codegen.md#defaults-that-dont-match-their-schema)) |
 | Base URL | From `--base-url`, else the first `servers[]` entry with variables at their defaults. A relative server URL, or no `servers`, is resolved against the spec's URL when it was fetched over HTTP(S); for a local file it hard-fails (pass `--base-url`). Swagger 2.0: `schemes` prefers `https`, and a missing `host` means the host the spec came from |
@@ -324,7 +325,7 @@ Complex request bodies and non-object success responses use permissive typing (`
 Before promote, the builder:
 
 1. **Import smoke** — load `node_wire_<id>.logic`, find a `RestConnector` with matching `connector_id`, require at least one `@nw_action`
-2. **pytest** — run staged `packages/connectors/<id>/tests` with `PYTHONPATH` pointing at staged `src/`
+2. **pytest** — run staged `packages/connectors/<id>/tests` with `PYTHONPATH` pointing at staged `src/`. It stops after `NW_GATE_TIMEOUT_SECONDS` (default `600`) and kills the whole test process tree, so a stuck generated test fails the gate with a message instead of hanging
 
 Gate failure writes `report.json` to `--report-path` (default cwd) and exits `1` without mutating the repo.
 
@@ -402,6 +403,8 @@ The builder prints a summary to stdout and writes a JSON report with the followi
 | `skipped` | soft-dropped ops + reasons |
 | `auth` | chosen provider / secret key / yaml block |
 | `headers` | the `--header` values, when given |
+| `repairs` | spec defects fixed so the validator accepts the spec: `rule`, `where` (JSON pointer), `before`, `after`, `reason` (first 500; a `more` entry counts the rest). Absent when nothing was repaired |
+| `summary.repaired` / `summary.input_operations` | number of repairs, and operations in the spec before any repair or removal (compare with `generated` + `soft_dropped`) |
 | `notes` | build notes: dropped credential parameters, removed invalid components, request examples not used as tests, `--auth` |
 | `gate` / `mcp` / `wire` | stage outcomes when run |
 

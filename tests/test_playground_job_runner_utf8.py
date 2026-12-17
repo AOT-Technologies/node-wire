@@ -30,3 +30,17 @@ async def test_a_child_can_print_a_non_ascii_character(
     )
     assert code == 0
     assert lines == ["POST /a → a"]
+
+
+@pytest.mark.asyncio
+async def test_a_child_can_print_one_very_long_line(tmp_path: Path) -> None:
+    lines: list[str] = []
+    code = await JobRunner().run(
+        "job",
+        [sys.executable, "-c", "print('x' * 300_000)"],
+        cwd=tmp_path,
+        log_file=tmp_path / "log.txt",
+        on_line=lines.append,
+    )
+    assert code == 0
+    assert lines == ["x" * 300_000]

@@ -60,6 +60,10 @@ def build_router(pg: Playground) -> APIRouter:
     async def generate(job_id: str, body: dict = Body(default={})) -> dict[str, Any]:
         return await svc.generate(job_id, body)
 
+    @r.post("/builds/{job_id}/allow-host")
+    async def allow_host(job_id: str) -> dict[str, Any]:
+        return await svc.allow_host(job_id)
+
     @r.post("/builds/{job_id}/expose/preview")
     async def expose_preview(job_id: str, body: dict = Body(default={})) -> dict[str, Any]:
         return await svc.expose_preview(job_id, body)
