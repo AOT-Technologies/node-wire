@@ -157,6 +157,8 @@ async def _ai_review(svc: BuildService, monkeypatch: pytest.MonkeyPatch) -> str:
     svc.runner.run = fake_run  # type: ignore[method-assign]
     view = await svc.create("ai", "demo_ai")
     job_id = view["id"]
+    # Not the machine's default (Claude Code may be absent); a patched key, so not via save().
+    await svc._patch_state(job_id, {"model": "claude/sonnet"})
     job = await svc.load(job_id)
     job["state"]["resources"] = [
         {"name": "a.json", "size": 2, "kind": "json", "status": "waiting", "findings": []}

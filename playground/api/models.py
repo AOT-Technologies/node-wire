@@ -17,6 +17,7 @@ Model ids, the same in Chat, circuit LLM steps and Build with AI:
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Mapping
 
@@ -85,6 +86,32 @@ ALL_ON_UP_TO = 5
 
 CLAUDE_CLI = "claude"
 CLAUDE_CATALOG = [m["cli"] for m in CLAUDE_MODELS]
+
+
+# Provider kinds that only make sense on the developer's own machine (like Claude Code's CLI):
+# offered, saved and run only in a local playground.
+LOCAL_ONLY_KINDS = frozenset({"ollama"})
+
+
+def kind_available(kind: str) -> bool:
+    from playground import mode
+
+    return kind not in LOCAL_ONLY_KINDS or not mode.is_deployed()
+
+
+def unavailable_message(kind: str) -> str:
+    label = (KINDS.get(kind) or {}).get("label", kind)
+    return f"{label} is turned off on this server. Pick a model from another provider."
+
+
+def provider_kinds() -> list[dict[str, Any]]:
+    """The provider kinds the "Add a provider" form offers (no local-only kind when deployed)."""
+    return [p for p in PROVIDERS if kind_available(p["kind"])]
+
+
+def available_rows(rows: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Saved providers this server may use (a deployed one hides a local-only kind)."""
+    return [r for r in rows if kind_available(r["kind"])]
 
 
 def claude_cli_model(model_id: str) -> str | None:
@@ -163,7 +190,7 @@ def options(
     """Every model turned on in every provider, then the Claude Code models turned on (pass
     them only when Claude Code is installed), as model options."""
     out = []
-    for row in rows:
+    for row in available_rows(rows):
         for m in enabled_models(row):
             out.append(
                 {
@@ -205,18 +232,18 @@ def connection_view(row: Mapping[str, Any]) -> dict[str, Any]:
         "status": row["status"] or "untested",
         "checked_at": row["checked_at"],
         "has_key": bool(row["api_key_enc"]),
-        "key_hint": _key_hint(row["api_key_enc"]),
+        "key_hint": _key_hint(row["id"], row["api_key_enc"]),
     }
 
 
-def _key_hint(enc: str | None) -> str | None:
+def _key_hint(provider_id: str, enc: str | None) -> str | None:
     """``••••8f2a``: the last four characters of the saved key, so the user can recognise it."""
     if not enc:
         return None
     from playground.api import vault
 
     try:
-        key = vault.decrypt(enc)
+        key = vault.decrypt(enc, provider_id=provider_id)
     except ValueError:
         return "saved"
     return "••••" + key[-4:] if len(key) >= 12 else "saved"
@@ -248,6 +275,8 @@ def check_model_id(
     row = providers.get(pid)
     if row is None:
         return f"The provider {pid} was removed. Pick another model."
+    if not kind_available(row["kind"]):
+        return unavailable_message(row["kind"])
     if anthropic_only and row["kind"] != "anthropic":
         return "Only Claude models can run this agent: Claude Code or an Anthropic provider."
     if model not in enabled_models(row):
@@ -262,6 +291,8 @@ async def discover(kind: str, endpoint: str, api_key: str) -> dict[str, Any]:
     meta = KINDS.get(kind)
     if meta is None:
         return {"models": [], "base_url": None, "error": f"Unknown provider {kind}."}
+    if not kind_available(kind):
+        return {"models": [], "base_url": None, "error": unavailable_message(kind)}
     if kind == "ollama":
         return await discover_ollama(endpoint)
     if not api_key.strip():
@@ -322,8 +353,8 @@ async def _discover_hosted(meta: dict[str, Any], endpoint: str, api_key: str) ->
 
 
 async def discover_ollama(endpoint: str) -> dict[str, Any]:
-    """Model tags from an Ollama server. The local default (or the server's ``OLLAMA_BASE_URL``)
-    is trusted; any other URL goes through the SSRF guard like every outbound call."""
+    """Model tags from an Ollama server (local playground only). The local default (or the
+    server's ``OLLAMA_BASE_URL``) is trusted; any other URL goes through the SSRF guard."""
     import os
 
     import httpx
@@ -375,15 +406,56 @@ async def discover_ollama(endpoint: str) -> dict[str, Any]:
     }
 
 
+async def check_endpoint(row: Mapping[str, Any]) -> None:
+    """Before every use of a saved connection: a custom endpoint must still be a public host.
+
+    Saving it ran the same check, but the name may point somewhere internal by now (DNS
+    rebinding), so it is checked again each time. The built-in endpoints and the server's own
+    Ollama are trusted. Raises ``ValueError`` with a message for the user.
+    """
+    from agents.llm_factory import (
+        normalize_openai_compatible_base_url,
+        ollama_origin_from_base_url,
+        resolve_ollama_base_url,
+    )
+    from node_wire_runtime.http_safety import assert_safe_destination
+
+    kind = row["kind"]
+    meta = KINDS.get(kind)
+    if meta is None or not row["endpoint"] or kind in ("groq", "anthropic"):
+        return  # no endpoint, or one the provider client ignores
+    try:
+        if kind == "ollama":
+            target = ollama_origin_from_base_url(row["endpoint"]).rstrip("/")
+            trusted = ollama_origin_from_base_url(
+                resolve_ollama_base_url(os.environ.get("OLLAMA_BASE_URL") or None)
+            ).rstrip("/")
+        else:
+            target = normalize_openai_compatible_base_url(row["endpoint"]).rstrip("/")
+            trusted = meta["endpoint"].rstrip("/")
+    except ValueError:
+        raise ValueError(f"{row['name']}: the saved endpoint isn't a valid URL.") from None
+    if target == trusted:
+        return
+    try:
+        await assert_safe_destination(target)
+    except Exception:  # noqa: BLE001 - SsrfBlockedError and friends
+        raise ValueError(
+            f"{row['name']}: blocked destination. A custom endpoint must be a public host."
+        ) from None
+
+
 def build_provider(row: Mapping[str, Any], model: str) -> Any:
     """The ``src/agents`` provider for one model of a connection (key decrypted here only)."""
     from agents.llm_factory import LLMProviderFactory
     from playground.api import vault
 
     kind = row["kind"]
+    if not kind_available(kind):
+        raise ValueError(unavailable_message(kind))
     if kind == "ollama":
         return LLMProviderFactory.create_from_option(f"ollama/{model}", base_url=row["endpoint"])
-    key = vault.decrypt(row["api_key_enc"]) if row["api_key_enc"] else ""
+    key = vault.decrypt(row["api_key_enc"], provider_id=row["id"]) if row["api_key_enc"] else ""
     if kind in ("groq", "anthropic"):
         return LLMProviderFactory.create(kind, api_key=key, model=model)
     return LLMProviderFactory.create(kind, api_key=key, model=model, base_url=row["endpoint"])

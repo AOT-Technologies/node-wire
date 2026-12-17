@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get } from './api';
 import { useTenant } from './tenant';
-import type { ActionSchema, Circuit, CircuitRow, ConnectorDetail, ConnectorSummary, Models, Run, RunSummary, Status, Template } from './types';
+import type { ActionSchema, TenantRow, Circuit, CircuitRow, ConnectorDetail, ConnectorSummary, Models, Run, RunSummary, Status, Template } from './types';
 
 export const keys = {
   status: ['status'] as const,
@@ -31,11 +31,11 @@ export function useTenants(enabled: boolean) {
   return useQuery({
     queryKey: keys.tenants,
     enabled,
-    // Disabled tenants can't run anything, so pickers never offer them.
+    // Every tenant the playground knows (created here, or with a config), less the disabled ones:
+    // they can't run anything, so pickers never offer them.
     queryFn: async () => {
-      const r = await get<{ tenants: string[]; disabled?: string[] }>('/v1/tenants', { tenant: null });
-      const off = new Set(r.disabled ?? []);
-      return r.tenants.filter((t) => t !== '__default__' && !off.has(t));
+      const r = await get<{ items: TenantRow[] }>('tenants', { tenant: null });
+      return r.items.filter((t) => t.enabled !== false).map((t) => t.id);
     },
   });
 }

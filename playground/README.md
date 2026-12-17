@@ -10,7 +10,9 @@ A local web app for trying node-wire from a checkout. Set up connector configs p
 connection, call any action, chat with a model that uses the connectors as tools, wire actions into
 circuits and run them, and build new connectors from an OpenAPI spec or with Claude Code.
 
-The playground is checkout-only. It is not in any wheel or image, and it never commits anything.
+The playground runs from a checkout and never commits anything. It isn't in any wheel. To run it
+for a team, the deployed image adds sign-in, a mounted master key and drops the features that only
+work on your own machine: see [docker/playground/README.md](../docker/playground/README.md).
 
 ![The circuit editor with the step palette, a sample circuit on the canvas and the inspector](../docs/images/playground-circuit-editor.png)
 
@@ -137,9 +139,12 @@ Model ids are `local/<provider>/<model>` for provider models and `claude/<model>
 A picker whose model was turned off (in a provider or in Claude Code), or whose provider was
 removed, says so and asks for another model; the server refuses to run it.
 
-The API key is encrypted with a key file in `~/.node-wire/playground` (`NW_PLAYGROUND_SECRETS_DIR`
-overrides) before it is stored in the playground database, and the API never returns it (only its
-last four characters). A custom endpoint must be a public host. For Ollama, a non-public URL is
+The API key is encrypted (AES-256-GCM, bound to its provider) with a subkey of the playground's
+master key before it is stored in the playground database, and the API never returns it (only its
+last four characters). Locally, the master key is generated once in `~/.node-wire/playground/master.key`
+(`NW_PLAYGROUND_SECRETS_DIR` overrides the folder, `NW_PLAYGROUND_MASTER_KEY_FILE` the file). Keys saved
+by an earlier playground are re-encrypted at the next start. A deployed playground needs the master
+key as a mounted secret file. A custom endpoint must be a public host. For Ollama, a non-public URL is
 allowed only for the local default or the server's `OLLAMA_BASE_URL`.
 
 ### Chat
