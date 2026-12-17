@@ -4,7 +4,6 @@
 import type { ReactNode } from 'react';
 import { EmptyState, LinkButton } from '../../ui';
 import { useEffectiveTenant, useStatus, useTenants } from '../../lib/queries';
-import { useTenant } from '../../lib/tenant';
 
 /**
  * Whether a tenant-scoped screen shows "No tenant yet". Only when there is none to pick: while the
@@ -13,18 +12,17 @@ import { useTenant } from '../../lib/tenant';
  * tenants request still shows it (with its link to create one), as before.
  */
 export function showNoTenant(s: {
-  multitenancy: boolean | undefined; tenant: string | null; tenants: string[] | undefined; tenantsFailed: boolean; drafts: string[];
+  multitenancy: boolean | undefined; tenant: string | null; tenants: string[] | undefined; tenantsFailed: boolean;
 }): boolean {
   if (!s.multitenancy || s.tenant) return false;
-  return s.tenantsFailed || (!!s.tenants && s.tenants.length === 0 && s.drafts.length === 0);
+  return s.tenantsFailed || (!!s.tenants && s.tenants.length === 0);
 }
 
 export function NoTenant({ children }: { children: ReactNode }) {
   const status = useStatus().data;
   const tenant = useEffectiveTenant();
   const tenants = useTenants(!!status?.multitenancy);
-  const drafts = useTenant((s) => s.drafts);
-  if (showNoTenant({ multitenancy: status?.multitenancy, tenant, tenants: tenants.data, tenantsFailed: tenants.isError, drafts })) {
+  if (showNoTenant({ multitenancy: status?.multitenancy, tenant, tenants: tenants.data, tenantsFailed: tenants.isError })) {
     return (
       <EmptyState icon="users" title="No tenant yet"
         body="Configs, chats and runs belong to a tenant. Create one to get started."

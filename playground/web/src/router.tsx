@@ -21,10 +21,11 @@ const circuitsRoute = r('/circuits', () => import('./routes/circuits/CircuitsPag
 const editorRoute = r('/circuits/$id', () => import('./routes/circuits/EditorPage'));
 const runRoute = r('/circuits/$id/runs/$runId', () => import('./routes/circuits/RunPage'));
 const kitRoute = r('/kit', () => import('./kit/KitPage'));
+const adminRoute = r('/admin', () => import('./routes/admin/AdminPage'));
 
 const routeTree = rootRoute.addChildren([
   homeRoute, connectorsRoute, buildRoute, buildAiRoute, connectorRoute, tenantsRoute,
-  chatRoute, chatThreadRoute, circuitsRoute, editorRoute, runRoute, kitRoute,
+  chatRoute, chatThreadRoute, circuitsRoute, editorRoute, runRoute, kitRoute, adminRoute,
 ]);
 
 export const router = createRouter({

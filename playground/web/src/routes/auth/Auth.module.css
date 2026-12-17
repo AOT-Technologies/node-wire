@@ -1,0 +1,21 @@
+/* SPDX-FileCopyrightText: 2026 AOT Technologies */
+/* SPDX-License-Identifier: Apache-2.0 */
+@layer app {
+  .page {
+    min-height: 100vh; display: grid; place-items: center;
+    padding: var(--nw-space-10) var(--nw-space-6); background: var(--nw-bg);
+  }
+  .box { width: 100%; max-width: calc(var(--nw-size-dialog) - var(--nw-space-10)); }
+  .brand { display: inline-flex; align-items: center; gap: var(--nw-space-2); color: var(--nw-fg); }
+  .wordmark { font: 700 var(--nw-text-18)/1 var(--nw-font-display); }
+  .loading { min-height: 100vh; display: grid; place-items: center; }
+  .qrBox { display: flex; justify-content: center; }
+  .qr { border-radius: var(--nw-radius-control); }
+  .secret { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nw-space-3); }
+  .codes {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nw-space-2) var(--nw-space-6);
+    margin: 0; padding: var(--nw-space-4); list-style: none;
+    border: var(--nw-hairline) solid var(--nw-line); border-radius: var(--nw-radius-control); background: var(--nw-sunken);
+  }
+  .check { display: flex; align-items: center; gap: var(--nw-space-2); font: var(--nw-role-small); }
+}

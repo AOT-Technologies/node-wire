@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 AOT Technologies
 # SPDX-License-Identifier: Apache-2.0
-"""Build with AI: each stage is a headless Claude Code run with the build-node-wire-connector skill.
+"""Build with AI: each stage is a headless Claude Code run with the build-node-wire-connector skill,
+or, for any other AI models provider (and always in a deployed playground), the playground's own
+tool loop in :mod:`playground.api.agent_harness`; :func:`_run_stage` picks.
 
 Containment: the run's working folder is outside the repo (no repo CLAUDE.md, skills or settings
 load); only the project setting source is read, from that folder, so the only skill is ours and
@@ -236,8 +238,19 @@ async def _run_stage(
         (work / "notes.md").write_text(job["state"].get("notes") or "(no notes)", encoding="utf-8")
     job["state"]["workdir"] = str(work)
     await svc.save(job)
+    model_id = job["state"].get("model") or ""
+    if not model_id:
+        from playground.api.errors import validation
+
+        raise validation("Pick a model for Build with AI.")
+    if not await runs_on_claude_code(svc.pg, model_id):
+        from playground.api import agent_harness
+
+        return await agent_harness.run_stage(
+            svc, job_id, stage, prompt, resume=resume, work=work, model_id=model_id
+        )
     stream = _Stream(svc, job_id, stage)
-    cli_model, key_env = await agent_model(svc.pg, job["state"].get("model") or DEFAULT_MODEL)
+    cli_model, key_env = await agent_model(svc.pg, model_id)
     argv = argv_for(cli_model, job.get("session_id") if resume else None)
     env = {
         k: v
@@ -258,6 +271,25 @@ async def _run_stage(
     return stream, code
 
 
+def default_model() -> str:
+    """A new job's model: Claude Code where it runs, else none until the user picks one."""
+    return DEFAULT_MODEL if available() else ""
+
+
+async def runs_on_claude_code(pg: Any, model_id: str) -> bool:
+    """``claude/*`` models, and Anthropic providers while Claude Code is installed (local only),
+    run on Claude Code; every other provider model runs on :mod:`playground.api.agent_harness`."""
+    from playground.api import models
+
+    if models.claude_cli_model(model_id):
+        return True
+    local = models.split_local(model_id)
+    if local is None or not available():
+        return False
+    row = await pg.db.one("SELECT kind FROM local_models WHERE id=?", (local[0],))
+    return bool(row and row["kind"] == "anthropic")
+
+
 async def agent_model(pg: Any, model_id: str) -> tuple[str, dict[str, str]]:
     """``(--model value, extra env)`` for the agent's model.
 
@@ -276,7 +308,7 @@ async def agent_model(pg: Any, model_id: str) -> tuple[str, dict[str, str]]:
         return cli, {}
     pid, model = models.split_local(model_id) or ("", "")
     row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (pid,))
-    key = vault.decrypt(row["api_key_enc"]) if row and row["api_key_enc"] else ""
+    key = vault.decrypt(row["api_key_enc"], provider_id=pid) if row and row["api_key_enc"] else ""
     if not key:
         raise validation(f"{pid} has no API key saved. Add it in AI models.")
     return model, {"ANTHROPIC_API_KEY": key}

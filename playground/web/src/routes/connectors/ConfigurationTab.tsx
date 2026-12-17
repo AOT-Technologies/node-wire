@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertDialog, Button, Callout, Card, EmptyState, ErrorView, Field, Inline, InlineStatus, LinkButton, OptionButton, SecretInput, Stack, StatusDot, Text, TextInput } from '../../ui';
 import { ApiError, del, post, put } from '../../lib/api';
+import { useCanManageSettings } from '../../lib/auth';
 import { ago } from '../../lib/format';
 import type { ConfigEntry, ConfigTest, ConnectorDetail } from '../../lib/types';
 import css from './ConnectorDetailPage.module.css';
@@ -18,8 +19,12 @@ function TestBadge({ c }: { c: ConfigEntry }) {
   return <Inline gap={2} align="center" wrap={false}><StatusDot status="idle" /><Text role="caption" tone="fg2" as="span">Not tested</Text></Inline>;
 }
 
-export function ConfigurationTab({ id, detail, tenant, onShowDocs }: { id: string; detail: ConnectorDetail; tenant: string; onShowDocs?: () => void }) {
+export function ConfigurationTab({ id, detail: given, tenant, onShowDocs }: { id: string; detail: ConnectorDetail; tenant: string; onShowDocs?: () => void }) {
   const qc = useQueryClient();
+  // Configs and secrets are shared settings: only an admin changes them on a deployed playground.
+  const canManage = useCanManageSettings();
+  const detail = canManage ? given : { ...given, editable: false };
+  const adminOnly = given.editable && !canManage;
   const configs = detail.configs;
   const [selected, setSelected] = useState<string>(() => configs.find((c) => c.default)?.name ?? configs[0]?.name ?? NEW);
   useEffect(() => {
@@ -73,13 +78,15 @@ export function ConfigurationTab({ id, detail, tenant, onShowDocs }: { id: strin
         )}
         {!detail.editable && (
           <Callout kind="info" title="Read-only here">
-            {tenant === '__default__'
+            {adminOnly
+              ? 'Only an admin can add or change connector configs and secrets.'
+              : tenant === '__default__'
               ? 'With multitenancy off, configs come from config/connectors.yaml and the server environment. Edit them there, then restart.'
               : 'This tenant\'s configs can\'t be edited from the playground.'}
           </Callout>
         )}
         {selected === NEW && !detail.editable ? (
-          <EmptyState icon="settings" title="No config" body="Add this connector to config/connectors.yaml to configure it." />
+          <EmptyState icon="settings" title="No config" body={adminOnly ? `Ask an admin to set up a config for ${tenant}.` : 'Add this connector to config/connectors.yaml to configure it.'} />
         ) : (
           <ConfigForm key={selected} id={id} detail={detail} config={selected === NEW ? null : current} tenant={tenant}
             // Select a saved config only once the refetched list has it: selecting it first lets the

@@ -17,7 +17,9 @@ def test_shell_is_served_with_caching_and_index_fallback(seeded: dict[str, Any],
     with urllib.request.urlopen(seeded["ui"] + "/circuits/does-not-exist") as r:
         assert r.status == 200 and r.headers["Cache-Control"] == "no-cache"
         html = r.read().decode()
-    asset = html.split('src="', 1)[1].split('"', 1)[0]
+    # The hashed bundle, not theme-init.js (a plain public file, served no-cache).
+    asset = html.split('src="/playground/assets/', 1)[1].split('"', 1)[0]
+    asset = "/playground/assets/" + asset
     req = urllib.request.Request(seeded["base"] + asset, headers={"Accept-Encoding": "br"})
     with urllib.request.urlopen(req) as r:
         assert "immutable" in r.headers["Cache-Control"] and r.headers["Content-Encoding"] == "br"

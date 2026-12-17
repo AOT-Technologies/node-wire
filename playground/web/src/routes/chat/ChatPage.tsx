@@ -70,9 +70,13 @@ function ChatFrame(props: {
         {noModel && (
           <Callout kind="info" title="Connect a model to start chatting"
             action={<Button size="sm" icon="plus" onClick={() => openAiModels(models.local_models.length || models.claude_available ? '' : 'choose')}>{models.local_models.length || models.claude_available ? 'Open AI models' : 'Add provider'}</Button>}>
-            <Text role="small">{models.local_models.length || models.claude_available
-              ? 'Turn on a model in Claude Code or one of your providers in AI models.'
-              : 'Install Claude Code on the server, or add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA) or a local Ollama. The playground keeps the key encrypted on this machine.'}</Text>
+            <Text role="small">{models.mode === 'deployed'
+              ? (models.local_models.length
+                ? 'Turn on a model in one of your providers in AI models.'
+                : 'Add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA). The playground keeps the key encrypted.')
+              : models.local_models.length || models.claude_available
+                ? 'Turn on a model in Claude Code or one of your providers in AI models.'
+                : 'Install Claude Code on the server, or add a provider in AI models with its API key (Anthropic, OpenAI, Groq, OpenRouter or NVIDIA) or a local Ollama. The playground keeps the key encrypted on this machine.'}</Text>
           </Callout>
         )}
         <Composer value={props.draft} onChange={props.setDraft} working={props.working} sending={props.sending}

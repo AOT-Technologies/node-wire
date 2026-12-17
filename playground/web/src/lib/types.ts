@@ -11,6 +11,19 @@ export interface Status {
   claude_available: boolean;
   llm_models: { id: string; label: string }[];
   repo: string;
+  /** `deployed`: a shared server with sign-in and no Claude Code (playground.mode). */
+  mode?: PlaygroundMode;
+}
+
+export type PlaygroundMode = 'local' | 'deployed';
+
+/** A tenant (`GET /tenants`): created in the playground, or known through its configs. */
+export interface TenantRow {
+  id: string;
+  connectors: Record<string, string[]>;
+  enabled?: boolean;
+  /** False until its first connector config: only then can it be switched off. */
+  has_configs?: boolean;
 }
 
 export type SetupStatus = 'ready' | 'not_configured' | 'not_set_up';
@@ -167,6 +180,7 @@ export interface Models {
   /** The Claude Code models turned on (`claude/<model>`), run with the server's Claude Code login. */
   claude: { id: string; label: string }[];
   claude_available: boolean;
+  mode?: PlaygroundMode;
 }
 
 // ---- builds ----------------------------------------------------------------------------

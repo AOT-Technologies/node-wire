@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body
 
+from playground import mode
 from playground.api import models, vault
 from playground.api.data import dumps, now
 from playground.api.errors import not_found, validation
@@ -78,17 +79,29 @@ async def resolve_provider(pg: Playground, model_id: str) -> Any:
         from playground.engine.claude_chat import ClaudeCodeProvider
 
         if llm.claude_bin() is None:
-            raise validation(
-                "Claude Code isn't installed on the server (put `claude` on PATH or set "
-                "NW_CLAUDE_BIN). Pick a model from a provider."
-            )
+            raise validation(llm.claude_missing_message())
         return ClaudeCodeProvider(cli)
     pid, model = models.split_local(model_id) or ("", "")
     row = await pg.db.one("SELECT * FROM local_models WHERE id=?", (pid,))
     try:
+        if row is not None:
+            await models.check_endpoint(row)
         return models.build_provider(row, model)
     except ValueError as exc:
         raise validation(str(exc)) from None
+
+
+def same_endpoint(a: str | None, b: str | None) -> bool:
+    """The same base URL once normalised (scheme/host case, trailing slash, ``/v1``)."""
+    from agents.llm_factory import normalize_openai_compatible_base_url
+
+    def norm(u: str | None) -> str:
+        try:
+            return normalize_openai_compatible_base_url((u or "").strip()).rstrip("/").lower()
+        except ValueError:
+            return (u or "").strip().rstrip("/").lower()
+
+    return norm(a) == norm(b)
 
 
 def build_router(pg: Playground) -> APIRouter:
@@ -102,27 +115,37 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.get("/models")
     async def list_models() -> dict[str, Any]:
-        rows = await pg.db.all("SELECT * FROM local_models ORDER BY name")
-        claude = await claude_view(pg)
-        options = models.options(rows, claude["models"] if claude["installed"] else [])
+        rows = models.available_rows(await pg.db.all("SELECT * FROM local_models ORDER BY name"))
+        deployed = mode.is_deployed()
+        # Deployed: no Claude Code on the server's login, so no CLI entry at all.
+        claude = None if deployed else await claude_view(pg)
+        on = claude["models"] if claude and claude["installed"] else []
+        options = models.options(rows, on)
         return {
             "options": options,
             "default": options[0]["id"] if options else None,
-            "kinds": models.PROVIDERS,
+            "kinds": models.provider_kinds(),
             "local_models": [models.connection_view(x) for x in rows],
             # Claude Code: the CLI on this server, with its own login (no API key).
-            "cli": [claude],
+            "cli": [claude] if claude else [],
             "claude": [
-                {"id": f"claude/{m}", "label": models.claude_label(m)} for m in claude["models"]
+                {"id": f"claude/{m}", "label": models.claude_label(m)}
+                for m in (claude["models"] if claude else [])
             ],
-            "claude_available": claude["installed"],
+            "claude_available": bool(claude and claude["installed"]),
+            "mode": mode.mode(),
         }
+
+    def no_cli_when_deployed() -> None:
+        if mode.is_deployed():
+            raise validation("Claude Code is turned off on this server.")
 
     @r.post("/cli/claude/test")
     async def test_claude() -> dict[str, Any]:
         """Check Claude Code's login with one tiny prompt (no tools); saves the result."""
         from playground.engine import llm
 
+        no_cli_when_deployed()
         problem = await llm.check_login()
         await _save_cli(pg, status="fail" if problem else "ok", detail=problem, checked_at=now())
         return {**await claude_view(pg), "error": problem}
@@ -130,6 +153,7 @@ def build_router(pg: Playground) -> APIRouter:
     @r.patch("/cli/claude")
     async def set_claude_models(body: dict = Body(...)) -> dict[str, Any]:
         """Which Claude models the pickers offer: built-in aliases or full model ids."""
+        no_cli_when_deployed()
         raw = body.get("models")
         if not isinstance(raw, list):
             raise validation("models must be a list of model ids")
@@ -161,6 +185,8 @@ def build_router(pg: Playground) -> APIRouter:
         api_key = str(body.get("api_key") or "")
         if kind not in models.KINDS:
             raise validation(f"Unknown provider {kind}")
+        if not models.kind_available(kind):
+            raise validation(models.unavailable_message(kind))
         if not name:
             raise validation("name is required")
         if kind == "ollama" and not endpoint:
@@ -173,7 +199,7 @@ def build_router(pg: Playground) -> APIRouter:
             raise validation(found["error"])
         pid = models.provider_id_for(name, {x["id"] for x in rows})
         catalog = found["models"]
-        enc = vault.encrypt(api_key.strip()) if api_key.strip() else None
+        enc = vault.encrypt(api_key.strip(), provider_id=pid) if api_key.strip() else None
         stamp = now()
         try:
             await pg.db.execute(
@@ -205,14 +231,27 @@ def build_router(pg: Playground) -> APIRouter:
         reason comes back in ``error``.
         """
         row = await one(pid)
+        if not models.kind_available(row["kind"]):
+            raise validation(models.unavailable_message(row["kind"]))
         new_key = str(body.get("api_key") or "").strip()
         new_endpoint = str(body.get("endpoint") or "").strip()
         editing = bool(new_key or new_endpoint)
         meta = models.KINDS.get(row["kind"]) or {}
         if new_endpoint and not meta.get("editable"):
             raise validation(f"The {meta.get('label', row['kind'])} endpoint can't change.")
+        if (
+            new_endpoint
+            and row["api_key_enc"]
+            and not new_key
+            and not same_endpoint(new_endpoint, row["endpoint"])
+        ):
+            # A saved key only ever goes to the host it was entered for: otherwise pointing a
+            # provider at your own server and pressing Test would hand you its key.
+            raise validation("Enter the API key again to change the endpoint.")
         try:
-            key = new_key or (vault.decrypt(row["api_key_enc"]) if row["api_key_enc"] else "")
+            key = new_key or (
+                vault.decrypt(row["api_key_enc"], provider_id=pid) if row["api_key_enc"] else ""
+            )
         except ValueError as exc:
             raise validation(str(exc)) from None
         found = await models.discover(row["kind"], new_endpoint or row["endpoint"], key)
@@ -224,7 +263,7 @@ def build_router(pg: Playground) -> APIRouter:
                 "UPDATE local_models SET status='fail', checked_at=? WHERE id=?", (stamp, pid)
             )
             return {**models.connection_view(await one(pid)), "error": found["error"]}
-        enc = vault.encrypt(new_key) if new_key else row["api_key_enc"]
+        enc = vault.encrypt(new_key, provider_id=pid) if new_key else row["api_key_enc"]
         await pg.db.execute(
             "UPDATE local_models SET catalog=?, endpoint=?, api_key_enc=?, status='ok',"
             " checked_at=? WHERE id=?",

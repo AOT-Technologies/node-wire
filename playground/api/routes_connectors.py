@@ -8,16 +8,21 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import time
 from typing import Any
 
 from fastapi import APIRouter, Body, Request, Response
 
 from playground.api.data import dumps, now
-from playground.api.errors import PlaygroundError, not_found
+from playground.api.errors import PlaygroundError, not_found, validation
 from playground.api.read_actions import PROBES, is_read_only
 from playground.api.state import Playground, multitenant, tenant_of
 from playground.engine.actions import call_action, config_arg, error_view
+from node_wire_runtime.config_store import DEFAULT_TENANT
+
+# Same rule as the UI's TENANT_ID (playground/web/src/lib/tenant.ts).
+TENANT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 
 def etag_json(request: Request, payload: Any) -> Response:
@@ -79,6 +84,7 @@ def build_router(pg: Playground) -> APIRouter:
 
     @r.get("/status")
     async def status() -> dict[str, Any]:
+        from playground import mode
         from playground.api import models
         from playground.engine import llm
 
@@ -89,24 +95,68 @@ def build_router(pg: Playground) -> APIRouter:
             "default_tenant": "__default__",
             "mcp_transport": "proxy" if proxy else "in-process",
             "claude_available": llm.available(),
+            "mode": mode.mode(),
             "llm_models": [{"id": m["id"], "label": m["label"]} for m in models.CLAUDE_MODELS],
             "repo": "https://github.com/AOT-Technologies/node-wire",
         }
 
     @r.get("/tenants")
     async def tenants() -> dict[str, Any]:
-        """Tenants with the connectors set up for each (configs come from the /v1 store)."""
+        """Every tenant: those created in the playground (``tenants`` table) and those with a
+        config in node-wire's store, each with its connectors and whether it can be switched off
+        (only once it has a config: node-wire knows a tenant through its configs)."""
         store = pg.factory().store
+        created = {r["id"] for r in await pg.db.all("SELECT id FROM tenants")}
+        with_configs = set(await asyncio.to_thread(store.list_tenants))
         out = []
-        for t in await asyncio.to_thread(store.list_tenants):
-            if t == "__default__":
-                continue
-            configs = await asyncio.to_thread(store.list, t)
+        for t in sorted((created | with_configs) - {DEFAULT_TENANT}):
             by: dict[str, list[str]] = {}
-            for c in configs:
-                by.setdefault(c["connector_id"], []).append(c["name"])
-            out.append({"id": t, "connectors": by, "enabled": store.is_tenant_enabled(t)})
+            if t in with_configs:
+                for c in await asyncio.to_thread(store.list, t):
+                    by.setdefault(c["connector_id"], []).append(c["name"])
+            out.append(
+                {
+                    "id": t,
+                    "connectors": by,
+                    "enabled": store.is_tenant_enabled(t),
+                    "has_configs": t in with_configs,
+                }
+            )
         return {"items": out, "multitenancy": multitenant()}
+
+    @r.post("/tenants", status_code=201)
+    async def create_tenant(body: dict = Body(...)) -> dict[str, Any]:
+        """Create a tenant now; it needs no connector config to exist or to be used."""
+        tid = str(body.get("id") or "").strip()
+        if not TENANT_ID.match(tid):
+            raise validation(
+                "Tenant IDs are lowercase letters, numbers and hyphens, starting with a letter or "
+                "number (at most 63 characters)."
+            )
+        if tid == DEFAULT_TENANT:
+            raise validation("That tenant ID is reserved.")
+        store = pg.factory().store
+        if await asyncio.to_thread(store.has_tenant, tid) or await pg.db.one(
+            "SELECT 1 AS x FROM tenants WHERE id=?", (tid,)
+        ):
+            raise PlaygroundError(
+                "TENANT_EXISTS", f"There's already a tenant called {tid}.", status=409
+            )
+        try:
+            await pg.db.execute("INSERT INTO tenants (id, created_at) VALUES (?, ?)", (tid, now()))
+        except Exception:  # sqlite3.IntegrityError: created concurrently
+            raise PlaygroundError(
+                "TENANT_EXISTS", f"There's already a tenant called {tid}.", status=409
+            ) from None
+        return {"id": tid, "connectors": {}, "enabled": True, "has_configs": False}
+
+    @r.delete("/tenants/{tid}")
+    async def forget_tenant(tid: str) -> dict[str, Any]:
+        """Remove a tenant from the playground's list. Its configs are deleted through ``/v1``
+        first (the Tenants page does that); one that still has configs stays listed."""
+        await pg.db.execute("DELETE FROM tenants WHERE id=?", (tid,))
+        store = pg.factory().store
+        return {"id": tid, "still_has_configs": await asyncio.to_thread(store.has_tenant, tid)}
 
     @r.get("/connectors")
     async def connectors(request: Request) -> Response:

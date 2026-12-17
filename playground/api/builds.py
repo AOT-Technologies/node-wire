@@ -32,7 +32,6 @@ from playground.api.build_cmds import read_gate, uv_argv
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
     PLAYGROUND_BUSY,
-    PLAYGROUND_CLAUDE_UNAVAILABLE,
     PlaygroundError,
     not_found,
     validation,
@@ -187,11 +186,6 @@ class BuildService:
         connector_id = (connector_id or "").strip()
         if connector_id and not CONNECTOR_ID.match(connector_id):
             raise validation("Connector id: lowercase letters, digits and _; starts with a letter.")
-        if kind == "ai" and not claude_harness.available():
-            raise PlaygroundError(
-                PLAYGROUND_CLAUDE_UNAVAILABLE,
-                "Build with AI needs Claude Code: install it (or set NW_CLAUDE_BIN) and log in.",
-            )
         job_id, stamp = new_id("build"), now()
         folder = self.folder(job_id)
         folder.mkdir(parents=True, exist_ok=True)
@@ -217,7 +211,7 @@ class BuildService:
                     "resources": [],
                     "links": [],
                     "notes": "",
-                    "model": claude_harness.DEFAULT_MODEL,
+                    "model": claude_harness.default_model(),
                     "review": None,
                     "answers": {},
                     "let_agent_decide": False,
@@ -1009,8 +1003,8 @@ class BuildService:
         if "model" in body:
             from playground.api.routes_models import check_model
 
-            model = str(body["model"] or "").strip() or claude_harness.DEFAULT_MODEL
-            problem = await check_model(self.pg, model, allow_claude=True, anthropic_only=True)
+            model = str(body["model"] or "").strip() or claude_harness.default_model()
+            problem = await check_model(self.pg, model, allow_claude=claude_harness.available())
             if problem:
                 raise validation(problem)
             fields["model"] = model
@@ -1021,6 +1015,8 @@ class BuildService:
         self._guard(job, "review")
         if not job["connector_id"]:
             raise validation("Name the connector first.")
+        if not job["state"].get("model"):
+            raise validation("Pick a model for Build with AI (add a provider in AI models).")
         if not job["state"]["resources"]:
             raise validation(
                 "Add at least one resource (a Postman collection, samples, a PDF or a docs link)."

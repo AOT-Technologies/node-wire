@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 AOT Technologies
+# SPDX-License-Identifier: Apache-2.0
+#
+# The deployed playground on one host. Before the first start, create the two secret files
+# (outside the repo, in a folder only you can open):
+#
+#   mkdir -p ~/.node-wire/secrets && chmod 700 ~/.node-wire/secrets && cd ~/.node-wire/secrets
+#   openssl rand -base64 32 > master_key
+#   printf '%s' 'a long admin passphrase' > admin_password
+#   chmod 600 master_key admin_password   # only root (the container's start-up) can read them
+#
+# then, from the repository root:
+#
+#   NW_SECRETS_DIR=~/.node-wire/secrets docker compose -f docker/playground/compose.yaml up -d --build
+#
+# The playground listens on 127.0.0.1:8000 only. Put a TLS proxy in front of it to reach it from
+# other machines: the session cookie is Secure, so browsers only send it over HTTPS (or to
+# localhost). See docker/playground/README.md.
+
+name: node-wire-playground
+
+services:
+  playground:
+    build:
+      context: ../..
+      dockerfile: docker/playground/Dockerfile
+    image: node-wire-playground:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    secrets:
+      - nw_playground_master_key
+      - nw_playground_admin_password
+    # Passed through only when set in your shell (an empty NW_ALLOWED_CONNECTORS would allow none):
+    #   NW_ALLOWED_CONNECTORS       comma-separated connector ids to offer; unset = the image's list
+    environment:
+      - NW_ALLOWED_CONNECTORS
+      # Proxies to trust for X-Forwarded-For (sign-in throttling counts failures per client).
+      # 1, because the port above is published on 127.0.0.1 only: a TLS proxy on this host is
+      # always in front. With 0 every client would look like the proxy and share one lockout.
+      - NW_REST_TRUSTED_PROXY_HOPS=${NW_REST_TRUSTED_PROXY_HOPS:-1}
+    volumes:
+      - playground-data:/data
+    # Start as root only to copy the secrets somewhere builds can't read; the entrypoint then
+    # drops to the app user with no capabilities (see docker/playground/entrypoint.sh).
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, SETPCAP]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=512m
+      - /run/nw-keys:size=1m,mode=0700
+
+secrets:
+  nw_playground_master_key:
+    file: ${NW_SECRETS_DIR:?set NW_SECRETS_DIR to the folder holding master_key and admin_password}/master_key
+  nw_playground_admin_password:
+    file: ${NW_SECRETS_DIR:?set NW_SECRETS_DIR}/admin_password
+
+volumes:
+  playground-data:
