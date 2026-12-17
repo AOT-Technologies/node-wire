@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -79,7 +80,8 @@ def test_local_mode_generates_a_private_key_once(isolated: Path) -> None:
     key = crypto.master_key()
     assert key.generated
     assert key.source == isolated / "secrets" / crypto.LOCAL_KEY_FILE
-    assert oct(key.source.stat().st_mode & 0o777) == "0o600"
+    if os.name != "nt":  # Windows has no POSIX permission bits
+        assert oct(key.source.stat().st_mode & 0o777) == "0o600"
     crypto.reset()
     again = crypto.master_key()
     assert not again.generated
@@ -98,7 +100,7 @@ def test_deployed_mode_refuses_a_missing_key(
 def test_deployed_mode_without_env_uses_run_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(mode.MODE_ENV, "deployed")
     crypto.reset()
-    with pytest.raises(crypto.MasterKeyError, match=str(crypto.DEFAULT_MASTER_KEY_FILE)):
+    with pytest.raises(crypto.MasterKeyError, match=re.escape(str(crypto.DEFAULT_MASTER_KEY_FILE))):
         crypto.master_key()
 
 
