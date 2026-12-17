@@ -387,7 +387,7 @@ async def test_check_spec_tool_reports_the_gate(
     try:
         job = await _review(svc, job_id)
         assert job["status"] == "succeeded", job["state"].get("error")
-        assert seen["argv"][0].endswith("/check-spec")
+        assert Path(seen["argv"][0]).name == "check-spec"
         result = [m.content for m in provider.seen[1] if m.role == "tool"][-1]
         assert '"ok": false' in result and "pytest failed" in result and "generating" in result
         assert '"operations": 2' in result
