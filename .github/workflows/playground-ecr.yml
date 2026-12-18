@@ -1,0 +1,162 @@
+##
+## SPDX-FileCopyrightText: 2026 AOT Technologies
+## SPDX-License-Identifier: Apache-2.0
+##
+
+name: Playground image to ECR
+
+# Builds docker/playground/Dockerfile from the chosen branch or tag and pushes it to Amazon ECR
+# as <tag> and sha-<short commit>. Go to Actions → "Playground image to ECR" → Run workflow.
+#
+# Set up once in Settings → Secrets and variables → Actions (repository level):
+#   secret   ECR_REPOSITORY  the ECR repository name (for example node-wire-playground)
+#   secret   AWS_ROLE_ARN    an IAM role this repo can assume through GitHub OIDC, allowed
+#                            ecr:GetAuthorizationToken, ecr:DescribeImages and the push actions
+#                            (ecr:BatchCheckLayerAvailability, ecr:InitiateLayerUpload,
+#                            ecr:UploadLayerPart, ecr:CompleteLayerUpload, ecr:PutImage,
+#                            ecr:BatchGetImage) on that repository
+#   secret   AWS_REGION      the repository's region (for example us-east-1)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag (for example 1.2.0 or 2026-12-17)"
+        required: true
+        type: string
+      latest:
+        description: "Also tag the image as latest"
+        required: false
+        type: boolean
+        default: false
+      overwrite:
+        description: "Replace the tag if it already exists in ECR"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for configure-aws-credentials
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: Build and push the playground image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Validate inputs
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ECR_REPOSITORY AWS_ROLE_ARN AWS_REGION; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::${name} isn't set as a repository secret"
+              missing=1
+            fi
+          done
+          (( missing == 0 )) || exit 1
+          # Docker tag grammar; "latest" has its own checkbox.
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::'${TAG}' isn't a valid image tag (letters, digits, _ . -; max 128; not starting with . or -)"
+            exit 1
+          fi
+          if [[ "$TAG" == "latest" ]]; then
+            echo "::error::Use the 'latest' checkbox instead of tag 'latest'"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          role-session-name: node-wire-playground-${{ github.run_id }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Check the tag is free
+        if: ${{ !inputs.overwrite }}
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+               --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag '${TAG}' already exists in ECR. Pick another tag or tick 'overwrite'."
+            exit 1
+          fi
+
+      - name: Compute image tags
+        id: tags
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          LATEST: ${{ inputs.latest }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA::12}"
+          {
+            echo "list<<EOF"
+            echo "${IMAGE}:${TAG}"
+            echo "${IMAGE}:sha-${short_sha}"
+            if [[ "$LATEST" == "true" ]]; then echo "${IMAGE}:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Context is the clean checkout, so docker/playground/Dockerfile.dockerignore is enough to
+      # keep local state out (run.sh's git-ls-files tar is only needed on dev machines).
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/playground/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          labels: |
+            org.opencontainers.image.title=node-wire-playground
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.tag }}
+          cache-from: type=gha,scope=playground
+          cache-to: type=gha,scope=playground,mode=max
+          provenance: false
+
+      - name: Summary
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REF: ${{ github.ref_name }}
+        run: |
+          {
+            echo "### Playground image pushed"
+            echo ""
+            echo "- Tag: \`${TAG}\` (also \`sha-${GITHUB_SHA::12}\`)"
+            echo "- Source: \`${REF}\` @ \`${GITHUB_SHA}\`"
+            echo "- Digest: \`${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
