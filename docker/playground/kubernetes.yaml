@@ -35,6 +35,10 @@ spec:
       labels: { app: nw-playground }
     spec:
       automountServiceAccountToken: false
+      # Without this, the Service below (nw-playground) makes Kubernetes inject
+      # NW_PLAYGROUND_PORT=tcp://<cluster-ip>:80, which replaces the image's port and stops the
+      # server at startup ("invalid literal for int()").
+      enableServiceLinks: false
       securityContext:
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }

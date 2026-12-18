@@ -33,7 +33,13 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 mkdir -p "$KEYS"
-chmod 700 "$KEYS"  # before chown: root has no CAP_FOWNER, so it can't chmod what it gave away
+# A restarted container can find the folder from its last start, already given to the app user
+# (a Kubernetes emptyDir outlives container restarts), maybe with copies a crashed server never
+# read. Take it back first: root has CAP_CHOWN but no CAP_FOWNER, so it can only chmod what it
+# owns. Without this, every restart fails here and the pod crash-loops until it is recreated.
+chown 0:0 "$KEYS"
+chmod 700 "$KEYS"  # before giving it away, for the same reason
+rm -f "$KEYS/master_key" "$KEYS/admin_password"
 chown "$APP_USER:$APP_USER" "$KEYS"
 
 # Copy, then mode, then owner: once chowned, root (without CAP_FOWNER) can no longer chmod it.
