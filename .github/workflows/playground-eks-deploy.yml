@@ -1,0 +1,184 @@
+##
+## SPDX-FileCopyrightText: 2026 AOT Technologies
+## SPDX-License-Identifier: Apache-2.0
+##
+
+name: Playground deploy to EKS
+
+# Deploys a playground image that "Playground image to ECR" already pushed: points the
+# Deployment at <tag>, pinned by digest, waits for the rollout, and rolls back if the new pod
+# never becomes ready. To roll back by hand, run it again with the previous tag.
+# Go to Actions → "Playground deploy to EKS" → Run workflow (from main).
+#
+# Set up once in Settings → Secrets and variables → Actions (repository level):
+#   secret   AWS_DEPLOY_ROLE_ARN  an IAM role this repo's main branch can assume through GitHub
+#                                 OIDC, allowed eks:DescribeCluster on the cluster and
+#                                 ecr:DescribeImages on the repository. Its EKS access entry maps
+#                                 it to a Kubernetes group that a Role in the namespace lets
+#                                 get/patch the Deployment and watch deployments, replicasets,
+#                                 pods and events (nothing else)
+#   secret   EKS_CLUSTER_NAME     the EKS cluster
+#   secret   ECR_REPOSITORY       shared with "Playground image to ECR"
+#   secret   AWS_REGION           shared with "Playground image to ECR"
+#   variable PLAYGROUND_URL       optional: public base URL, checked at /ready after the rollout
+#
+# This repository is public, and so are its workflow logs: the job masks the AWS account and
+# prints pod status and events on failure, never the playground's own logs.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag already in ECR (for example 1.2.0 or sha-36ef91467b15)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for configure-aws-credentials
+
+# One deploy at a time; a second one waits rather than racing the first.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  K8S_NAMESPACE: node-wire-playground
+  K8S_DEPLOYMENT: nw-playground
+  K8S_CONTAINER: playground
+
+jobs:
+  deploy:
+    name: Deploy the playground
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Validate inputs
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          EKS_CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Deploy from main (this run is on ${GITHUB_REF}). The AWS role only trusts main."
+            exit 1
+          fi
+          missing=0
+          for name in AWS_DEPLOY_ROLE_ARN EKS_CLUSTER_NAME ECR_REPOSITORY AWS_REGION; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::${name} isn't set as a repository secret"
+              missing=1
+            fi
+          done
+          (( missing == 0 )) || exit 1
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::'${TAG}' isn't a valid image tag (letters, digits, _ . -; max 128; not starting with . or -)"
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+          role-session-name: node-wire-playground-deploy-${{ github.run_id }}
+          mask-aws-account-id: true
+
+      # Pin by digest, so the pod runs exactly the image that was checked here.
+      - name: Resolve the image
+        id: image
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if ! digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+                 --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text); then
+            echo "::error::Tag '${TAG}' isn't in ECR. Push it with \"Playground image to ECR\" first."
+            exit 1
+          fi
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "ref=${account}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${TAG}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Connect to the cluster
+        shell: bash
+        env:
+          EKS_CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
+        run: |
+          set -euo pipefail
+          aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION" >/dev/null
+          kubectl version --client
+          current=$(kubectl -n "$K8S_NAMESPACE" get deployment "$K8S_DEPLOYMENT" \
+            -o jsonpath="{.spec.template.spec.containers[?(@.name=='${K8S_CONTAINER}')].image}")
+          echo "Running now: ${current##*/}"
+
+      - name: Deploy
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          kubectl -n "$K8S_NAMESPACE" annotate deployment "$K8S_DEPLOYMENT" --overwrite \
+            kubernetes.io/change-cause="${TAG} by ${GITHUB_ACTOR} (run ${GITHUB_RUN_ID})"
+          # A no-op when this image is already running; the rollout check below still runs.
+          kubectl -n "$K8S_NAMESPACE" set image deployment "$K8S_DEPLOYMENT" "${K8S_CONTAINER}=${IMAGE}"
+
+      - name: Wait for the rollout
+        id: rollout
+        shell: bash
+        run: |
+          set -euo pipefail
+          kubectl -n "$K8S_NAMESPACE" rollout status deployment "$K8S_DEPLOYMENT" --timeout=10m
+
+      - name: Roll back a failed rollout
+        if: failure() && steps.rollout.conclusion == 'failure'
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "::group::Pods and recent events"
+          kubectl -n "$K8S_NAMESPACE" get pods -l "app=${K8S_DEPLOYMENT}" -o wide
+          kubectl -n "$K8S_NAMESPACE" get events --sort-by=.lastTimestamp | tail -20
+          echo "::endgroup::"
+          kubectl -n "$K8S_NAMESPACE" rollout undo deployment "$K8S_DEPLOYMENT"
+          kubectl -n "$K8S_NAMESPACE" rollout status deployment "$K8S_DEPLOYMENT" --timeout=10m
+          echo "::error::The new image never became ready; rolled back to the previous one. Its logs are in the cluster (kubectl logs), not here."
+
+      - name: Check the public URL
+        if: ${{ vars.PLAYGROUND_URL != '' }}
+        shell: bash
+        env:
+          PLAYGROUND_URL: ${{ vars.PLAYGROUND_URL }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 12); do
+            if curl -fsS -o /dev/null "${PLAYGROUND_URL%/}/ready"; then
+              echo "${PLAYGROUND_URL%/}/ready answers"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::${PLAYGROUND_URL%/}/ready didn't answer within a minute"
+          exit 1
+
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          OUTCOME: ${{ steps.rollout.conclusion }}
+        run: |
+          {
+            echo "### Playground deploy"
+            echo ""
+            echo "- Tag: \`${TAG}\`"
+            echo "- Digest: \`${DIGEST:-not resolved}\`"
+            echo "- Rollout: ${OUTCOME:-not started}"
+          } >> "$GITHUB_STEP_SUMMARY"
