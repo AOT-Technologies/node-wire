@@ -966,6 +966,17 @@ def test_google_drive_needs_one_of_token_or_sa_json():
         validate_required_secrets("google_drive", {})
 
 
+def test_cerner_needs_the_fhir_base_url():
+    from node_wire_runtime.tenant_persistence import validate_required_secrets
+
+    creds = {"CERNER_CLIENT_ID": "cid", "CERNER_PRIVATE_KEY": "pem", "CERNER_KID": "kid"}
+    with pytest.raises(ValueError, match="CERNER_FHIR_BASE_URL"):
+        validate_required_secrets("fhir_cerner", creds)
+    validate_required_secrets(
+        "fhir_cerner", {**creds, "CERNER_FHIR_BASE_URL": "https://fhir-ehr-code.cerner.com/r4/t"}
+    )
+
+
 def test_google_drive_config_cannot_be_saved_without_a_credential(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
     factory = _factory()

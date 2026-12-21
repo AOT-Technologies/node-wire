@@ -233,7 +233,8 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 - **Package:** `node-wire-fhir-cerner` (`src/node_wire_fhir_cerner/`, MCP image `nw-smartonfhir-cerner`). Oracle Health
   (Cerner) Millennium FHIR R4, SMART backend services.
 - **Secrets / settings:** `CERNER_FHIR_BASE_URL`, `CERNER_TOKEN_URL`, `CERNER_CLIENT_ID`, `CERNER_KID`, `CERNER_PRIVATE_KEY`,
-  plus `CERNER_SCOPES`.
+  plus `CERNER_SCOPES`. Per tenant the base URL is the required secret `CERNER_FHIR_BASE_URL` (a field on the playground
+  config form); when it is left blank, the host environment variable of the same name is used.
 - **Actions:** 129, in waves: the original five, clinical and other resources (read and search), writes (create, update
   with PUT, patch with JSON Patch, and `delete_coverage`), and the operations (`$autogen-ccd-if`, `$docref`,
   `$health-cards-issue`, the charge item operations, batch, group and patient bulk export, `fetch_next_page`). The full list, the

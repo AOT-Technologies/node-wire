@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Cerner FHIR base URL is a required field on the playground config form.** `CERNER_FHIR_BASE_URL` joins the required
+  Cerner secrets, so a tenant config cannot be saved without it (the `CERNER_FHIR_BASE_URL` host env var still fills it in
+  when the form leaves it blank).
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
   `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
   running playground) and runs the build again.

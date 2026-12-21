@@ -9,7 +9,7 @@
 #     carries the scopes (system/<Resource>.read and .write), so an action only works for a resource whose
 #     scope is configured (CERNER_SCOPES or the list in connectors.yaml). The connector only asks the runtime
 #     for the Authorization header.
-#   cerner_fhir_base_url: a tenant secret (CERNER_FHIR_BASE_URL). It is never an action input.
+#   CERNER_FHIR_BASE_URL: a tenant secret. It is never an action input.
 from __future__ import annotations
 
 import asyncio
@@ -331,14 +331,14 @@ class FhirCernerConnector(BaseConnector):
 
     # ---- Shared helpers ----------------------------------------------------
     def _base_url(self) -> str:
-        return self.secret_provider.get_secret("cerner_fhir_base_url").rstrip("/")
+        return self.secret_provider.get_secret("CERNER_FHIR_BASE_URL").rstrip("/")
 
     def _same_server(self, url: str) -> str:
         """The url, if it is on the configured Cerner server; otherwise the auth header would leak."""
         got, want = urlsplit(url), urlsplit(self._base_url())
         if (got.scheme, got.hostname, got.port) != (want.scheme, want.hostname, want.port):
             raise ValueError(
-                "the url must be on the configured Cerner server (cerner_fhir_base_url)"
+                "the url must be on the configured Cerner server (CERNER_FHIR_BASE_URL)"
             )
         return url
 

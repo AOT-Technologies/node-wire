@@ -62,7 +62,7 @@ SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
         ("EPIC_TOKEN_URL", "EPIC_TOKEN_URL"),
     ],
     "fhir_cerner": [
-        ("CERNER_FHIR_BASE_URL", "cerner_fhir_base_url"),
+        ("CERNER_FHIR_BASE_URL", "CERNER_FHIR_BASE_URL"),
         ("CERNER_TOKEN_URL", "CERNER_TOKEN_URL"),
         ("CERNER_TOKEN_URL", "cerner_token_url"),
     ],
@@ -75,7 +75,7 @@ SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
 # When a secrets map is provided, these logical keys must be present and non-empty.
 REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
     "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID"],
-    "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID"],
+    "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID", "CERNER_FHIR_BASE_URL"],
     "slack": ["SLACK_BOT_TOKEN"],
     "stripe": ["STRIPE_BASIC_AUTH"],
     "salesforce": [
