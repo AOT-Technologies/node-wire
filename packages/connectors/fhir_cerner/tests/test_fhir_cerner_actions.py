@@ -79,7 +79,7 @@ class Secrets:
         token_url: str = "https://auth.test/tenants/t/protocols/oauth2/profiles/smart-v1/token",
     ):
         self.values = {
-            "cerner_fhir_base_url": BASE + "/",
+            "CERNER_FHIR_BASE_URL": BASE + "/",
             "cerner_token_url": token_url,
             "CERNER_TEST_TOKEN": "tok-123",
         }
