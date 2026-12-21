@@ -3,10 +3,10 @@
 // Sign-in state (GET /auth/me) and the Admin API. Locally `auth_required` is false and nothing here
 // shows; on a deployed playground every screen waits for a signed-in user.
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { del, get, patch, post } from './api';
+import { API, ApiError, del, get, patch, post } from './api';
 import type { PlaygroundMode } from './types';
 
-export const PERM = { users: 'admin:users', security: 'admin:security', settings: 'settings:manage' } as const;
+export const PERM = { users: 'admin:users', security: 'admin:security', settings: 'settings:manage', export: 'admin:export' } as const;
 
 export interface AuthUser {
   id: string;
@@ -95,6 +95,28 @@ export const resetPassword = (id: string, password: string) =>
 export const deleteUser = (id: string) => del<void>(`admin/users/${encodeURIComponent(id)}`, { tenant: null });
 export const getSecurity = () => get<SecurityView>('admin/security', { tenant: null });
 export const getAudit = (limit = 100) => get<{ events: AuditEvent[] }>(`admin/audit?limit=${limit}`, { tenant: null });
+
+/** The whole database as a SQL file with provider keys decrypted; saved by the browser. The admin's password is asked again. */
+export async function exportData(password: string): Promise<string> {
+  const res = await fetch(`${API}/admin/export`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/sql' },
+    body: JSON.stringify({ password }),
+    credentials: 'same-origin',
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, data);
+  }
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'node-wire-export.sql';
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+  return name;
+}
 
 export const MIN_PASSWORD = 12;
 

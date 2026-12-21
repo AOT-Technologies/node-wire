@@ -7,11 +7,11 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertDialog, Button, Callout, Chip, DataTable, Dialog, EmptyState, Field, Inline, KeyValue, NativeSelect,
-  Stack, StatusLine, Switch, TabPanel, Tabs, Text, TextInput,
+  SecretInput, Stack, StatusLine, Switch, TabPanel, Tabs, Text, TextInput,
 } from '../../ui';
 import {
-  authKeys, can, createUser, deleteUser, getAudit, getSecurity, listUsers, passwordProblem, PERM, resetPassword,
-  resetTwoFactor, temporaryPassword, updateUser, useMe, type UserRow,
+  authKeys, can, createUser, deleteUser, exportData, getAudit, getSecurity, listUsers, passwordProblem, PERM,
+  resetPassword, resetTwoFactor, temporaryPassword, updateUser, useMe, type Me, type UserRow,
 } from '../../lib/auth';
 import { ago, dateTime, plural } from '../../lib/format';
 import css from './AdminPage.module.css';
@@ -45,7 +45,7 @@ export default function AdminPage() {
       </Stack>
       <Tabs label="Admin" value={tab} onValueChange={setTab} items={[{ value: 'users', label: 'Users' }, { value: 'security', label: 'Security' }]}>
         <TabPanel value="users"><UsersTab selfId={me.user?.id ?? ''} /></TabPanel>
-        <TabPanel value="security"><SecurityTab /></TabPanel>
+        <TabPanel value="security"><SecurityTab me={me} /></TabPanel>
       </Tabs>
     </Stack>
   );
@@ -228,7 +228,52 @@ function ResetDialog({ user, onClose, onDone }: { user: UserRow; onClose: () => 
   );
 }
 
-function SecurityTab() {
+/** Admin-only: downloads the database as a SQL file with AI provider keys decrypted. */
+function ExportSection({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  function close() { setOpen(false); setPassword(''); setError(null); }
+
+  async function submit() {
+    if (!password) return;
+    setBusy(true); setError(null);
+    try {
+      setSaved(await exportData(password));
+      close();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); onDone(); }
+  }
+
+  return (
+    <Stack gap={4}>
+      <Text role="h3" as="h2">Export</Text>
+      <Text role="caption">Download the whole database as a SQL file. AI provider API keys are decrypted in it.</Text>
+      {saved && <Callout kind="info" title={`Downloaded ${saved}`}>It holds plaintext secrets. Store it like a password and delete it when you are done.</Callout>}
+      <Inline gap={3}><Button icon="download" onClick={() => { setSaved(null); setOpen(true); }}>Export data</Button></Inline>
+      <Text role="caption">Left out: sessions, two-factor secrets, recovery codes and password hashes. Tenant connector secrets are not in the database and are not included. It is a one-way export, not a backup to restore. Every export is written to Recent activity.</Text>
+      {open && (
+        <Dialog open onClose={close} title="Export the database?"
+          description="The file will contain plaintext secrets. Enter your password to continue."
+          footer={<Inline gap={3} justify="end"><Button variant="text" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={!password} onClick={() => void submit()}>Export</Button></Inline>}>
+          <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+            <Stack gap={4}>
+              {error && <Callout kind="error">{error}</Callout>}
+              <Field label="Your password" htmlFor="export-password">
+                <SecretInput id="export-password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            </Stack>
+          </form>
+        </Dialog>
+      )}
+    </Stack>
+  );
+}
+
+function SecurityTab({ me }: { me: Me }) {
+  const qc = useQueryClient();
   const security = useQuery({ queryKey: authKeys.security, queryFn: getSecurity });
   const audit = useQuery({ queryKey: authKeys.audit, queryFn: () => getAudit(100) });
   const key = security.data?.key;
@@ -256,6 +301,7 @@ function SecurityTab() {
           { key: 'Active sessions', value: String(security.data.sessions) },
         ]} />
       )}
+      {can(me, PERM.export) && <ExportSection onDone={() => void qc.invalidateQueries({ queryKey: authKeys.audit })} />}
       <Stack gap={3}>
         <Text role="h3" as="h2">Recent activity</Text>
         <DataTable<{ i: number } & NonNullable<typeof audit.data>['events'][number]>

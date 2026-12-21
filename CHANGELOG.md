@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Admin → Security → Export downloads the playground database as a SQL file with AI provider API keys decrypted.** Admin-only
+  (new `admin:export` permission), asks the admin's password again and is written to the audit log. Sessions, two-factor secrets,
+  recovery codes and password hashes are left out. On a local playground the same `POST /playground/api/admin/export` works with
+  no sign-in (there is no Admin page there).
 - **The Cerner FHIR base URL is a required field on the playground config form.** `CERNER_FHIR_BASE_URL` joins the required
   Cerner secrets, so a tenant config cannot be saved without it (the `CERNER_FHIR_BASE_URL` host env var still fills it in
   when the form leaves it blank).

@@ -109,6 +109,13 @@ connector configs and their secrets, and AI model providers. Users chat, build, 
 connectors and circuits with what an admin set up, but can't change those settings. Give each
 person their own account: everyone who signs in can use the connectors' saved credentials.
 
+**Admin → Security → Export** downloads the database as one SQL file with the AI provider API keys
+decrypted. Admins only, and the admin's password is asked again; every export is written to the audit
+log. The file holds plaintext secrets, so store it like a password. Left out: sessions, two-factor
+secrets, recovery codes and password hashes, and the tenant connector secrets (they are in
+`runtime-secrets.enc`, not the database). It is a one-way export, not a backup to restore: use the
+volume and master key backup for that.
+
 Lost phone? Sign in with a recovery code, or ask an admin for **Reset two-factor**. New recovery
 codes: **Two-factor** in the account menu. Locked out of every admin account? Put a new password
 in `admin_password`, start the container once with `NW_PLAYGROUND_ADMIN_RESET=true` (it also

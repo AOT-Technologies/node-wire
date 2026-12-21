@@ -1068,3 +1068,123 @@ def test_admin_reset_flag_clears_two_factor(env: Path, monkeypatch: pytest.Monke
     app, _ = make_app(env)
     with TestClient(app, base_url=HTTPS) as c:
         assert password_login(c).json()["user"]["stage"] == "enroll"
+
+
+# ---- admin export -------------------------------------------------------------------------
+
+
+def export_app(env: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    """The auth test app plus the export route, with one provider whose API key is sealed."""
+    from types import SimpleNamespace
+
+    from fastapi import APIRouter
+
+    from playground.api import export as export_mod
+
+    key = env / "master_key"
+    key.write_bytes(base64.b64encode(os.urandom(32)))
+    key.chmod(0o400)
+    monkeypatch.setenv(crypto.MASTER_KEY_FILE_ENV, str(key))
+    monkeypatch.setenv("NW_PLAYGROUND_MODE", "deployed")
+    crypto.reset()
+    app, store = make_app(env)
+    router = APIRouter(prefix=PREFIX)
+    router.include_router(export_mod.build_router(SimpleNamespace(db=store.db)))
+    app.include_router(router)
+    return app
+
+
+def seal_provider_key(c: TestClient, key: str = "sk-live-secret-123") -> None:
+    from playground.api import vault
+
+    store: auth.AuthStore = c.app.state.playground_auth  # type: ignore[attr-defined]
+    store.db.write_sync(
+        lambda conn: conn.execute(
+            "INSERT INTO local_models (id, name, endpoint, created_at, api_key_enc)"
+            " VALUES ('p1', 'prov', 'http://x', 'now', ?)",
+            (vault.encrypt(key, provider_id="p1"),),
+        )
+    )
+
+
+def test_admin_exports_the_database_with_keys_decrypted(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    with TestClient(export_app(env, monkeypatch), base_url=HTTPS) as c:
+        assert login(c).status_code == 200
+        seal_provider_key(c)
+        r = c.post(f"{PREFIX}/admin/export", json={"password": ADMIN_PW}, headers=SAME)
+        assert r.status_code == 200, r.text
+        assert r.headers["cache-control"] == "no-store"
+        assert 'filename="node-wire-export-' in r.headers["content-disposition"]
+        sql = r.text
+        assert sql.startswith("-- node-wire playground export. CONTAINS PLAINTEXT SECRETS")
+        assert "sk-live-secret-123" in sql and "api_key_plain" in sql and "api_key_enc" not in sql
+        # No session ids, password hashes or two-factor secrets leave with it.
+        assert "scrypt$" not in sql and COOKIE_NAME not in sql
+        loaded = sqlite3.connect(":memory:")
+        loaded.executescript(sql)
+        assert loaded.execute("SELECT api_key_plain FROM local_models").fetchone() == (
+            "sk-live-secret-123",
+        )
+        assert loaded.execute("SELECT COUNT(*) FROM auth_sessions").fetchone() == (0,)
+        assert loaded.execute(
+            "SELECT password_hash, totp_secret_enc FROM auth_users WHERE username='admin'"
+        ).fetchone() == ("", None)
+        # The live database is untouched and the export is audited.
+        live = c.app.state.playground_auth.db  # type: ignore[attr-defined]
+        assert live.read_sync(
+            lambda x: x.execute("SELECT api_key_enc FROM local_models").fetchone()[0]
+        )
+        events = c.get(f"{PREFIX}/admin/audit").json()["events"]
+        assert any(e["action"] == "admin.export" and e["ok"] for e in events)
+
+
+def test_export_needs_admin_and_the_password(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with TestClient(export_app(env, monkeypatch), base_url=HTTPS) as c:
+        assert c.post(f"{PREFIX}/admin/export", json={}, headers=SAME).status_code == 401
+        assert login(c).status_code == 200
+        add_user(c, "plain-user")
+        assert c.post(f"{PREFIX}/admin/export", json={}, headers=SAME).status_code == 400
+        r = c.post(f"{PREFIX}/admin/export", json={"password": "wrong password!!"}, headers=SAME)
+        assert r.status_code == 400 and "password is wrong" in r.json()["message"]
+        events = c.get(f"{PREFIX}/admin/audit").json()["events"]
+        assert any(e["action"] == "admin.export" and not e["ok"] for e in events)
+
+
+def test_a_normal_user_cannot_export(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with TestClient(export_app(env, monkeypatch), base_url=HTTPS) as admin:
+        assert login(admin).status_code == 200
+        add_user(admin, "plain-user", password="temporary pass 1")
+        assert "admin:export" not in permissions.permissions_of("user")
+        assert permissions.has("admin", permissions.EXPORT_DATA)
+        # Sign the user in on a second client (password step is enough to hold a session).
+        with TestClient(admin.app, base_url=HTTPS) as c:
+            r = password_login(c, "plain-user", "temporary pass 1")
+            assert r.status_code == 200
+            r = c.post(f"{PREFIX}/admin/export", json={"password": "x"}, headers=SAME)
+            assert r.status_code in (401, 403), r.text
+
+
+def test_local_mode_export_needs_no_sign_in(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from fastapi import APIRouter
+
+    from playground.api import export as export_mod
+
+    monkeypatch.setenv("NW_PLAYGROUND_MODE", "local")
+    db = Database(env / "data")
+    app = FastAPI()
+    router = APIRouter(prefix=PREFIX)
+    router.include_router(export_mod.build_router(SimpleNamespace(db=db)))
+    app.include_router(router)
+    db.open()
+    try:
+        with TestClient(app, base_url=HTTPS) as c:
+            r = c.post(f"{PREFIX}/admin/export", json={}, headers=SAME)
+            assert r.status_code == 200 and "CREATE TABLE local_models" in r.text
+    finally:
+        db.close()

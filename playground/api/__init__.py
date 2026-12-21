@@ -48,6 +48,7 @@ def mount(
             store,
         )
     from playground.api import (
+        export,
         routes_builds,
         routes_chat,
         routes_circuits,
@@ -72,6 +73,7 @@ def mount(
     api.include_router(routes_models.build_router(pg))
     api.include_router(routes_chat.build_router(pg))
     api.include_router(routes_builds.build_router(pg))
+    api.include_router(export.build_router(pg))
     app.include_router(api)
     app.add_exception_handler(PlaygroundError, handle_playground_error)
     app.add_middleware(SameOriginMiddleware)
