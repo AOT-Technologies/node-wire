@@ -1168,7 +1168,72 @@ def test_a_normal_user_cannot_export(env: Path, monkeypatch: pytest.MonkeyPatch)
             assert r.status_code in (401, 403), r.text
 
 
-def test_local_mode_export_needs_no_sign_in(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_new_table_or_secret_column_must_be_reviewed_for_the_export(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export strips a fixed list of secrets. Adding a table, or a column that looks like a
+    secret, fails here until someone decides what the export does with it (see export.py)."""
+    import re
+
+    with TestClient(export_app(env, monkeypatch), base_url=HTTPS) as c:
+        db = c.app.state.playground_auth.db  # type: ignore[attr-defined]
+        rows = db.read_sync(
+            lambda x: x.execute(
+                "SELECT m.name AS t, p.name AS c FROM sqlite_master m, pragma_table_info(m.name) p"
+                " WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+        )
+    tables = {r["t"] for r in rows}
+    assert tables == {
+        "auth_audit", "auth_recovery_codes", "auth_schema", "auth_sessions", "auth_throttle",
+        "auth_users", "build_jobs", "chat_attachments", "chat_messages", "chat_tool_calls",
+        "chats", "circuits", "cli_connections", "config_tests", "local_models", "run_steps",
+        "runs", "tenants",
+    }, "new table: decide whether export.py must decrypt, clear or leave it out"  # fmt: skip
+    looks_secret = re.compile(r"_enc$|secret|token|password|hash|api_key|credential", re.I)
+    secretish = {f"{r['t']}.{r['c']}" for r in rows if looks_secret.search(r["c"])}
+    handled = {
+        "local_models.api_key_enc",  # decrypted into api_key_plain
+        "auth_users.password_hash",  # blanked
+        "auth_users.totp_secret_enc",  # blanked
+        "auth_users.totp_pending_enc",  # blanked
+        "auth_sessions.id_hash",  # table cleared
+        "auth_recovery_codes.code_hash",  # table cleared
+        "chat_messages.tokens",  # a token count, not a secret
+        "auth_users.password_changed_at",  # a timestamp
+        "auth_users.must_change_password",  # a flag
+    }
+    assert secretish <= handled, f"new secret-looking column: {secretish - handled}"
+
+
+def test_a_failed_audit_serves_nothing_and_leaves_no_file(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile
+
+    scratch = env / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    with TestClient(
+        export_app(env, monkeypatch), base_url=HTTPS, raise_server_exceptions=False
+    ) as c:
+        assert login(c).status_code == 200
+        seal_provider_key(c)
+        store: auth.AuthStore = c.app.state.playground_auth  # type: ignore[attr-defined]
+        real = store.audit
+
+        async def broken(action: str, **kw: Any) -> None:
+            if action == "admin.export" and kw.get("ok", True):
+                raise RuntimeError("audit down")
+            await real(action, **kw)
+
+        monkeypatch.setattr(store, "audit", broken)
+        r = c.post(f"{PREFIX}/admin/export", json={"password": ADMIN_PW}, headers=SAME)
+        assert r.status_code == 500 and "sk-live-secret-123" not in r.text
+    assert list(scratch.iterdir()) == []
+
+
+def test_local_mode_never_exports(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
     from fastapi import APIRouter
@@ -1184,7 +1249,7 @@ def test_local_mode_export_needs_no_sign_in(env: Path, monkeypatch: pytest.Monke
     db.open()
     try:
         with TestClient(app, base_url=HTTPS) as c:
-            r = c.post(f"{PREFIX}/admin/export", json={}, headers=SAME)
-            assert r.status_code == 200 and "CREATE TABLE local_models" in r.text
+            r = c.post(f"{PREFIX}/admin/export", json={"password": "x"}, headers=SAME)
+            assert r.status_code == 403 and "CREATE TABLE" not in r.text
     finally:
         db.close()

@@ -483,11 +483,10 @@ def validate_required_secrets(connector_id: str, logical_secrets: Mapping[str, s
     """Raise ValueError when required varying keys are missing from an effective secrets map."""
     require_declared_secret_shape(connector_id)
     required = REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []
-    missing = [
-        key
-        for key in required
-        if key not in logical_secrets or not str(logical_secrets.get(key) or "").strip()
-    ]
+    # Key case doesn't matter (scoped names are uppercased), so a config saved with the old
+    # lowercase ``cerner_fhir_base_url`` still counts.
+    have = {str(k).upper() for k, v in logical_secrets.items() if str(v or "").strip()}
+    missing = [key for key in required if key.upper() not in have]
     if missing:
         raise ValueError(f"missing required secrets for {connector_id}: {', '.join(missing)}")
     any_of = ANY_ONE_OF_SECRETS_BY_CONNECTOR.get(connector_id) or []

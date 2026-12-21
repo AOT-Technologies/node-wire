@@ -17,11 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Admin → Security → Export downloads the playground database as a SQL file with AI provider API keys decrypted.** Admin-only
   (new `admin:export` permission), asks the admin's password again and is written to the audit log. Sessions, two-factor secrets,
-  recovery codes and password hashes are left out. On a local playground the same `POST /playground/api/admin/export` works with
-  no sign-in (there is no Admin page there).
+  recovery codes and password hashes are left out. A local playground never exports (there is no sign-in to protect the file).
 - **The Cerner FHIR base URL is a required field on the playground config form.** `CERNER_FHIR_BASE_URL` joins the required
   Cerner secrets, so a tenant config cannot be saved without it (the `CERNER_FHIR_BASE_URL` host env var still fills it in
-  when the form leaves it blank).
+  when the form leaves it blank). A Cerner config saved earlier with the lowercase `cerner_fhir_base_url` key still
+  counts as having it (required secrets are matched without regard to case).
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
   `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
   running playground) and runs the build again.
