@@ -6,7 +6,7 @@
 #   Epic on FHIR: R4 (FHIR 4.0.1), written against the Epic November 2026 capability statement.
 #   Auth: SMART backend services, set in connectors.yaml (oauth2, private_key_jwt, RS384). The connector only
 #     asks the runtime for the Authorization header.
-#   epic_fhir_base_url: a tenant secret (EPIC_FHIR_BASE_URL). It is never an action input.
+#   EPIC_FHIR_BASE_URL: a tenant secret. It is never an action input.
 from __future__ import annotations
 
 import asyncio
@@ -310,13 +310,13 @@ class FhirEpicConnector(BaseConnector):
 
     # ---- Shared helpers ----------------------------------------------------
     def _base_url(self) -> str:
-        return self.secret_provider.get_secret("epic_fhir_base_url").rstrip("/")
+        return self.secret_provider.get_secret("EPIC_FHIR_BASE_URL").rstrip("/")
 
     def _same_server(self, url: str) -> str:
         """The url, if it is on the configured Epic server; otherwise the auth header would leak."""
         got, want = urlsplit(url), urlsplit(self._base_url())
         if (got.scheme, got.hostname, got.port) != (want.scheme, want.hostname, want.port):
-            raise ValueError("the url must be on the configured Epic server (epic_fhir_base_url)")
+            raise ValueError("the url must be on the configured Epic server (EPIC_FHIR_BASE_URL)")
         return url
 
     async def _send(

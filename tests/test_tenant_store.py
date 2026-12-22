@@ -117,7 +117,7 @@ def test_drive_then_epic_same_tenant_config_name(monkeypatch: pytest.MonkeyPatch
         key_list = keys.json()["keys"]
         assert "EPIC_CLIENT_ID" in key_list
         assert "EPIC_TOKEN_URL" in key_list
-        assert "epic_fhir_base_url" in key_list
+        assert "EPIC_FHIR_BASE_URL" in key_list
         assert "cid" not in str(keys.json())
 
         assert not factory.store.has_config("acme", "slack")
@@ -309,6 +309,7 @@ def test_secrets_put_rejects_bad_format(monkeypatch: pytest.MonkeyPatch):
                     "EPIC_CLIENT_ID": "cid-1",
                     "EPIC_PRIVATE_KEY": "not-a-pem",
                     "EPIC_KID": "kid-1",
+                    "EPIC_FHIR_BASE_URL": "https://fhir.example",
                 },
             },
             headers={"X-Tenant-ID": "acme"},
@@ -964,6 +965,54 @@ def test_google_drive_needs_one_of_token_or_sa_json():
     validate_required_secrets("google_drive", {"GOOGLE_DRIVE_SA_JSON": "{}"})
     with pytest.raises(ValueError, match="one of GOOGLE_DRIVE_ACCESS_TOKEN"):
         validate_required_secrets("google_drive", {})
+
+
+def test_cerner_needs_the_fhir_base_url():
+    from node_wire_runtime.tenant_persistence import validate_required_secrets
+
+    creds = {"CERNER_CLIENT_ID": "cid", "CERNER_PRIVATE_KEY": "pem", "CERNER_KID": "kid"}
+    with pytest.raises(ValueError, match="CERNER_FHIR_BASE_URL"):
+        validate_required_secrets("fhir_cerner", creds)
+    validate_required_secrets(
+        "fhir_cerner", {**creds, "CERNER_FHIR_BASE_URL": "https://fhir-ehr-code.cerner.com/r4/t"}
+    )
+    # A config saved before the key was uppercased still counts; a blank value does not.
+    validate_required_secrets(
+        "fhir_cerner", {**creds, "cerner_fhir_base_url": "https://fhir-ehr-code.cerner.com/r4/t"}
+    )
+    with pytest.raises(ValueError, match="CERNER_FHIR_BASE_URL"):
+        validate_required_secrets("fhir_cerner", {**creds, "cerner_fhir_base_url": "  "})
+
+
+@pytest.mark.parametrize(
+    ("connector", "url_key", "creds"),
+    [
+        (
+            "fhir_epic",
+            "EPIC_FHIR_BASE_URL",
+            {"EPIC_CLIENT_ID": "c", "EPIC_PRIVATE_KEY": "p", "EPIC_KID": "k"},
+        ),
+        (
+            "salesforce",
+            "SALESFORCE_INSTANCE_URL",
+            {
+                "SALESFORCE_CLIENT_ID": "c",
+                "SALESFORCE_CLIENT_SECRET": "s",
+                "SALESFORCE_REFRESH_TOKEN": "r",
+            },
+        ),
+    ],
+)
+def test_epic_and_salesforce_need_their_own_url(
+    connector: str, url_key: str, creds: dict[str, str]
+):
+    from node_wire_runtime.tenant_persistence import validate_required_secrets
+
+    with pytest.raises(ValueError, match=url_key):
+        validate_required_secrets(connector, creds)
+    validate_required_secrets(connector, {**creds, url_key: "https://example.test"})
+    # An old lowercase key still counts.
+    validate_required_secrets(connector, {**creds, url_key.lower(): "https://example.test"})
 
 
 def test_google_drive_config_cannot_be_saved_without_a_credential(monkeypatch: pytest.MonkeyPatch):

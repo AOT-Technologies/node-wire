@@ -186,3 +186,26 @@ def test_playground_lists_an_unconfigured_connector_with_an_empty_base_url_field
     fields = catalog.config_fields("base_url_probe")
     base_url = next(s for s in fields["settings"] if s["key"] == "base_url")
     assert base_url["default"] is None
+
+
+@pytest.mark.parametrize(
+    ("connector", "key"),
+    [
+        ("fhir_cerner", "CERNER_FHIR_BASE_URL"),
+        ("fhir_epic", "EPIC_FHIR_BASE_URL"),
+        ("salesforce", "SALESFORCE_INSTANCE_URL"),
+    ],
+)
+def test_playground_form_lists_the_endpoint_first(connector: str, key: str) -> None:
+    """The endpoint is the first secret field, in the same uppercase style as the others."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from playground.api.catalog import Catalog
+
+    factory = ConnectorFactory(Path(__file__).parent / "fixtures" / "connectors_for_tests.yaml")
+    factory.load()
+    secrets = Catalog(lambda: factory, lambda: None).config_fields(connector)["secrets"]
+
+    assert [s["key"] for s in secrets][0] == key
+    assert secrets[0]["required"] is True

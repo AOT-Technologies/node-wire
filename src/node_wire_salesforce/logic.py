@@ -6,7 +6,7 @@
 #   Salesforce: REST API and Bulk API 2.0, API version v68.0 (Winter '27), set with `api_version` in
 #     connectors.yaml. Source: the REST API Developer Guide and the Bulk API 2.0 guide, v68.0.
 #   Auth: the OAuth 2.0 refresh-token provider (`oauth2`, refresh_token) supplies the access token.
-#   Instance URL: the `salesforce_instance_url` secret. It is never an action input.
+#   Instance URL: the `SALESFORCE_INSTANCE_URL` secret. It is never an action input.
 from __future__ import annotations
 
 import base64
@@ -258,7 +258,7 @@ class SalesforceConnector(BaseConnector):
     }
 
     def _get_base_url(self) -> str:
-        return self.secret_provider.get_secret("salesforce_instance_url").rstrip("/")
+        return self.secret_provider.get_secret("SALESFORCE_INSTANCE_URL").rstrip("/")
 
     def _get_api_version(self) -> str:
         version = str(self.config.get("api_version") or DEFAULT_API_VERSION).strip()
