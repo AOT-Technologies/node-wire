@@ -167,7 +167,7 @@ class Catalog:
             if name not in secrets:
                 secrets.append(name)
         # The endpoint comes first: nothing else works without it (a stable sort keeps the rest in order).
-        secrets.sort(key=lambda s: not s.upper().endswith("_BASE_URL"))
+        secrets.sort(key=lambda s: not s.upper().endswith(("_BASE_URL", "_INSTANCE_URL")))
         # Simplified: "one of" keys are never individually required; the store enforces one.
         required = set(REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []) or (
             set(secrets) - set(any_of)

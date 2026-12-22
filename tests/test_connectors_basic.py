@@ -59,7 +59,7 @@ def test_stripe_connector_instantiation_only():
 
 
 def test_salesforce_connector_instantiation_only():
-    store = {"salesforce_instance_url": "https://test.salesforce.com"}
+    store = {"SALESFORCE_INSTANCE_URL": "https://test.salesforce.com"}
     provider = type("Mock", (), {"get_secret": lambda s, k: store[k]})()
     connector = BaseConnector.get_registry()["salesforce"](secret_provider=provider)
     assert connector.connector_id == "salesforce"

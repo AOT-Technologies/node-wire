@@ -19,7 +19,7 @@ from node_wire_runtime.auth import StaticTokenAuthProvider
 class EpicSecretProvider(SecretProvider):
     def get_secret(self, key: str) -> str:
         return {
-            "epic_fhir_base_url": "https://fhir.epic.com/api/FHIR/R4",
+            "EPIC_FHIR_BASE_URL": "https://fhir.epic.com/api/FHIR/R4",
             "epic_private_key": "-----BEGIN RSA PRIVATE KEY-----\nMEowIQ...dummy\n-----END RSA PRIVATE KEY-----",
             "epic_kid": "dummy-kid",
             "epic_client_id": "dummy-client-id",

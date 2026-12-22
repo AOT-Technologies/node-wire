@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Admin → Security → Export downloads the playground database as a SQL file with AI provider API keys decrypted.** Admin-only
   (new `admin:export` permission), asks the admin's password again and is written to the audit log. Sessions, two-factor secrets,
   recovery codes and password hashes are left out. A local playground never exports (there is no sign-in to protect the file).
+- **The Epic FHIR base URL and the Salesforce instance URL are required fields on the playground config form,** like Cerner's.
+  `EPIC_FHIR_BASE_URL` and `SALESFORCE_INSTANCE_URL` (uppercase, listed first) join the required secrets, so each tenant sets its own
+  endpoint; the host env var of the same name still fills it in when the form leaves it blank. Configs saved with the old
+  lowercase keys still count. A tenant with neither a saved URL nor the host env var must enter it on its next save.
 - **The Cerner FHIR base URL is a required field on the playground config form.** `CERNER_FHIR_BASE_URL` joins the required
   Cerner secrets, so a tenant config cannot be saved without it (the `CERNER_FHIR_BASE_URL` host env var still fills it in
   when the form leaves it blank). A Cerner config saved earlier with the lowercase `cerner_fhir_base_url` key still
