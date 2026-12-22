@@ -975,6 +975,12 @@ def test_cerner_needs_the_fhir_base_url():
     validate_required_secrets(
         "fhir_cerner", {**creds, "CERNER_FHIR_BASE_URL": "https://fhir-ehr-code.cerner.com/r4/t"}
     )
+    # A config saved before the key was uppercased still counts; a blank value does not.
+    validate_required_secrets(
+        "fhir_cerner", {**creds, "cerner_fhir_base_url": "https://fhir-ehr-code.cerner.com/r4/t"}
+    )
+    with pytest.raises(ValueError, match="CERNER_FHIR_BASE_URL"):
+        validate_required_secrets("fhir_cerner", {**creds, "cerner_fhir_base_url": "  "})
 
 
 def test_google_drive_config_cannot_be_saved_without_a_credential(monkeypatch: pytest.MonkeyPatch):
