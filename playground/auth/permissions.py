@@ -13,12 +13,13 @@ USE_PLAYGROUND = "playground:use"
 MANAGE_SETTINGS = "settings:manage"
 MANAGE_USERS = "admin:users"
 VIEW_SECURITY = "admin:security"
+EXPORT_DATA = "admin:export"
 
 ADMIN = "admin"
 USER = "user"
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    ADMIN: frozenset({USE_PLAYGROUND, MANAGE_SETTINGS, MANAGE_USERS, VIEW_SECURITY}),
+    ADMIN: frozenset({USE_PLAYGROUND, MANAGE_SETTINGS, MANAGE_USERS, VIEW_SECURITY, EXPORT_DATA}),
     USER: frozenset({USE_PLAYGROUND}),
 }
 

@@ -62,7 +62,7 @@ def _type_of(snake: str) -> str:
 
 class Secrets:
     def get_secret(self, key: str) -> str:
-        return {"epic_fhir_base_url": BASE + "/", "EPIC_TEST_TOKEN": "tok-123"}[key]
+        return {"EPIC_FHIR_BASE_URL": BASE + "/", "EPIC_TEST_TOKEN": "tok-123"}[key]
 
 
 class Wire:

@@ -23,7 +23,7 @@ PHI_MARKER = "PHI_MARKER_SMITH_SENSITIVE"
 class _CernerSecrets(SecretProvider):
     def get_secret(self, key: str) -> str:
         return {
-            "cerner_fhir_base_url": "https://fhir-myrecord.cerner.com/r4/tenant-id",
+            "CERNER_FHIR_BASE_URL": "https://fhir-myrecord.cerner.com/r4/tenant-id",
             "cerner_private_key": "dummy",
             "cerner_kid": "dummy-kid",
             "cerner_client_id": "dummy-client-id",
@@ -35,7 +35,7 @@ class _CernerSecrets(SecretProvider):
 class _EpicSecrets(SecretProvider):
     def get_secret(self, key: str) -> str:
         return {
-            "epic_fhir_base_url": "https://fhir.epic.com/api/FHIR/R4",
+            "EPIC_FHIR_BASE_URL": "https://fhir.epic.com/api/FHIR/R4",
             "epic_private_key": "dummy",
             "epic_kid": "dummy-kid",
             "epic_client_id": "dummy-client-id",

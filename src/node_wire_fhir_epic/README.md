@@ -22,7 +22,7 @@ statement but not on Epic's public API list, so they are left out too.
 
 | Setting | Where | Notes |
 |---|---|---|
-| `EPIC_FHIR_BASE_URL` | env, or tenant setting | The FHIR R4 root, for example `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4`. Read through the secret provider as `epic_fhir_base_url`. **Server-side only**: no action accepts it |
+| `EPIC_FHIR_BASE_URL` | env, or tenant setting | The FHIR R4 root, for example `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4`. A required tenant secret (a field on the playground config form); the host env var of the same name is used when the form leaves it blank. **Server-side only**: no action accepts it |
 | `EPIC_TOKEN_URL` | env, or tenant setting | The OAuth 2.0 token endpoint |
 | `EPIC_CLIENT_ID` | secret | Client id of the backend app registered with Epic |
 | `EPIC_KID` | secret | Key id of the public key registered with Epic |

@@ -191,6 +191,8 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 - **Package:** `node-wire-salesforce`, `src/node_wire_salesforce/`. MCP image `nw-salesforce`.
 - **Secrets / settings:** `SALESFORCE_INSTANCE_URL`, `SALESFORCE_TOKEN_URL`, `SALESFORCE_CLIENT_ID`,
   `SALESFORCE_CLIENT_SECRET`, `SALESFORCE_REFRESH_TOKEN`. `api_version` (default `v68.0`) can be set in `connectors.yaml`.
+  Per tenant the instance URL is the required secret `SALESFORCE_INSTANCE_URL` (a field on the playground config form); when it
+  is left blank, the host environment variable of the same name is used.
 - **Actions:** the 8 lead and contact actions, plus 142 for the REST API and Bulk API 2.0, listed by group in the guide.
   The instance URL and token are server-side only; no action accepts them. The shipped config has it disabled and on REST only. Use an exposure profile
   (`expose/salesforce/`: `salesforce-readonly`, `salesforce-records`, `salesforce-leads-contacts`, `salesforce-bulk`) to limit what a
@@ -218,6 +220,8 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 - **Package:** `node-wire-fhir-epic` (`src/node_wire_fhir_epic/`, MCP image `nw-smartonfhir-epic`). Epic on FHIR R4, SMART
   backend services.
 - **Secrets / settings:** `EPIC_FHIR_BASE_URL`, `EPIC_TOKEN_URL`, `EPIC_CLIENT_ID`, `EPIC_KID`, `EPIC_PRIVATE_KEY`.
+  Per tenant the base URL is the required secret `EPIC_FHIR_BASE_URL` (a field on the playground config form); when it is
+  left blank, the host environment variable of the same name is used.
 - **Actions:** 137, in waves: the original five, US Core and other resources (read and search), writes (create and update, the
   FHIR resource as JSON), and the operations (`patient_match`, `patient_summary`, `value_set_expand`, group bulk export,
   `fetch_next_page`). The full list, the request rules and the error codes are in `src/node_wire_fhir_epic/README.md`.
@@ -233,7 +237,8 @@ Per-tenant secrets follow the [tenant secret naming](architecture/tenancy.md#ten
 - **Package:** `node-wire-fhir-cerner` (`src/node_wire_fhir_cerner/`, MCP image `nw-smartonfhir-cerner`). Oracle Health
   (Cerner) Millennium FHIR R4, SMART backend services.
 - **Secrets / settings:** `CERNER_FHIR_BASE_URL`, `CERNER_TOKEN_URL`, `CERNER_CLIENT_ID`, `CERNER_KID`, `CERNER_PRIVATE_KEY`,
-  plus `CERNER_SCOPES`.
+  plus `CERNER_SCOPES`. Per tenant the base URL is the required secret `CERNER_FHIR_BASE_URL` (a field on the playground
+  config form); when it is left blank, the host environment variable of the same name is used.
 - **Actions:** 129, in waves: the original five, clinical and other resources (read and search), writes (create, update
   with PUT, patch with JSON Patch, and `delete_coverage`), and the operations (`$autogen-ccd-if`, `$docref`,
   `$health-cards-issue`, the charge item operations, batch, group and patient bulk export, `fetch_next_page`). The full list, the

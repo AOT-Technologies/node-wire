@@ -542,7 +542,7 @@ def _salesforce_connector_for_manifest() -> BaseConnector:
 
     class _MockSecrets(SecretProvider):
         def get_secret(self, key: str) -> str:
-            return {"salesforce_instance_url": "https://test.salesforce.com"}[key]
+            return {"SALESFORCE_INSTANCE_URL": "https://test.salesforce.com"}[key]
 
     return SalesforceConnector(secret_provider=_MockSecrets())
 

@@ -19,7 +19,7 @@ from node_wire_runtime.auth import StaticTokenAuthProvider
 class EpicSecretProvider(SecretProvider):
     def get_secret(self, key: str) -> str:
         return {
-            "epic_fhir_base_url": "https://fhir.epic.com/api/FHIR/R4",
+            "EPIC_FHIR_BASE_URL": "https://fhir.epic.com/api/FHIR/R4",
             "epic_private_key": "-----BEGIN RSA PRIVATE KEY-----\nMEowIQ...dummy\n-----END RSA PRIVATE KEY-----",
             "epic_kid": "dummy-kid",
             "epic_client_id": "dummy-client-id",
@@ -31,7 +31,7 @@ class EpicSecretProvider(SecretProvider):
 class CernerSecretProvider(SecretProvider):
     def get_secret(self, key: str) -> str:
         return {
-            "cerner_fhir_base_url": "https://fhir-myrecord.cerner.com/r4/tenant-id",
+            "CERNER_FHIR_BASE_URL": "https://fhir-myrecord.cerner.com/r4/tenant-id",
             "cerner_private_key": "-----BEGIN RSA PRIVATE KEY-----\\nMEowIQ...dummy\\n-----END RSA PRIVATE KEY-----",
             "cerner_kid": "dummy-kid",
             "cerner_client_id": "dummy-client-id",

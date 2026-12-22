@@ -58,30 +58,31 @@ _LEGACY_TENANTS_PATH = _REPO_ROOT / "config" / "playground_tenants.yaml"
 # (process env name, logical secret key used by connector / auth refs)
 SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
     "fhir_epic": [
-        ("EPIC_FHIR_BASE_URL", "epic_fhir_base_url"),
+        ("EPIC_FHIR_BASE_URL", "EPIC_FHIR_BASE_URL"),
         ("EPIC_TOKEN_URL", "EPIC_TOKEN_URL"),
     ],
     "fhir_cerner": [
-        ("CERNER_FHIR_BASE_URL", "cerner_fhir_base_url"),
+        ("CERNER_FHIR_BASE_URL", "CERNER_FHIR_BASE_URL"),
         ("CERNER_TOKEN_URL", "CERNER_TOKEN_URL"),
         ("CERNER_TOKEN_URL", "cerner_token_url"),
     ],
     "salesforce": [
         ("SALESFORCE_TOKEN_URL", "SALESFORCE_TOKEN_URL"),
-        ("SALESFORCE_INSTANCE_URL", "salesforce_instance_url"),
+        ("SALESFORCE_INSTANCE_URL", "SALESFORCE_INSTANCE_URL"),
     ],
 }
 
 # When a secrets map is provided, these logical keys must be present and non-empty.
 REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
-    "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID"],
-    "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID"],
+    "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID", "EPIC_FHIR_BASE_URL"],
+    "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID", "CERNER_FHIR_BASE_URL"],
     "slack": ["SLACK_BOT_TOKEN"],
     "stripe": ["STRIPE_BASIC_AUTH"],
     "salesforce": [
         "SALESFORCE_CLIENT_ID",
         "SALESFORCE_CLIENT_SECRET",
         "SALESFORCE_REFRESH_TOKEN",
+        "SALESFORCE_INSTANCE_URL",
     ],
 }
 
@@ -483,11 +484,10 @@ def validate_required_secrets(connector_id: str, logical_secrets: Mapping[str, s
     """Raise ValueError when required varying keys are missing from an effective secrets map."""
     require_declared_secret_shape(connector_id)
     required = REQUIRED_SECRETS_BY_CONNECTOR.get(connector_id) or []
-    missing = [
-        key
-        for key in required
-        if key not in logical_secrets or not str(logical_secrets.get(key) or "").strip()
-    ]
+    # Key case doesn't matter (scoped names are uppercased), so a config saved with the old
+    # lowercase ``cerner_fhir_base_url`` still counts.
+    have = {str(k).upper() for k, v in logical_secrets.items() if str(v or "").strip()}
+    missing = [key for key in required if key.upper() not in have]
     if missing:
         raise ValueError(f"missing required secrets for {connector_id}: {', '.join(missing)}")
     any_of = ANY_ONE_OF_SECRETS_BY_CONNECTOR.get(connector_id) or []

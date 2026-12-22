@@ -1409,7 +1409,7 @@ ROWS: list[
 
 class Secrets(SecretProvider):
     def get_secret(self, key: str) -> str:
-        return {"salesforce_instance_url": BASE + "/"}[key]
+        return {"SALESFORCE_INSTANCE_URL": BASE + "/"}[key]
 
 
 class Wire:
