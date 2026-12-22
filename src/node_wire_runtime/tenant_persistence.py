@@ -58,7 +58,7 @@ _LEGACY_TENANTS_PATH = _REPO_ROOT / "config" / "playground_tenants.yaml"
 # (process env name, logical secret key used by connector / auth refs)
 SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
     "fhir_epic": [
-        ("EPIC_FHIR_BASE_URL", "epic_fhir_base_url"),
+        ("EPIC_FHIR_BASE_URL", "EPIC_FHIR_BASE_URL"),
         ("EPIC_TOKEN_URL", "EPIC_TOKEN_URL"),
     ],
     "fhir_cerner": [
@@ -68,13 +68,13 @@ SHARED_ENV_BY_CONNECTOR: Dict[str, List[Tuple[str, str]]] = {
     ],
     "salesforce": [
         ("SALESFORCE_TOKEN_URL", "SALESFORCE_TOKEN_URL"),
-        ("SALESFORCE_INSTANCE_URL", "salesforce_instance_url"),
+        ("SALESFORCE_INSTANCE_URL", "SALESFORCE_INSTANCE_URL"),
     ],
 }
 
 # When a secrets map is provided, these logical keys must be present and non-empty.
 REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
-    "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID"],
+    "fhir_epic": ["EPIC_CLIENT_ID", "EPIC_PRIVATE_KEY", "EPIC_KID", "EPIC_FHIR_BASE_URL"],
     "fhir_cerner": ["CERNER_CLIENT_ID", "CERNER_PRIVATE_KEY", "CERNER_KID", "CERNER_FHIR_BASE_URL"],
     "slack": ["SLACK_BOT_TOKEN"],
     "stripe": ["STRIPE_BASIC_AUTH"],
@@ -82,6 +82,7 @@ REQUIRED_SECRETS_BY_CONNECTOR: Dict[str, List[str]] = {
         "SALESFORCE_CLIENT_ID",
         "SALESFORCE_CLIENT_SECRET",
         "SALESFORCE_REFRESH_TOKEN",
+        "SALESFORCE_INSTANCE_URL",
     ],
 }
 

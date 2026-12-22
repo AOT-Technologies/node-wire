@@ -15,9 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Epic FHIR base URL and the Salesforce instance URL are required fields on the playground config form,** like Cerner's.
+  `EPIC_FHIR_BASE_URL` and `SALESFORCE_INSTANCE_URL` (uppercase, listed first) join the required secrets, so each tenant sets its own
+  endpoint; the host env var of the same name still fills it in when the form leaves it blank. Configs saved with the old
+  lowercase keys still count. A tenant with neither a saved URL nor the host env var must enter it on its next save.
 - **The Cerner FHIR base URL is a required field on the playground config form.** `CERNER_FHIR_BASE_URL` joins the required
   Cerner secrets, so a tenant config cannot be saved without it (the `CERNER_FHIR_BASE_URL` host env var still fills it in
-  when the form leaves it blank).
+  when the form leaves it blank). A Cerner config saved earlier with the lowercase `cerner_fhir_base_url` key still
+  counts as having it (required secrets are matched without regard to case).
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
   `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
   running playground) and runs the build again.

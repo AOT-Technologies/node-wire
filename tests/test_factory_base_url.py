@@ -188,7 +188,15 @@ def test_playground_lists_an_unconfigured_connector_with_an_empty_base_url_field
     assert base_url["default"] is None
 
 
-def test_playground_form_lists_the_cerner_base_url_first() -> None:
+@pytest.mark.parametrize(
+    ("connector", "key"),
+    [
+        ("fhir_cerner", "CERNER_FHIR_BASE_URL"),
+        ("fhir_epic", "EPIC_FHIR_BASE_URL"),
+        ("salesforce", "SALESFORCE_INSTANCE_URL"),
+    ],
+)
+def test_playground_form_lists_the_endpoint_first(connector: str, key: str) -> None:
     """The endpoint is the first secret field, in the same uppercase style as the others."""
     import sys
 
@@ -197,7 +205,7 @@ def test_playground_form_lists_the_cerner_base_url_first() -> None:
 
     factory = ConnectorFactory(Path(__file__).parent / "fixtures" / "connectors_for_tests.yaml")
     factory.load()
-    secrets = Catalog(lambda: factory, lambda: None).config_fields("fhir_cerner")["secrets"]
+    secrets = Catalog(lambda: factory, lambda: None).config_fields(connector)["secrets"]
 
-    assert [s["key"] for s in secrets][0] == "CERNER_FHIR_BASE_URL"
+    assert [s["key"] for s in secrets][0] == key
     assert secrets[0]["required"] is True
