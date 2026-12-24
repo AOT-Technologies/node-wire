@@ -79,7 +79,7 @@ It raises `PolicyDenied`, which maps to `POLICY_DENIED`. The factory always atta
 - The factory picks the backend from `NW_SECRET_BACKEND` (`env`, or `aws_env` for AWS Secrets
   Manager with env fallback).
 - For a named tenant it wraps that backend in `TenantSecretProvider`, which scopes the key to
-  `NW_{TENANT}_{CONNECTOR}_{KEY}` and reads the `tenants.yaml` overlay before the backend
+  `NW_{TENANT}_{CONNECTOR}_{CONFIG}_{KEY}` and reads the overlay, by exact ids, before the backend
   ([Tenancy](tenancy.md#tenant-secrets)).
 
 Backend variables: [Configuration — Secrets management](../configuration.md#secrets-management).

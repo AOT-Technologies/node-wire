@@ -29,6 +29,7 @@ os.environ["NW_ALLOWED_CONNECTORS"] = (
 os.environ["NW_REST_LOAD_DOTENV"] = "false"
 # The playground is opt-in; the tests that drive /playground/api need it mounted at import time.
 os.environ["NW_REST_PLAYGROUND_ENABLED"] = "true"
+os.environ["NW_PLAYGROUND_ALLOWED_HOSTS"] = "testserver"  # TestClient's Host
 # Playground state (SQLite + job folders) goes to a throwaway folder, never the checkout.
 os.environ.setdefault("NW_PLAYGROUND_DATA_DIR", tempfile.mkdtemp(prefix="nw-playground-test-"))
 # Chat model keys are encrypted with a key file in this folder; never the real ~/.node-wire.

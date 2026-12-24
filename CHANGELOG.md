@@ -13,6 +13,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Junk tokens can no longer stall a server that uses `NW_API_KEYS_FILE`.** Each unknown token cost a scrypt hash on the REST
+  and MCP event loop or gRPC's dispatch thread. Registry entries take an optional `prefix` (the key's first 8 characters),
+  and a token matching none is refused without hashing: **add it to every entry**, since one entry without it leaves every
+  token to be hashed. Hashing now runs on its own two threads with at most 8 keys in progress; past that an unknown key gets
+  `503` / `RESOURCE_EXHAUSTED`. JWTs are checked first, and only accepted keys are remembered. See
+  [Tenancy](docs/architecture/tenancy.md#tenant-bound-api-keys).
+- **A website can no longer reach a local playground by pointing its own name at your machine (DNS rebinding).** With the
+  local playground mounted, the server answers only to `localhost`, IP addresses and the names in the new
+  `NW_PLAYGROUND_ALLOWED_HOSTS`; any other `Host` gets `403` on every route, `/v1` and the connector routes included.
+- **The config address guard now covers every `/v1` write.** Re-`POST`ing an existing config name, editing a disabled
+  tenant's config, changing an `auth_schemes` token URL or a top-level `base_url`, and `POST /v1/config/init` could move a
+  connector to a new address while keeping its saved secrets. They are now refused (`400`) unless the secrets are sent
+  again. `config/init` also refuses to drop a config that has saved secrets (delete it first).
+- **One tenant can no longer read, overwrite or delete another's saved secrets through look-alike names**
+  (`acme`/`smtp_default` and `acme_smtp`/`default`, `acme-eu` and `acme_eu`, letter case). Saved secrets are now looked
+  up by exact tenant, connector, config and key; deleting a config `default` no longer drops the secrets of `default_eu`.
+  `/v1` refuses (`409`) a new config or secret name that spells the same `NW_…` variables as one in any tenant, and
+  existing look-alikes no longer read that variable from the environment or secret backend (save the secret through
+  `/v1`, or rename one). `OverlaySecretProvider` adds `set_scoped()` / `get_scoped()`.
+
 ### Added
 
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
@@ -73,8 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build report notes the fields affected. Regenerating a connector whose spec has such a bound drops that one `max_length`.
 - **Breaking: `NW_API_KEYS_FILE` hashes are now scrypt.** Each entry's `hash` is `scrypt$` + 64 hex characters from
   `node_wire_runtime.caller_identity.hash_api_key(key)`; a plain SHA-256 hash fails startup naming the entry. Re-hash existing
-  keys (the keys themselves do not change). The hash of each recently presented token is cached, so scrypt runs once per
-  distinct key. See [Tenancy](docs/architecture/tenancy.md#tenant-bound-api-keys).
+  keys (the keys themselves do not change). The hash of each accepted key is remembered, so scrypt runs once per
+  key. See [Tenancy](docs/architecture/tenancy.md#tenant-bound-api-keys).
 - **`node-wire-fhir-cerner` is rebuilt with 129 actions** (was 5): every R4 read, search, create, update, patch and delete that Oracle's
   Millennium FHIR R4 documentation lists, the CCD, `$docref`, health cards, charge item and batch operations, and the group and patient
   bulk exports. The five original actions keep their names, inputs and Cerner rules (CodeSet 72, charset, authenticator, context period).

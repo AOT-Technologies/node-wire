@@ -80,7 +80,7 @@ Codes shipped in 1.0.0 keep their name and category through 1.x.
 | `TENANT_IDENTITY_MISMATCH` | `AUTH` | The credential's tenant disagrees with the requested tenant, the caller asked for the operator-only `__default__`, or a tenant-less credential sent a tenant header without `NW_TRUSTED_TENANT_HEADER` |
 | `TENANT_DISABLED` | `AUTH` | The tenant is switched off (`PUT /v1/tenants/{id}/enabled`). Its configs stay, but no connector runs for it; REST returns `403` |
 | `CONFIG_NOT_FOUND` | `AUTH` | No config for this tenant and connector, or an unknown config name (the two are indistinguishable on purpose) |
-| `CONFIG_NAME_CONFLICT` | `BUSINESS` | Creating a config whose name already exists |
+| `CONFIG_NAME_CONFLICT` | `BUSINESS` | Creating a config whose name already exists, or would share another config's secret names |
 | `CONFIG_DEFAULT_REQUIRED` | `BUSINESS` | Deleting the default config without naming a new one |
 | `CONFIG_INVALID` | `BUSINESS` | Any other config-store refusal |
 | `POLICY_DENIED` | `AUTH` | The policy hook (for example, the MCP scope policy) refused the action |
@@ -101,7 +101,7 @@ The following table shows how each surface reports a failed call:
 | MCP, stacklok-built server | `isError: true`; the text is the one-line form (after FastMCP's `Error executing tool <name>: ` for failures inside a tool) |
 
 Ingress authentication is the exception for now: the MCP host reports `MCP_AUTH_REQUIRED`,
-`MCP_AUTH_INVALID` or `MCP_AUTH_NOT_CONFIGURED` (category `AUTH`), and REST and gRPC answer with a
+`MCP_AUTH_INVALID`, `MCP_AUTH_BUSY` or `MCP_AUTH_NOT_CONFIGURED` (category `AUTH`), and REST and gRPC answer with a
 status only. One `AUTH_*` set across surfaces is planned for 2.0.
 
 ## Following a failure

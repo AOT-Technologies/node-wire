@@ -492,6 +492,16 @@ class ConnectorConfigStore:
             scope = self._scope(tenant_id, connector_id)
             return bool(scope)
 
+    def scopes(self) -> List[tuple[str, str, str]]:
+        """Every ``(tenant, connector, config name)``."""
+        with self._lock:
+            return [
+                (tenant_id, connector_id, name)
+                for tenant_id, connectors in self._data.items()
+                for connector_id, records in connectors.items()
+                for name in records
+            ]
+
     def has_tenant(self, tenant_id: str) -> bool:
         """``tenant_id in list_tenants()`` without sorting every tenant id."""
         with self._lock:

@@ -17,6 +17,7 @@ import pytest
 from bindings.grpc_server import connector_pb2
 from bindings.grpc_server.auth import (
     GrpcAuthInterceptor,
+    get_grpc_caller_identity,
     _extract_token,
     _truthy,
 )
@@ -174,6 +175,56 @@ def test_interceptor_jwt_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     result = GrpcAuthInterceptor().intercept_service(cont, _make_call_details(metadata=meta))
     assert result is not None
     assert result.unary_unary(None, None) == "ok"
+
+
+def test_an_unknown_registry_key_is_checked_on_the_rpc_thread(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """``intercept_service`` runs on gRPC's one dispatch thread: it must not hash."""
+    import json
+
+    from node_wire_runtime import caller_identity
+
+    real = caller_identity.hash_api_key
+    path = tmp_path / "keys.json"
+    path.write_text(json.dumps([{"key_id": "k", "hash": real("good"), "tenant": "acme"}]))
+    monkeypatch.delenv("NW_GRPC_AUTH_DISABLED", raising=False)
+    monkeypatch.delenv("NW_GRPC_API_KEY", raising=False)
+    monkeypatch.delenv("NW_GRPC_JWT_SECRET", raising=False)
+    monkeypatch.setenv("NW_API_KEYS_FILE", str(path))
+    monkeypatch.setattr(caller_identity, "_accepted_key_hashes", {})
+    hashed: list[str] = []
+    monkeypatch.setattr(caller_identity, "hash_api_key", lambda k: hashed.append(k) or real(k))
+    context = MagicMock(spec=grpc.ServicerContext)
+    context.abort.side_effect = RuntimeError("aborted")
+    unary = grpc.unary_unary_rpc_method_handler(lambda req, ctx: get_grpc_caller_identity())
+    stream = grpc.unary_stream_rpc_method_handler(lambda req, ctx: iter(["ok"]))
+
+    def intercept(handler, key: str):
+        cont = MagicMock(return_value=handler)
+        details = _make_call_details(metadata=(("x-api-key", key),))
+        return GrpcAuthInterceptor().intercept_service(cont, details)
+
+    bad_unary, bad_stream = intercept(unary, "bad"), intercept(stream, "bad")
+    good_unary, good_stream = intercept(unary, "good"), intercept(stream, "good")
+    assert hashed == []
+    for call in (
+        lambda: bad_unary.unary_unary(None, context),
+        lambda: list(bad_stream.unary_stream(None, context)),
+    ):
+        with pytest.raises(RuntimeError, match="aborted"):
+            call()
+        assert context.abort.call_args[0][0] == grpc.StatusCode.UNAUTHENTICATED
+    assert good_unary.unary_unary(None, context).tenant_id == "acme"
+    assert list(good_stream.unary_stream(None, context)) == ["ok"]
+
+    def busy(_: str):
+        raise caller_identity.AuthBusyError("busy")
+
+    monkeypatch.setattr(caller_identity, "_start_key_hash", busy)
+    with pytest.raises(RuntimeError, match="aborted"):
+        intercept(unary, "other").unary_unary(None, context)
+    assert context.abort.call_args[0][0] == grpc.StatusCode.RESOURCE_EXHAUSTED
 
 
 # ---------------------------------------------------------------------------
