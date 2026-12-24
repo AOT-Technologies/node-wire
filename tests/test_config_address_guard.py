@@ -236,7 +236,8 @@ def test_headerless_init_is_guarded_too(
 def test_init_keeps_working_without_moving_or_after_delete(client: TestClient) -> None:
     same = {"smtp": [SMTP]}
     assert client.post("/v1/config/init", json=same, headers=H).status_code == 200
-    assert client.delete(f"{URL}/default", headers=H).status_code == 200
+    gone = client.delete(f"{URL}/default", headers=H)
+    assert gone.status_code == 200, gone.text
     moved = {"smtp": [MOVED]}
     assert client.post("/v1/config/init", json=moved, headers=H).status_code == 200
 
