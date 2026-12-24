@@ -29,8 +29,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from node_wire_runtime.caller_identity import (
+    AuthBusyError,
     CallerIdentity,
     api_key_registry_configured,
+    registry_key_digest,
     verify_bearer_token_and_identity,
 )
 
@@ -147,6 +149,7 @@ def verify_rest_token_and_identity(
     *,
     api_key: str | None,
     jwt_secret: str | None,
+    key_digest: str | None = None,
 ) -> tuple[bool, CallerIdentity | None]:
     """
     Validate REST bearer/API-key token and build caller identity (same shape as MCP).
@@ -161,6 +164,7 @@ def verify_rest_token_and_identity(
         jwt_secret=jwt_secret,
         api_key_scopes_env="NW_REST_API_KEY_SCOPES",
         api_key_auth_type="rest_api_key",
+        key_digest=key_digest,
     )
 
 
@@ -206,7 +210,15 @@ class RestAuthMiddleware(BaseHTTPMiddleware):
                 headers={"WWW-Authenticate": 'Bearer realm="node-wire"'},
             )
 
-        ok, identity = verify_rest_token_and_identity(token, api_key=api_key, jwt_secret=jwt_secret)
+        try:
+            key_digest = await registry_key_digest(token, jwt_secret)
+        except AuthBusyError as exc:
+            return JSONResponse(
+                status_code=503, content={"detail": str(exc)}, headers={"Retry-After": "1"}
+            )
+        ok, identity = verify_rest_token_and_identity(
+            token, api_key=api_key, jwt_secret=jwt_secret, key_digest=key_digest
+        )
         if not ok or identity is None:
             return JSONResponse(
                 status_code=403,

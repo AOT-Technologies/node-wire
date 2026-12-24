@@ -39,6 +39,11 @@ The format is shown in the `config/tenants.example.yaml` that `nw gen-stacklok` 
   exception: it comes from `connectors.yaml` only, and `/v1` writes to it return `400`.
 - A store write takes effect on the next `get()`, because the cached instance for that config is
   dropped at once.
+- **Saved secrets only go where they were entered for.** A `/v1` write that changes an address
+  (under `config`, `auth`, `auth_schemes` or `base_url`) of a config with saved secrets must send
+  all of them again, whether it is a `PUT` or a `POST` of an existing name. `POST /v1/config/init`
+  carries no secrets, so it can't move such a config, or drop it (delete it first). Names that
+  would share secrets are refused: see [Tenant secrets](#tenant-secrets).
 
 ## Disabling a tenant
 
@@ -108,7 +113,7 @@ Point `NW_API_KEYS_FILE` at a JSON array. It is used by REST, gRPC and MCP, and 
 startup (restart to change it):
 
 ```json
-[{"key_id": "acme-prod", "hash": "scrypt$<64 hex>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
+[{"key_id": "acme-prod", "hash": "scrypt$<64 hex>", "prefix": "<first 8 characters>", "tenant": "acme", "scopes": ["mcp:acme.read"]}]
 ```
 
 Only the hash is stored. Generate the key with `openssl rand -hex 32` and hash it with the runtime's
@@ -119,8 +124,15 @@ printf '%s\n' "$KEY" | uv run python -c \
   "from node_wire_runtime.caller_identity import hash_api_key; print(hash_api_key(input()))"
 ```
 
-The server remembers the hash of each recently presented token, so scrypt (about 25 ms) runs once
-per distinct key, not on every request. A key is presented like any API
+Give every entry its `prefix`, the key's first 8 characters. A token that matches no prefix is then
+refused without running scrypt, which is slow on purpose. `prefix` is optional, but **one entry
+without it** means any token could be that key, so every unknown token is hashed. Hashing never
+blocks other requests, and at most 8 keys are checked at a time: past that, an unknown key gets
+`503` (REST, MCP) or `RESOURCE_EXHAUSTED` (gRPC) and can retry. During a flood that can include a
+real key the server hasn't accepted since it started; accepted keys and JWTs are not affected.
+
+The server remembers the hash of each accepted key, so scrypt runs once per key, not on every
+request. A key is presented like any API
 key (`Authorization: Bearer` or `X-API-Key`) and its `scopes` apply to it alone;
 `NW_*_API_KEY_SCOPES` apply only to the shared key.
 
@@ -128,7 +140,7 @@ The file is validated when the server starts, and a bad entry fails startup nami
 the hash is never printed). Each entry needs a non-blank `key_id`, `hash` and `tenant`; `hash` must
 be `scrypt$` followed by 64 hex characters (a plain SHA-256 hash from an older release fails
 startup: hash the key again); `scopes`, if present, must be a list of strings; `tenant` cannot be
-`__default__`; and no two entries may share a `hash` or a `key_id`. A blank tenant is refused
+`__default__`; `prefix`, if present, must be exactly 8 characters with no spaces; and no two entries may share a `hash` or a `key_id`. A blank tenant is refused
 because it would make a tenant-less key, which can pick any tenant by header when
 `NW_TRUSTED_TENANT_HEADER=true`.
 To rotate, add a second entry for the same tenant, then remove the old one.
@@ -153,16 +165,25 @@ without running the action. Nested `call_action` calls inherit the pin.
 
 ## Tenant secrets
 
-A named tenant's secret is looked up under one scoped key:
+A named tenant's secret belongs to one exact tenant, connector, config and key. In environment
+variables and cloud backends it has one scoped name:
 
 - `NW_{TENANT}_{CONNECTOR}_{KEY}` for the default config;
 - `NW_{TENANT}_{CONNECTOR}_{CONFIG}_{KEY}` for a named config (one credential vault per named config).
 
-The value comes from the config's `secrets:` block in `tenants.yaml` (loaded into an in-memory
-overlay that is checked first), then from the environment. Non-alphanumeric characters become `_`
+A value saved through `/v1` or the config's `secrets:` block in `tenants.yaml` is loaded into an
+in-memory overlay, looked up first by those exact ids. Otherwise the scoped name is read from the
+environment or the secret backend. Non-alphanumeric characters become `_`
 and the name is upper-cased: config `test-drive` for tenant
 `acme` on Google Drive reads `NW_ACME_GOOGLE_DRIVE_TEST_DRIVE_SA_JSON`. A missing secret fails
 with `tenant secret not found: <tenant>/<connector>/...`.
+
+The scoped name is not unique: tenant `acme` with config `smtp_default` and tenant `acme_smtp`
+with config `default` spell the same one, as do `acme-eu` and `acme_eu`, or `acme` and `Acme`. So:
+
+- `/v1` refuses (`409`) a new config or secret name that spells the same names as one in any tenant.
+- Where two configs already do, or the secrets were saved for another one, neither reads that
+  name from the environment or the backend. Save those secrets through `/v1`, or rename one.
 
 ### Where tenant secrets are stored
 

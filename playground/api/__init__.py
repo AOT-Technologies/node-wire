@@ -56,7 +56,7 @@ def mount(
     )
     from playground.api.builds import BuildService
     from playground.api.chat import ChatService
-    from playground.api.guard import SameOriginMiddleware
+    from playground.api.guard import LocalHostMiddleware, SameOriginMiddleware
     from playground.api.state import Playground
     from playground.api.static import PlaygroundStatic
 
@@ -91,6 +91,9 @@ def mount(
 
         auth.install(app, pg.db, prefix=API_PREFIX, mode_getter=mode.mode, status_getter=key_status)
     else:
+        # The whole server, not just the playground: /v1 and the connector routes run without
+        # auth here. Deployed mode doesn't need it: the session cookie is tied to its own host.
+        app.add_middleware(LocalHostMiddleware)
         auth.install_me(app, prefix=API_PREFIX, mode_getter=mode.mode)
     app.mount("/playground", PlaygroundStatic(DIST_DIR), name="playground")
     return pg

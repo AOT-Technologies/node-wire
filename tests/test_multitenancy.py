@@ -763,20 +763,145 @@ def test_hash_api_key_is_scrypt_and_stable() -> None:
     assert first == hash_api_key("k-123") != hash_api_key("k-124")
 
 
-def test_a_repeated_token_is_hashed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """scrypt runs once per distinct token: every bearer token passes the registry check first."""
+@pytest.fixture
+def key_hashes(monkeypatch: pytest.MonkeyPatch):
+    """Tokens hashed so far, starting with no remembered key."""
     from node_wire_runtime import caller_identity
 
-    _write_registry(tmp_path, monkeypatch, ("acme-prod", "acme-secret", "acme"))
-    caller_identity._presented_key_hash.cache_clear()
+    monkeypatch.setattr(caller_identity, "_accepted_key_hashes", {})
     calls: list[str] = []
     real = caller_identity.hash_api_key
     monkeypatch.setattr(caller_identity, "hash_api_key", lambda k: calls.append(k) or real(k))
-    for _ in range(3):
+    return calls
+
+
+def _prefixed_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, secret: str) -> None:
+    entry = {**_GOOD_ENTRY, "hash": hash_api_key(secret), "prefix": secret[:8]}
+    _registry_file(tmp_path, monkeypatch, [entry])
+
+
+def test_only_accepted_keys_are_remembered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key_hashes: list[str]
+):
+    _write_registry(tmp_path, monkeypatch, ("acme-prod", "acme-secret", "acme"))
+    key_hashes.clear()
+    for _ in range(2):
         assert api_key_registry_claims("acme-secret") is not None
-        assert api_key_registry_claims("a.jwt.token") is None
-    assert calls == ["acme-secret", "a.jwt.token"]
-    caller_identity._presented_key_hash.cache_clear()
+        assert api_key_registry_claims("junk") is None
+    assert key_hashes == ["acme-secret", "junk", "junk"]
+
+
+def test_a_token_with_no_registered_prefix_is_never_hashed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key_hashes: list[str]
+):
+    _prefixed_registry(tmp_path, monkeypatch, "0123456789abcdef")
+    key_hashes.clear()
+    assert api_key_registry_claims("junk") is None
+    assert key_hashes == []
+    assert api_key_registry_claims("01234567-wrong") is None
+    assert api_key_registry_claims("0123456789abcdef") is not None
+    assert key_hashes == ["01234567-wrong", "0123456789abcdef"]
+
+
+def test_one_entry_without_a_prefix_keeps_working(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    entries = [
+        {**_GOOD_ENTRY, "prefix": "abcdefgh"},
+        {"key_id": "old", "hash": hash_api_key("old-key"), "tenant": "beta"},
+    ]
+    _registry_file(tmp_path, monkeypatch, entries)
+    claims = api_key_registry_claims("old-key")
+    assert claims is not None and claims["tenant_id"] == "beta"
+
+
+@pytest.mark.parametrize("prefix", ["", "short", "way-too-long", "has spac", 12345678])
+def test_registry_rejects_a_bad_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: object
+):
+    _registry_file(tmp_path, monkeypatch, [{**_GOOD_ENTRY, "prefix": prefix}])
+    with pytest.raises(ValueError, match="first 8 characters"):
+        load_api_key_registry()
+
+
+@pytest.mark.parametrize("verify", [verify_rest_token_and_identity, verify_grpc_token_and_identity])
+def test_a_jwt_is_accepted_without_hashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key_hashes: list[str], verify
+):
+    from tests.jwt_test_helpers import mint_test_jwt
+
+    _write_registry(tmp_path, monkeypatch, ("dotted", "a.registry.key", "acme"))
+    key_hashes.clear()
+    ok, ident = verify(mint_test_jwt({"sub": "svc"}, "jwt-key"), api_key=None, jwt_secret="jwt-key")
+    assert ok and ident is not None and ident.auth_type == "jwt"
+    assert key_hashes == []
+    ok, ident = verify("a.registry.key", api_key=None, jwt_secret="jwt-key")
+    assert ok and ident is not None and ident.tenant_id == "acme"
+
+
+def test_a_shared_key_in_the_registry_stays_bound_to_its_tenant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key_hashes: list[str]
+):
+    _write_registry(tmp_path, monkeypatch, ("acme-prod", "both", "acme"))
+    ok, ident = verify_rest_token_and_identity("both", api_key="both", jwt_secret=None)
+    assert ok and ident is not None and ident.tenant_id == "acme"
+    key_hashes.clear()
+    for _ in range(2):
+        ok, ident = verify_rest_token_and_identity("shared", api_key="shared", jwt_secret=None)
+        assert ok and ident is not None and ident.tenant_id is None
+    assert key_hashes == ["shared"]
+
+
+@pytest.fixture
+def blocked_hashing(monkeypatch: pytest.MonkeyPatch):
+    """Every key hash waits until the returned event is set."""
+    import threading
+
+    from node_wire_runtime import caller_identity
+
+    release = threading.Event()
+    monkeypatch.setattr(caller_identity, "_accepted_key_hashes", {})
+    monkeypatch.setattr(
+        caller_identity, "hash_api_key", lambda _: release.wait(30) and "scrypt$" + "0" * 64
+    )
+    yield release
+    release.set()
+    for future in list(caller_identity._key_hashes_running.values()):
+        future.result(30)
+
+
+def test_rest_answers_others_while_junk_is_hashed_and_refuses_the_overflow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked_hashing
+):
+    """Driven on one event loop: a hash on the loop would hang this test."""
+    import asyncio
+
+    import httpx
+
+    from node_wire_runtime import caller_identity
+
+    monkeypatch.delenv("NW_REST_AUTH_DISABLED", raising=False)
+    monkeypatch.setenv("NW_REST_API_KEY", "shared")
+    _registry_file(tmp_path, monkeypatch, [_GOOD_ENTRY])
+    caller_identity._accepted_key_hashes["shared"] = "scrypt$" + "1" * 64
+
+    async def run() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+
+            async def call(key: str) -> httpx.Response:
+                return await client.get("/v1/nothing-here", headers={"X-API-Key": key})
+
+            limit = caller_identity._KEY_HASH_LIMIT
+            waiting = [asyncio.create_task(call(f"junk-{i}")) for i in range(limit)]
+            while len(caller_identity._key_hashes_running) < limit:
+                await asyncio.sleep(0.01)
+            assert (await call("shared")).status_code == 404  # accepted, and answered at once
+            refused = await call("one-too-many")
+            assert (refused.status_code, refused.headers["Retry-After"]) == (503, "1")
+            waiting[0].cancel()  # a client that leaves doesn't cancel the hash
+            blocked_hashing.set()
+            assert {r.status_code for r in await asyncio.gather(*waiting[1:])} == {403}
+
+    asyncio.run(asyncio.wait_for(run(), 60))
 
 
 def test_registry_normalises_a_valid_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

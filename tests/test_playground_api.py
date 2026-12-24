@@ -21,7 +21,7 @@ sys.path.insert(0, str(REPO))
 
 import bindings.rest_api.app as rest_app  # noqa: E402
 from playground.api import data as data_mod  # noqa: E402
-from playground.api.guard import origin_allowed  # noqa: E402
+from playground.api.guard import host_allowed, origin_allowed  # noqa: E402
 
 H = {"X-Tenant-ID": "acme"}
 
@@ -150,6 +150,38 @@ def test_same_origin_guard_rules() -> None:
     assert not origin_allowed("POST", {"origin": "https://evil.example"}, host)
     assert not origin_allowed("DELETE", {"sec-fetch-site": "cross-site"}, host)
     assert not origin_allowed("POST", {"origin": "null"}, host)
+
+
+def test_host_guard_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NW_PLAYGROUND_ALLOWED_HOSTS")
+    for host in ("localhost", "LOCALHOST:8000", "127.0.0.1:5173", "[::1]:8000", "192.168.1.5:8000"):
+        assert host_allowed(host), host
+    for host in ("evil.example:8000", "localhost.evil.example", "127.0.0.1.evil.example", "", "[x"):
+        assert not host_allowed(host), host
+    monkeypatch.setenv("NW_PLAYGROUND_ALLOWED_HOSTS", "devbox.local, Other")
+    assert host_allowed("devbox.local:8000") and host_allowed("other")
+    assert not host_allowed("evil.example") and not host_allowed("")
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/playground/api/connectors"),
+        ("POST", "/playground/api/builds"),
+        ("GET", "/playground/"),
+        ("GET", "/v1/tenants"),
+        ("POST", "/connectors/smtp/ping"),
+    ],
+)
+def test_a_rebound_host_name_is_refused_everywhere(
+    client: TestClient, method: str, path: str
+) -> None:
+    host = "rebind.evil.example:8000"
+    headers = {"Host": host, "Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"}
+    # Naming a good host elsewhere doesn't help: the page's script controls these headers.
+    r = client.request(method, path, headers={**headers, "X-Forwarded-Host": "localhost"})
+    assert r.status_code == 403
+    assert r.json()["error_code"] == "PLAYGROUND_ORIGIN_REJECTED"
 
 
 def test_cross_site_writes_are_refused(client: TestClient) -> None:

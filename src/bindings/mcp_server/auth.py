@@ -10,17 +10,18 @@ import logging
 from pathlib import Path
 from typing import Any, Mapping
 
-import jwt
 from dotenv import load_dotenv
 
 from node_wire_runtime.caller_identity import (
+    AuthBusyError,
     CallerIdentity,
+    _jwt_claims,
     api_key_matches,
     api_key_registry_claims,
     api_key_registry_configured,
     build_caller_identity,
-    decode_binding_jwt,
     parse_api_key_scopes_from_env,
+    registry_key_digest,
 )
 from node_wire_runtime.auth.base import reset_upstream_bearer, set_upstream_bearer
 
@@ -64,6 +65,11 @@ class McpAuthError(PermissionError):
         if self.www_authenticate:
             payload["www_authenticate"] = self.www_authenticate
         return payload
+
+
+class McpAuthBusyError(McpAuthError):
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail, status_code=503, error_code="MCP_AUTH_BUSY")
 
 
 class McpAuthRequiredError(McpAuthError):
@@ -212,25 +218,38 @@ def extract_token(
     return _get_meta_value(meta, ("x-api-key", "X-API-Key", "api_key", "apiKey", "token"))
 
 
-def verify_mcp_token(token: str) -> tuple[dict[str, Any], str]:
+async def mcp_key_digest(headers: Mapping[str, Any]) -> str | None:
+    """``key_digest`` for :func:`authenticate_mcp_request`, worked out off the event loop."""
+    token = extract_token(headers=headers)
+    if not token or not mcp_auth_configured() or mcp_auth_disabled():
+        return None
+    try:
+        return await registry_key_digest(token, os.getenv("NW_MCP_JWT_SECRET"))
+    except AuthBusyError as exc:
+        raise McpAuthBusyError(str(exc)) from exc
+
+
+def verify_mcp_token(token: str, *, key_digest: str | None = None) -> tuple[dict[str, Any], str]:
     api_key = os.getenv("NW_MCP_API_KEY")
     jwt_secret = os.getenv("NW_MCP_JWT_SECRET")
 
-    registry_claims = api_key_registry_claims(token)
+    claims = _jwt_claims(token, jwt_secret)
+    if claims is not None:
+        logger.info("MCP token verified as JWT")
+        return (claims, "jwt")
+
+    # A key in the registry stays bound to its tenant even if it is also the shared key.
+    shared = bool(api_key) and api_key_matches(token, str(api_key))
+    try:
+        registry_claims = api_key_registry_claims(token, key_digest=key_digest, remember=shared)
+    except AuthBusyError as exc:
+        raise McpAuthBusyError(str(exc)) from exc
     if registry_claims is not None:
         return (registry_claims, "api_key")
 
-    if api_key and api_key_matches(token, api_key):
+    if shared:
         scopes = list(parse_api_key_scopes_from_env("NW_MCP_API_KEY_SCOPES"))
         return ({"sub": "api-key-user", "tenant_id": None, "scopes": scopes}, "api_key")
-
-    if jwt_secret and token.count(".") == 2:
-        try:
-            claims = decode_binding_jwt(token, jwt_secret)
-            logger.info("MCP token verified as JWT")
-            return (claims, "jwt")
-        except jwt.PyJWTError as exc:
-            raise McpAuthInvalidError() from exc
 
     raise McpAuthInvalidError()
 
@@ -246,6 +265,7 @@ def authenticate_mcp_request(
     meta: Mapping[str, Any] | None = None,
     upstream_passthrough: bool = False,
     upstream_granted_scopes: tuple[str, ...] = (),
+    key_digest: str | None = None,
 ) -> CallerIdentity | None:
     if upstream_passthrough:
         token = extract_token(headers=headers, meta=meta)
@@ -294,7 +314,7 @@ def authenticate_mcp_request(
     if not token:
         raise McpAuthRequiredError()
 
-    claims, auth_type = verify_mcp_token(token)
+    claims, auth_type = verify_mcp_token(token, key_digest=key_digest)
     identity = build_caller_identity(claims, auth_type)
     logger.info(
         "MCP auth accepted",

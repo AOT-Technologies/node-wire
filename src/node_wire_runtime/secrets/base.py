@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 from abc import ABC, abstractmethod
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 
 class SecretNotFoundError(KeyError):
@@ -122,8 +122,9 @@ def tenant_scoped_secret_key(
 class OverlaySecretProvider(SecretProvider):
     """In-memory secret map checked before env (tenant credentials overlay).
 
-    Keys match :func:`tenant_scoped_secret_key` (
-    ``NW_{TENANT}_{CONNECTOR}_{KEY}`` or ``NW_{TENANT}_{CONNECTOR}_{CONFIG}_{KEY}``).
+    Tenant secrets are kept by their exact ``(tenant, connector, config, key)``
+    (:meth:`set_scoped`): the flat :func:`tenant_scoped_secret_key` name is not unique
+    (``acme-eu`` and ``acme_eu`` spell the same one). :meth:`set_secret` keeps plain names.
     Process-wide singleton via :meth:`instance`.
     """
 
@@ -131,12 +132,78 @@ class OverlaySecretProvider(SecretProvider):
 
     def __init__(self) -> None:
         self._data: dict[str, str] = {}
+        self._scoped: dict[tuple[str, str, str, str], str] = {}
+        # flat name -> the exact entries that spell it
+        self._by_name: dict[str, set[tuple[str, str, str, str]]] = {}
 
     @classmethod
     def instance(cls) -> "OverlaySecretProvider":
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance
+
+    @staticmethod
+    def _entry(
+        tenant_id: str, connector_id: str, logical_key: str, config_name: str | None
+    ) -> tuple[str, str, str, str]:
+        return (
+            tenant_id,
+            connector_id,
+            (config_name or "").strip(),
+            _sanitize_secret_segment(logical_key),
+        )
+
+    @staticmethod
+    def _flat(entry: tuple[str, str, str, str]) -> str:
+        tenant_id, connector_id, config_name, logical_key = entry
+        return tenant_scoped_secret_key(
+            tenant_id, connector_id, logical_key, config_name=config_name
+        )
+
+    def set_scoped(
+        self,
+        tenant_id: str,
+        connector_id: str,
+        logical_key: str,
+        value: str,
+        *,
+        config_name: str | None = None,
+    ) -> None:
+        entry = self._entry(tenant_id, connector_id, logical_key, config_name)
+        self._scoped[entry] = str(value)
+        self._by_name.setdefault(self._flat(entry), set()).add(entry)
+
+    def get_scoped(
+        self,
+        tenant_id: str,
+        connector_id: str,
+        logical_key: str,
+        *,
+        config_name: str | None = None,
+    ) -> str | None:
+        return self._scoped.get(self._entry(tenant_id, connector_id, logical_key, config_name))
+
+    def unset_scoped(
+        self, tenant_id: str, connector_id: str, *, config_name: str | None = None
+    ) -> None:
+        """Drop one config's secrets, or all of a connector's when ``config_name`` is None."""
+        for entry in list(self._scoped):
+            if entry[:2] != (tenant_id, connector_id):
+                continue
+            if config_name is None or entry[2] == config_name.strip():
+                del self._scoped[entry]
+                self._by_name[self._flat(entry)].discard(entry)
+
+    def replace_scoped(self, entries: Mapping[tuple[str, str, str, str], str]) -> None:
+        """Replace everything with ``{(tenant, connector, config, key): value}``."""
+        fresh = OverlaySecretProvider()
+        for (tenant_id, connector_id, config_name, logical_key), value in entries.items():
+            fresh.set_scoped(tenant_id, connector_id, logical_key, value, config_name=config_name)
+        self._data, self._scoped, self._by_name = fresh._data, fresh._scoped, fresh._by_name
+
+    def claimed_elsewhere(self, name: str, scope: tuple[str, str, str]) -> bool:
+        """True when a saved secret of another (tenant, connector, config) spells ``name``."""
+        return any(entry[:3] != scope for entry in tuple(self._by_name.get(name, ())))
 
     def get_secret(self, key: str) -> str:
         val = self._data.get(key)
@@ -145,6 +212,10 @@ class OverlaySecretProvider(SecretProvider):
         val = self._data.get(key.upper())
         if val is not None:
             return val
+        # By flat name, only when one scope spells it.
+        entries = tuple(self._by_name.get(key) or self._by_name.get(key.upper()) or ())
+        if len(entries) == 1:
+            return self._scoped[entries[0]]
         raise SecretNotFoundError(key)
 
     def set_secret(self, key: str, value: str) -> None:
@@ -161,12 +232,17 @@ class OverlaySecretProvider(SecretProvider):
 
     def clear(self) -> None:
         self._data.clear()
+        self._scoped.clear()
+        self._by_name.clear()
 
     def replace_all(self, mapping: dict[str, str]) -> None:
+        self.clear()
         self._data = {str(k): str(v) for k, v in mapping.items()}
 
     def export(self) -> dict[str, str]:
-        return dict(self._data)
+        """Flat view, for inspection (tenant secrets sharing a name collapse into one)."""
+        scoped = {self._flat(e): v for e, v in list(self._scoped.items())}
+        return {**scoped, **self._data}
 
     def logical_keys_for(
         self,
@@ -185,7 +261,7 @@ class OverlaySecretProvider(SecretProvider):
             parts.append(_sanitize_secret_segment(str(config_name).strip()))
         prefix = "_".join(parts) + "_"
         out: list[str] = []
-        for full in self._data:
+        for full in self.export():
             if not full.startswith(prefix):
                 continue
             logical = full[len(prefix) :]
@@ -212,8 +288,11 @@ class TenantSecretProvider(SecretProvider):
         connector_id: str,
         *,
         config_name: str | None = None,
+        name_is_shared: Callable[[str, str], bool] | None = None,
     ) -> None:
         self._inner = inner
+        # (flat name, logical key) -> does another config spell it too?
+        self._name_is_shared = name_is_shared
         self._tenant_id = tenant_id
         self._connector_id = connector_id
         self._config_name = (config_name or "").strip() or None
@@ -231,13 +310,28 @@ class TenantSecretProvider(SecretProvider):
         )
 
     def get_secret(self, key: str) -> str:
+        overlay = OverlaySecretProvider.instance()
+        saved = overlay.get_scoped(
+            self._tenant_id, self._connector_id, key, config_name=self._config_name
+        )
+        if saved is not None:
+            return saved
         scoped = self._scoped_key(key)
+        scope = f"{self._tenant_id}/{self._connector_id}"
+        if self._config_name:
+            scope = f"{scope}/{self._config_name}"
+        # Env and cloud backends only know the flat name: never read one that two configs spell.
+        mine = (self._tenant_id, self._connector_id, self._config_name or "")
+        if overlay.claimed_elsewhere(scoped, mine) or (
+            self._name_is_shared is not None and self._name_is_shared(scoped, key)
+        ):
+            raise TenantSecretNotFoundError(
+                f"tenant secret not found: {scope}/{key}. The name {scoped!r} also belongs to "
+                "another config, so it isn't read; save this secret through the API instead"
+            )
         try:
             return self._inner.get_secret(scoped)
         except SecretNotFoundError as exc:
-            scope = f"{self._tenant_id}/{self._connector_id}"
-            if self._config_name:
-                scope = f"{scope}/{self._config_name}"
             raise TenantSecretNotFoundError(
                 f"tenant secret not found: {scope}/{key} (resolved key {scoped!r})"
             ) from exc

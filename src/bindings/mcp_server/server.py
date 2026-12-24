@@ -22,6 +22,7 @@ from bindings.mcp_server.tool_search import Bm25Index
 from bindings.mcp_server.auth import (
     McpAuthError,
     authenticate_mcp_request,
+    mcp_key_digest,
     reset_upstream_passthrough_context,
     log_effective_mcp_auth_state,
 )
@@ -1929,6 +1930,9 @@ class McpServer:
                         headers=request.headers,
                         upstream_passthrough=upstream_passthrough,
                         upstream_granted_scopes=upstream_granted_scopes,
+                        key_digest=(
+                            None if upstream_passthrough else await mcp_key_digest(request.headers)
+                        ),
                     )
                 except McpAuthError as exc:
                     headers: Dict[str, str] = {}

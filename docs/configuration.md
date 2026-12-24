@@ -144,7 +144,7 @@ The following variables control tenant resolution:
 | `NW_ALLOW_LOCAL_SECRET_FILE` | `true` enables the encrypted local secret file (development). Without a secret store, `/v1` secret writes fail with 400. See [Tenancy](architecture/tenancy.md#where-tenant-secrets-are-stored). | `false` |
 | `NW_LOCAL_SECRET_KEY` | Fernet key that encrypts the local secret file. Required with `NW_ALLOW_LOCAL_SECRET_FILE`. | unset |
 | `NW_LOCAL_SECRET_FILE` | Absolute path of the local secret file, outside the source tree. Required with `NW_ALLOW_LOCAL_SECRET_FILE`. | unset |
-| `NW_API_KEYS_FILE` | JSON file of tenant-bound API keys `[{key_id, hash, tenant, scopes}]` (`scrypt$` hashes from `hash_api_key`), used by REST, gRPC and MCP. See [Tenancy](architecture/tenancy.md#tenant-bound-api-keys). | unset |
+| `NW_API_KEYS_FILE` | JSON file of tenant-bound API keys `[{key_id, hash, prefix, tenant, scopes}]` (`scrypt$` hashes from `hash_api_key`; `prefix` is the key's first 8 characters), used by REST, gRPC and MCP. See [Tenancy](architecture/tenancy.md#tenant-bound-api-keys). | unset |
 | `NW_TRUSTED_TENANT_HEADER` | `true` when an authenticating gateway sets the tenant header, so tenant-less credentials may use it. Required for the shared API key in multi-tenant mode unless `NW_API_KEYS_FILE` is set. | `false` |
 | `NW_TENANTS_PATH` | Path to the YAML file that persists runtime named configs + tenant secret overlays (`config/tenants.yaml` by default; gitignored). Loaded by REST, gRPC, and standalone MCP (`McpServer` / `agents.mcp_entrypoint`) at startup. | `config/tenants.yaml` |
 | `NW_MCP_ALLOWED_TENANTS` | Comma-separated tenant ids the MCP server may list or select. Empty = all tenants that have configs. | _(unset)_ |
@@ -173,6 +173,7 @@ The playground server reads these variables. The mount itself is controlled by
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `NW_PLAYGROUND_DATA_DIR` | Folder for the playground's SQLite database (`playground.db`) and build job folders (`jobs/<id>/`). Delete the folder to reset the playground | `playground/.data` |
+| `NW_PLAYGROUND_ALLOWED_HOSTS` | Comma-separated extra host names a local playground's server answers to, besides `localhost` and IP addresses. Other names get `403` on every route. Not used in deployed mode | (none) |
 | `NW_PLAYGROUND_KEEP_RUNS` | Circuit runs kept per circuit. Older runs are pruned at startup and after each run | `50` |
 | `NW_PLAYGROUND_KEEP_JOB_DAYS` | Days a finished build job (row and folder) is kept | `30` |
 | `NW_PLAYGROUND_SECRETS_DIR` | Where `nw playground` keeps its encrypted local secret file (`secrets.enc`) and generated key (`secret.key`) when no secret store is configured (not used for that when `NW_SECRET_BACKEND` is not `env` or `NW_ALLOW_LOCAL_SECRET_FILE` is already set). Also holds `chat-keys.key`, the key that encrypts the API keys of AI model providers | `~/.node-wire/playground` |

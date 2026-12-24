@@ -24,7 +24,9 @@ from typing import Any, Callable
 import grpc
 
 from node_wire_runtime.caller_identity import (
+    AuthBusyError,
     CallerIdentity,
+    _needs_key_hash,
     api_key_registry_configured,
     verify_bearer_token_and_identity,
 )
@@ -97,6 +99,43 @@ def _wrap_unary_handler(
     )
 
 
+def _verify_in_worker(
+    handler: grpc.RpcMethodHandler,
+    verify: Callable[[], CallerIdentity | tuple[grpc.StatusCode, str]],
+) -> grpc.RpcMethodHandler:
+    """Check the token on the RPC's own thread. ``intercept_service`` runs on the one thread that
+    hands out every RPC, so hashing a key there would hold them all up."""
+
+    def identity_or_abort(context: grpc.ServicerContext) -> CallerIdentity:
+        result = verify()
+        if isinstance(result, tuple):
+            context.abort(*result)  # raises
+            raise AssertionError("unreachable")
+        return result
+
+    if handler.unary_stream is not None:  # health Watch
+
+        def stream(request: Any, context: grpc.ServicerContext) -> Any:
+            identity_or_abort(context)
+            yield from handler.unary_stream(request, context)
+
+        return grpc.unary_stream_rpc_method_handler(
+            stream,
+            request_deserializer=handler.request_deserializer,
+            response_serializer=handler.response_serializer,
+        )
+
+    def unary(request: Any, context: grpc.ServicerContext) -> Any:
+        identity = identity_or_abort(context)
+        return _wrap_unary_handler(handler, identity).unary_unary(request, context)
+
+    return grpc.unary_unary_rpc_method_handler(
+        unary,
+        request_deserializer=handler.request_deserializer,
+        response_serializer=handler.response_serializer,
+    )
+
+
 class GrpcAuthInterceptor(grpc.ServerInterceptor):
     def intercept_service(
         self,
@@ -127,13 +166,30 @@ class GrpcAuthInterceptor(grpc.ServerInterceptor):
         if not token:
             return _abort_with_status(grpc.StatusCode.UNAUTHENTICATED, "Authentication required")
 
-        ok, identity = verify_grpc_token_and_identity(
-            token,
-            api_key=api_key,
-            jwt_secret=jwt_secret,
-        )
-        if not ok or identity is None:
-            return _abort_with_status(grpc.StatusCode.UNAUTHENTICATED, "Invalid API key or token")
+        def verify() -> CallerIdentity | tuple[grpc.StatusCode, str]:
+            try:
+                ok, identity = verify_grpc_token_and_identity(
+                    token, api_key=api_key, jwt_secret=jwt_secret
+                )
+            except AuthBusyError as exc:
+                return grpc.StatusCode.RESOURCE_EXHAUSTED, str(exc)
+            if not ok or identity is None:
+                return grpc.StatusCode.UNAUTHENTICATED, "Invalid API key or token"
+            return identity
+
+        if _needs_key_hash(token):
+            handler = continuation(handler_call_details)
+            # The service has no client-streaming methods: an unknown one is refused unchecked.
+            if handler is None or handler.request_streaming:
+                return _abort_with_status(
+                    grpc.StatusCode.UNAUTHENTICATED, "Invalid API key or token"
+                )
+            return _verify_in_worker(handler, verify)
+
+        result = verify()
+        if isinstance(result, tuple):
+            return _abort_with_status(*result)
+        identity = result
 
         handler = continuation(handler_call_details)
         if handler is None:

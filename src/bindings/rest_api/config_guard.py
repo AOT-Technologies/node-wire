@@ -9,8 +9,8 @@ URL…) while keeping the config's saved secrets would let anyone who may edit c
 read secrets, point the connector at their own server and receive those secrets on the next call.
 So such an update must supply every saved secret again (``secrets`` in the body).
 
-"Where it connects" is any value under ``config`` or ``auth`` whose key names an address (url,
-uri, host, endpoint, server, domain, origin, base, instance) or whose value is an http(s)/ws(s)
+"Where it connects" is any value under ``config``, ``auth``, ``auth_schemes`` or a top-level
+``base_url`` whose key names an address (url, uri, host, endpoint, server, domain, origin, base, instance) or whose value is an http(s)/ws(s)
 URL, except identifiers that are written as URLs (scopes, schemas, issuers, audiences, links).
 Nested objects and lists are followed.
 """
@@ -30,7 +30,7 @@ NOT_ADDRESS_KEY = re.compile(
     r"(scope|schema|namespace|issuer|audience|homepage|docs?$|documentation|logo|icon)",
     re.IGNORECASE,
 )
-BLOCKS = ("config", "auth")
+BLOCKS = ("config", "auth", "auth_schemes", "base_url")
 
 
 def _walk(value: Any, path: str, key: str, out: Dict[str, str]) -> None:

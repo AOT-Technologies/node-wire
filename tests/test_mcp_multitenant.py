@@ -556,6 +556,21 @@ def test_streamable_http_registry_key_cannot_cross_tenants(
     assert _post_mcp(key).status_code == 200  # the key itself carries the tenant
 
 
+def test_streamable_http_refuses_when_too_many_keys_are_being_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from node_wire_runtime import caller_identity
+
+    _registry_key(monkeypatch, tmp_path)
+
+    def busy(_: str):
+        raise caller_identity.AuthBusyError("busy")
+
+    monkeypatch.setattr(caller_identity, "_start_key_hash", busy)
+    response = _post_mcp({"X-API-Key": "unknown"})
+    assert (response.status_code, response.json()["error_code"]) == (503, "MCP_AUTH_BUSY")
+
+
 def test_tool_tenant_arg_cannot_leave_the_request_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NW_MULTITENANCY_ENABLED", "true")
     server = McpServer(connector_ids=["http_generic"])

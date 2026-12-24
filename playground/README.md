@@ -55,6 +55,11 @@ REST auth is configured (`NW_REST_API_KEY` or `NW_REST_JWT_SECRET`), because the
 API has no auth. With `--allow-with-auth` it starts, and `/playground/*` is public on that server;
 the other routes keep their auth.
 
+A local playground's server answers only when it is opened as `localhost`, `127.0.0.1` or another IP
+address. Any other host name gets `403`, on every route, so a website can't point its own name at your
+machine and use the playground (DNS rebinding). To open it under another name, for example through a
+port-forwarding URL, list the name in `NW_PLAYGROUND_ALLOWED_HOSTS`.
+
 `uv run node-wire` with `NW_REST_PLAYGROUND_ENABLED=true` also mounts the playground (for example in
 Docker from a checkout). The same auth rule applies, with `NW_REST_PLAYGROUND_ALLOW_WITH_AUTH=true`
 as the override. The frontend must already be built.

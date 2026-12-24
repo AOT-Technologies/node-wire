@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Iterable
 
 import os
 import sys
@@ -27,6 +27,7 @@ from node_wire_runtime.connector_registry import auto_register
 from node_wire_runtime.manifest import build_manifest
 from node_wire_runtime import ConnectorResponse
 from node_wire_runtime.errors import ErrorCode, NodeWireError, http_status, reject
+from node_wire_runtime.secrets.base import tenant_scoped_secret_key
 from node_wire_runtime.exposure import ActionExposure
 from node_wire_runtime.config_store import (
     DEFAULT_TENANT,
@@ -210,6 +211,36 @@ def _persist_tenants(factory_dep: ConnectorFactory) -> None:
     save_tenants(factory_dep.store)
 
 
+def _saved_docs(factory_dep: ConnectorFactory, tenant_id: str, cid: str) -> Dict[str, Any]:
+    """Stored documents by name. Not ``resolve``: it refuses a disabled tenant, which is still
+    editable."""
+    docs = factory_dep.store.export_all().get(tenant_id, {}).get(cid, [])
+    return {d["name"]: d for d in docs}
+
+
+def _guard_new_name(
+    factory_dep: ConnectorFactory,
+    tenant_id: str,
+    cid: str,
+    name: str,
+    planned: Iterable[tuple[str, str, str]] = (),
+) -> None:
+    """Refuse a new config or secret name that spells the same environment variables as another
+    one, in any tenant (``acme``/``smtp_default`` and ``acme_smtp``/``default``)."""
+    from node_wire_runtime.tenant_persistence import list_secret_scopes
+
+    def spelled(scope: tuple[str, str, str]) -> str:
+        return tenant_scoped_secret_key(scope[0], scope[1], "", config_name=scope[2])
+
+    mine = (tenant_id, cid, name)
+    others = {*factory_dep.store.scopes(), *list_secret_scopes(), *planned}
+    if any(o != mine and o[0] != DEFAULT_TENANT and spelled(o) == spelled(mine) for o in others):
+        # Says nothing about the other one: it may belong to another tenant.
+        raise ConfigNameConflictError(
+            f"config name {name!r} is not available: its secret names are already in use"
+        )
+
+
 def _guard_address_change(
     factory_dep: ConnectorFactory,
     tenant_id: str,
@@ -224,9 +255,8 @@ def _guard_address_change(
 
     from bindings.rest_api import config_guard
 
-    try:
-        current = factory_dep.store.resolve(tenant_id, cid, name).raw
-    except Exception:  # noqa: BLE001 - absent: the update itself reports it
+    current = _saved_docs(factory_dep, tenant_id, cid).get(name)
+    if current is None:
         return
     changed = config_guard.changed_addresses(current, body)
     missing = config_guard.secrets_to_resupply(
@@ -237,10 +267,49 @@ def _guard_address_change(
             NodeWireError(
                 ErrorCode.VALIDATION_ERROR,
                 config_guard.message(changed, len(missing)),
-                details=config_guard.details(changed, missing),
+                details={**config_guard.details(changed, missing), "config": f"{cid}/{name}"},
             ),
             400,
         )
+
+
+def _guard_bulk_replace(factory_dep: ConnectorFactory, tenant_id: str, connectors: Any) -> None:
+    """Bulk init carries no secrets, so it may not move or drop a config that has saved ones
+    (a dropped config's secrets stay behind for whoever re-creates its name)."""
+    from node_wire_runtime.tenant_persistence import list_secret_scopes
+
+    if not isinstance(connectors, dict):
+        return  # the store rejects the payload
+    planned = {
+        (tenant_id, cid, d["name"])
+        for cid, docs in connectors.items()
+        if isinstance(docs, list)
+        for d in docs
+        if isinstance(d, dict) and isinstance(d.get("name"), str)
+    }
+    for cid in set(factory_dep.store.export_all().get(tenant_id, {})) | set(connectors):
+        old = _saved_docs(factory_dep, tenant_id, cid)
+        docs = connectors.get(cid, [])
+        if not isinstance(docs, list):
+            continue  # the store rejects the payload
+        new = {d["name"]: d for d in docs if isinstance(d, dict) and isinstance(d.get("name"), str)}
+        saved = {n for t, c, n in list_secret_scopes() if (t, c) == (tenant_id, cid)}
+        dropped = sorted(n for n in old if n not in new and n.strip() in saved)
+        if dropped:
+            raise Rejected(
+                NodeWireError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Init would drop configs that have saved secrets. Delete them first "
+                    "(DELETE /v1/connectors/{connector}/configs/{name}).",
+                    details={"configs_with_secrets": [f"{cid}/{n}" for n in dropped]},
+                ),
+                400,
+            )
+        for name, doc in new.items():
+            if name in old:
+                _guard_address_change(factory_dep, tenant_id, cid, name, doc, None)
+            else:
+                _guard_new_name(factory_dep, tenant_id, cid, name, planned)
 
 
 def _pop_secrets(doc: Dict[str, Any]) -> Dict[str, str] | None:
@@ -463,7 +532,16 @@ async def config_init(
                 403,
             )
         try:
-            factory_dep.store.init(_init_payload_keeping_default(factory_dep.store, payload))
+
+            def _replace_all() -> None:
+                full = _init_payload_keeping_default(factory_dep.store, payload)
+                if isinstance(full, dict):
+                    for tid in set(factory_dep.store.export_all()) | set(full):
+                        if tid != DEFAULT_TENANT:
+                            _guard_bulk_replace(factory_dep, tid, full.get(tid, {}))
+                factory_dep.store.init(full)
+
+            await asyncio.to_thread(_replace_all)
             await asyncio.to_thread(_persist_tenants, factory_dep)
         except Exception as exc:  # noqa: BLE001
             raise _map_config_error(exc)
@@ -474,7 +552,12 @@ async def config_init(
     _authorize(request, SCOPE_CONFIG_WRITE, tenant_id=tenant_id)
     try:
         _reject_default_tenant_write(tenant_id)
-        factory_dep.store.replace_tenant(tenant_id, payload)
+
+        def _replace_tenant() -> None:
+            _guard_bulk_replace(factory_dep, tenant_id, payload)
+            factory_dep.store.replace_tenant(tenant_id, payload)
+
+        await asyncio.to_thread(_replace_tenant)
         await asyncio.to_thread(_persist_tenants, factory_dep)
     except Exception as exc:  # noqa: BLE001
         raise _map_config_error(exc)
@@ -536,7 +619,7 @@ async def secrets_upsert(
     payload: Dict[str, Any],
     factory_dep: ConnectorFactory = Depends(get_factory),
 ) -> JSONResponse:
-    from node_wire_runtime.tenant_persistence import upsert_tenant_secrets
+    from node_wire_runtime.tenant_persistence import list_secret_scopes, upsert_tenant_secrets
 
     tenant_id = _config_tenant(request)
     secrets = payload.get("secrets")
@@ -554,14 +637,20 @@ async def secrets_upsert(
         )
     try:
         _reject_default_tenant_write(tenant_id)
+
         # tenant_persistence._lock is held by save_tenants during file writes; wait in a thread.
-        keys = await asyncio.to_thread(
-            upsert_tenant_secrets,
-            tenant_id,
-            cid,
-            {str(k): str(v) for k, v in secrets.items()},
-            config_name=config_name,
-        )
+        def _write() -> Any:
+            known = {*factory_dep.store.scopes(), *list_secret_scopes()}
+            if (tenant_id, cid, config_name) not in {(t, c, n.strip()) for t, c, n in known}:
+                _guard_new_name(factory_dep, tenant_id, cid, config_name)
+            return upsert_tenant_secrets(
+                tenant_id,
+                cid,
+                {str(k): str(v) for k, v in secrets.items()},
+                config_name=config_name,
+            )
+
+        keys = await asyncio.to_thread(_write)
     except ConfigStoreError as exc:
         raise _map_config_error(exc) from exc
     except ValueError as exc:
@@ -623,6 +712,13 @@ async def config_create(
         # One thread hop for the whole block: it takes tenant_persistence._lock (held by
         # save_tenants during file writes), and stays atomic relative to other requests.
         def _write() -> Any:
+            name = body.get("name")
+            if isinstance(name, str):
+                existing = _saved_docs(factory_dep, tenant_id, cid)
+                if name in existing:  # falls back to an update below: same rule as PUT
+                    _guard_address_change(factory_dep, tenant_id, cid, name, body, secrets)
+                else:
+                    _guard_new_name(factory_dep, tenant_id, cid, name)
             if secrets is not None:
                 try:
                     upsert_tenant_secrets(tenant_id, cid, secrets, config_name=config_name)

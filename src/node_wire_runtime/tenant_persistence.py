@@ -45,7 +45,7 @@ from node_wire_runtime.config_store import (
     ConfigStoreError,
     ConnectorConfigStore,
 )
-from node_wire_runtime.secrets import OverlaySecretProvider, SecretStore, tenant_scoped_secret_key
+from node_wire_runtime.secrets import OverlaySecretProvider, SecretStore
 from node_wire_runtime.secrets.base import _sanitize_secret_segment
 from node_wire_runtime.secrets.local_file import LocalEncryptedFileStore, write_private_file
 
@@ -693,12 +693,8 @@ def upsert_tenant_secrets(
         if merged:
             validate_secret_formats(connector_id, merged)
 
-        flat: Dict[str, str] = {
-            tenant_scoped_secret_key(tenant_id, connector_id, logical_key, config_name=name): value
-            for logical_key, value in merged.items()
-        }
         # Fail closed before anything is mutated: no store means no new secret is ever kept.
-        if flat and tenant_secret_store() is None:
+        if merged and tenant_secret_store() is None:
             raise SecretStoreNotConfiguredError(
                 "no secret store is configured, so tenant secrets cannot be saved. "
                 f"For development set {LOCAL_SECRET_FILE_ENABLE_ENV}=true with "
@@ -709,9 +705,8 @@ def upsert_tenant_secrets(
             _nested_secrets_mirror.setdefault(tenant_id, {}).setdefault(
                 connector_id, {}
             ).setdefault(name, {})[logical_key] = value
+            overlay.set_scoped(tenant_id, connector_id, logical_key, value, config_name=name)
 
-        if flat:
-            overlay.set_many(flat)
         return sorted(
             (_nested_secrets_mirror.get(tenant_id) or {}).get(connector_id, {}).get(name, {}).keys()
         )
@@ -823,14 +818,15 @@ def load_tenants(store: ConnectorConfigStore) -> None:
                                 connector_id, {}
                             ).setdefault(cfg, {})[str(logical)] = str(value)
                             legacy_plaintext += 1
-        flat: Dict[str, str] = {
-            tenant_scoped_secret_key(tenant_id, connector_id, logical, config_name=cfg): value
-            for tenant_id, connectors in _nested_secrets_mirror.items()
-            for connector_id, configs in connectors.items()
-            for cfg, logical_map in configs.items()
-            for logical, value in logical_map.items()
-        }
-        OverlaySecretProvider.instance().replace_all(flat)
+        OverlaySecretProvider.instance().replace_scoped(
+            {
+                (tenant_id, connector_id, cfg, logical): value
+                for tenant_id, connectors in _nested_secrets_mirror.items()
+                for connector_id, configs in connectors.items()
+                for cfg, logical_map in configs.items()
+                for logical, value in logical_map.items()
+            }
+        )
         if unresolved_refs:
             logger.warning(
                 "%d secret reference(s) in the tenants file have no value in the secret store",
@@ -870,6 +866,17 @@ def load_tenants(store: ConnectorConfigStore) -> None:
             )
 
 
+def list_secret_scopes() -> List[Tuple[str, str, str]]:
+    """Every ``(tenant, connector, config name)`` with saved secrets, config or no config."""
+    with _lock:
+        return [
+            (tenant_id, connector_id, name)
+            for tenant_id, connectors in _nested_secrets_mirror.items()
+            for connector_id, configs in connectors.items()
+            for name in configs
+        ]
+
+
 def list_secret_logical_keys(tenant_id: str, connector_id: str, config_name: str) -> List[str]:
     name = (config_name or "").strip()
     if not name:
@@ -888,45 +895,18 @@ def clear_config_secrets(tenant_id: str, connector_id: str, config_name: str) ->
     with _lock:
         cons = _nested_secrets_mirror.get(tenant_id) or {}
         configs = cons.get(connector_id) or {}
-        logical_map = configs.pop(name, {})
+        configs.pop(name, None)
         if connector_id in cons and not cons[connector_id]:
             del cons[connector_id]
         if tenant_id in _nested_secrets_mirror and not _nested_secrets_mirror[tenant_id]:
             del _nested_secrets_mirror[tenant_id]
-
-        overlay = OverlaySecretProvider.instance()
-        data = overlay.export()
-        keys_to_drop = set(logical_map.keys()) | set(
-            overlay.logical_keys_for(tenant_id, connector_id, config_name=name)
-        )
-        for logical_key in keys_to_drop:
-            data.pop(
-                tenant_scoped_secret_key(tenant_id, connector_id, logical_key, config_name=name),
-                None,
-            )
-        overlay.replace_all(data)
+        OverlaySecretProvider.instance().unset_scoped(tenant_id, connector_id, config_name=name)
 
 
 def clear_tenant_connector_secrets(tenant_id: str, connector_id: str) -> None:
     """Drop overlay + mirror secrets for all configs under one tenant/connector."""
     with _lock:
-        configs = (_nested_secrets_mirror.get(tenant_id) or {}).pop(connector_id, {})
+        (_nested_secrets_mirror.get(tenant_id) or {}).pop(connector_id, None)
         if tenant_id in _nested_secrets_mirror and not _nested_secrets_mirror[tenant_id]:
             del _nested_secrets_mirror[tenant_id]
-
-        overlay = OverlaySecretProvider.instance()
-        data = overlay.export()
-        for config_name, logical_map in configs.items():
-            for logical_key in set(logical_map.keys()) | set(
-                overlay.logical_keys_for(tenant_id, connector_id, config_name=config_name)
-            ):
-                data.pop(
-                    tenant_scoped_secret_key(
-                        tenant_id,
-                        connector_id,
-                        logical_key,
-                        config_name=config_name,
-                    ),
-                    None,
-                )
-        overlay.replace_all(data)
+        OverlaySecretProvider.instance().unset_scoped(tenant_id, connector_id)

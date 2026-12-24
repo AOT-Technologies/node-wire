@@ -6,12 +6,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import logging
 import os
 import re
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -122,14 +125,39 @@ def hash_api_key(key: str) -> str:
     return API_KEY_HASH_PREFIX + digest.hex()
 
 
-@lru_cache(maxsize=1024)
-def _presented_key_hash(token: str) -> str:
-    """``hash_api_key`` for a presented token, remembered for recent tokens.
+# scrypt costs CPU, and anyone can present a token. So: a token matching no entry's ``prefix`` is
+# never hashed; hashing has its own two threads, never the event loop or a shared pool; only a few
+# hashes may wait; and only accepted keys are remembered, so junk can't push them out.
+API_KEY_PREFIX_LEN = 8
+_KEY_HASH_WORKERS = 2
+_KEY_HASH_LIMIT = 8  # running + waiting
+_key_hash_pool = ThreadPoolExecutor(_KEY_HASH_WORKERS, thread_name_prefix="nw-key-hash")
+_key_hash_lock = threading.Lock()
+_key_hashes_running: dict[str, Future[str]] = {}
+_accepted_key_hashes: dict[str, str] = {}
 
-    Every bearer token (registry key, shared key or JWT) is checked against the registry first,
-    and scrypt costs ~25 ms of CPU: a repeat caller pays one dict lookup instead.
-    """
-    return hash_api_key(token)
+
+class AuthBusyError(RuntimeError):
+    """Too many unknown keys are being checked at once: refuse, the caller can retry."""
+
+
+def _start_key_hash(token: str) -> Future[str]:
+    """Hash ``token`` on the key-hash threads; concurrent calls with one token share the work."""
+    with _key_hash_lock:
+        running = _key_hashes_running.get(token)
+        if running is not None:
+            return running
+        if len(_key_hashes_running) >= _KEY_HASH_LIMIT:
+            raise AuthBusyError("Too many API keys are being checked; try again shortly")
+        future = _key_hash_pool.submit(hash_api_key, token)
+        _key_hashes_running[token] = future
+
+    def done(_: Future[str]) -> None:
+        with _key_hash_lock:
+            _key_hashes_running.pop(token, None)
+
+    future.add_done_callback(done)  # outside the lock: it may run right here
+    return future
 
 
 def _registry_entry(index: int, entry: Any) -> dict[str, Any]:
@@ -153,8 +181,21 @@ def _registry_entry(index: int, entry: Any) -> dict[str, Any]:
     scopes = entry.get("scopes", [])
     if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
         raise ValueError(f"{where} ({key_id!r}): 'scopes' must be a list of strings")
+    prefix = entry.get("prefix")
+    if prefix is not None and (
+        not isinstance(prefix, str) or not re.fullmatch(rf"\S{{{API_KEY_PREFIX_LEN}}}", prefix)
+    ):
+        raise ValueError(
+            f"{where} ({key_id!r}): 'prefix' must be the key's first {API_KEY_PREFIX_LEN} characters"
+        )
     digest = API_KEY_HASH_PREFIX + digest[len(API_KEY_HASH_PREFIX) :].lower()
-    return {"key_id": key_id, "hash": digest, "tenant": tenant, "scopes": scopes}
+    return {
+        "key_id": key_id,
+        "hash": digest,
+        "tenant": tenant,
+        "scopes": scopes,
+        "prefix": prefix,
+    }
 
 
 @lru_cache(maxsize=None)
@@ -177,14 +218,15 @@ def _read_api_key_registry(path: str) -> tuple[Mapping[str, Any], ...]:
 
 
 def load_api_key_registry() -> tuple[Mapping[str, Any], ...]:
-    """Tenant-bound keys from ``NW_API_KEYS_FILE``: ``[{key_id, hash, tenant, scopes}]``.
+    """Tenant-bound keys from ``NW_API_KEYS_FILE``: ``[{key_id, hash, tenant, scopes, prefix}]``.
 
     Every entry is validated here (non-blank ``key_id`` / ``hash`` / ``tenant``, a
     ``scrypt$<hex>`` ``hash``, ``scopes`` a list, no ``__default__``, no duplicates) so a typo in
     the file fails startup naming the entry, instead of becoming a tenant-less key or a
     ``KeyError`` per request.
 
-    ``hash`` is :func:`hash_api_key` of the key; the key itself is never stored. Simplified: read
+    ``hash`` is :func:`hash_api_key` of the key; the key itself is never stored. ``prefix``
+    (optional) is its first characters, so other tokens are refused without hashing. Simplified: read
     once per path and cached; changes need a restart.
     """
     return _read_api_key_registry(os.environ[API_KEYS_FILE_ENV].strip())
@@ -196,15 +238,54 @@ def _api_key_registry_index(path: str) -> Mapping[str, Mapping[str, Any]]:
     return MappingProxyType({entry["hash"]: entry for entry in _read_api_key_registry(path)})
 
 
-def api_key_registry_claims(token: str) -> dict[str, Any] | None:
-    """JWT-style claims for a registry key matching ``token``, else ``None``."""
+@lru_cache(maxsize=None)
+def _api_key_registry_prefixes(path: str) -> frozenset[str] | None:
+    """Every entry's ``prefix``, or ``None`` when one has none: any token could be that key."""
+    prefixes = [entry["prefix"] for entry in _read_api_key_registry(path)]
+    return None if None in prefixes else frozenset(prefixes)
+
+
+def _needs_key_hash(token: str) -> bool:
+    """Could ``token`` be a registry key that hasn't been accepted before?"""
+    if not api_key_registry_configured() or token in _accepted_key_hashes:
+        return False
+    prefixes = _api_key_registry_prefixes(os.environ[API_KEYS_FILE_ENV].strip())
+    return prefixes is None or token[:API_KEY_PREFIX_LEN] in prefixes
+
+
+async def registry_key_digest(token: str, jwt_secret: str | None) -> str | None:
+    """The hash an async binding passes on as ``key_digest``, worked out off the event loop.
+
+    ``None`` when checking ``token`` needs none. Raises :class:`AuthBusyError`.
+    """
+    if not _needs_key_hash(token) or _jwt_claims(token, jwt_secret) is not None:
+        return None
+    # Shielded: a caller that disconnects must not cancel the hash others are waiting for.
+    return await asyncio.shield(asyncio.wrap_future(_start_key_hash(token)))
+
+
+def api_key_registry_claims(
+    token: str, *, key_digest: str | None = None, remember: bool = False
+) -> dict[str, Any] | None:
+    """JWT-style claims for a registry key matching ``token``, else ``None``.
+
+    Without ``key_digest`` (see :func:`registry_key_digest`) an unknown key is hashed here, and
+    this thread waits. ``remember`` keeps the hash of a token that is accepted some other way.
+    """
     if not api_key_registry_configured():
         return None
-    digest = _presented_key_hash(token)
-    # One dict probe instead of scanning every key: this runs first on every authenticated
-    # request. The probe key is a scrypt hash, so its timing reveals nothing usable.
+    digest = _accepted_key_hashes.get(token) or key_digest
+    if digest is None:
+        if not _needs_key_hash(token):
+            return None
+        digest = _start_key_hash(token).result()
+    # One dict probe instead of scanning every key. The probe key is a scrypt hash, so its timing
+    # reveals nothing usable.
     entry = _api_key_registry_index(os.environ[API_KEYS_FILE_ENV].strip()).get(digest)
-    if entry is None or not hmac.compare_digest(digest, entry["hash"]):
+    found = entry is not None and hmac.compare_digest(digest, entry["hash"])
+    if found or remember:
+        _accepted_key_hashes[token] = digest
+    if entry is None or not found:
         return None
     return {
         "sub": entry["key_id"],
@@ -261,6 +342,16 @@ def decode_binding_jwt(token: str, secret: str) -> dict[str, Any]:
     )
 
 
+def _jwt_claims(token: str, secret: str | None) -> dict[str, Any] | None:
+    """Claims of a valid ingress JWT, else ``None``."""
+    if not secret or token.count(".") != 2:
+        return None
+    try:
+        return decode_binding_jwt(token, secret)
+    except jwt.PyJWTError:
+        return None
+
+
 def verify_bearer_token_and_identity(
     token: str,
     *,
@@ -268,29 +359,30 @@ def verify_bearer_token_and_identity(
     jwt_secret: str | None,
     api_key_scopes_env: str,
     api_key_auth_type: str,
+    key_digest: str | None = None,
 ) -> tuple[bool, CallerIdentity | None]:
     """
     Validate a bearer/API-key token and build caller identity.
 
     Shared by REST and gRPC bindings. API key scopes come from ``api_key_scopes_env``.
+    JWTs go first: they are cheap to check, a registry key may not be.
     """
-    registry_claims = api_key_registry_claims(token)
+    claims = _jwt_claims(token, jwt_secret)
+    if claims is not None:
+        return True, build_caller_identity(claims, auth_type="jwt")
+
+    # A key in the registry stays bound to its tenant even if it is also the shared key.
+    shared = bool(api_key) and api_key_matches(token, str(api_key))
+    registry_claims = api_key_registry_claims(token, key_digest=key_digest, remember=shared)
     if registry_claims is not None:
         return True, build_caller_identity(registry_claims, auth_type=api_key_auth_type)
 
-    if api_key and api_key_matches(token, api_key):
+    if shared:
         scopes = list(parse_api_key_scopes_from_env(api_key_scopes_env))
         ident = build_caller_identity(
             {"sub": "api-key-user", "tenant_id": None, "scopes": scopes},
             auth_type=api_key_auth_type,
         )
         return True, ident
-
-    if jwt_secret and token.count(".") == 2:
-        try:
-            claims = decode_binding_jwt(token, jwt_secret)
-        except jwt.PyJWTError:
-            return False, None
-        return True, build_caller_identity(claims, auth_type="jwt")
 
     return False, None

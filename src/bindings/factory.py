@@ -11,6 +11,7 @@ import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -37,7 +38,7 @@ from node_wire_runtime.secrets import (
     TenantSecretProvider,
     tenant_scoped_secret_key,
 )
-from node_wire_runtime.tenant_persistence import assert_secret_ref
+from node_wire_runtime.tenant_persistence import assert_secret_ref, logical_secret_names
 
 logger = logging.getLogger("bindings.factory")
 
@@ -196,16 +197,18 @@ def _make_refresh_token_rotation_callback(
     only closes the "still running, IdP rotated the token" gap, not restart-durability).
     """
     overlay = OverlaySecretProvider.instance()
-    write_key = (
-        refresh_token_secret
-        if tenant_id == DEFAULT_TENANT
-        else tenant_scoped_secret_key(
-            tenant_id, connector_id, refresh_token_secret, config_name=config_name
-        )
-    )
 
     def _persist(new_value: str) -> None:
-        overlay.set_secret(write_key, new_value)
+        if tenant_id == DEFAULT_TENANT:
+            overlay.set_secret(refresh_token_secret, new_value)
+        else:
+            overlay.set_scoped(
+                tenant_id,
+                connector_id,
+                refresh_token_secret,
+                new_value,
+                config_name=config_name,
+            )
         logger.info(
             "OAuth2AuthProvider: persisted rotated refresh token for connector=%r "
             "tenant=%r into the in-memory secret overlay (process-local; does not "
@@ -649,6 +652,10 @@ class ConnectorFactory:
                 record.tenant_id,
                 record.connector_id,
                 config_name=record.name,
+                name_is_shared=partial(
+                    self._secret_name_is_shared,
+                    (record.tenant_id, record.connector_id, record.name),
+                ),
             )
         scoped = _LogicalSecretProvider(inner, record.connector_id)
 
@@ -688,6 +695,17 @@ class ConnectorFactory:
         if issubclass(connector_cls, RestConnector) and headers:
             kwargs["headers"] = headers
         return connector_cls(**kwargs)
+
+    def _secret_name_is_shared(
+        self, mine: Tuple[str, str, str], full_name: str, logical_key: str
+    ) -> bool:
+        """Does another tenant config resolve ``full_name`` for any of its secrets?"""
+        return any(
+            tenant_scoped_secret_key(tenant_id, cid, key, config_name=name) == full_name
+            for tenant_id, cid, name in self._store.scopes()
+            if (tenant_id, cid, name) != mine and tenant_id != DEFAULT_TENANT
+            for key in {logical_key, *logical_secret_names(cid)}
+        )
 
     async def get(
         self,
