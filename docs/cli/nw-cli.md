@@ -35,6 +35,8 @@ Global options go before the command (`uv run nw -v gen-all ...`):
 | Command | What it does |
 |---------|----------------|
 | `nw gen-all` | One-shot: connector codegen → wheels → MCP host → wire |
+| `nw export` | Save one connector as a `.zip` for another node-wire |
+| `nw import` | Add a connector from such a `.zip` |
 | `nw gen-whl` | Standalone wheel build via `scripts/build-packages.sh` |
 | `nw gen-mcp` | Standalone MCP host (requires existing wheels) |
 | `nw docker-build` | `docker build` inside `nw-mcp-builder/out/<server>-mcp/` |
@@ -142,6 +144,30 @@ Revert the wire edits as in the preceding list, then delete the generated paths:
 **Wheel reuse.** Each wheel build stamps the package's `dist/` with a hash of its sources (`.nw-source-py3-none-any.sha256`). The next `gen-all` rebuilds only the packages whose sources changed or whose stamped wheels are gone, all in one `build-packages.sh` run; `--rebuild-wheels` rebuilds everything.
 
 **Tool mode.** Right after codegen (before the wheel builds), the connector's MCP tool listing is measured. Over the budget (`--max-tool-listing-kb`, default 25 KB) the progress bars pause and you are asked how the MCP host should expose its tools — the full tool list, or tool search (`nw_search_tools` + `nw_call_tool`, schemas on demand) — with an explanation of where tool search can fail. Without a terminal the full list is generated and a warning names the flags. `--tool-search` / `--full-tool-list` decide up front. The build never fails on size; the choice becomes the host's default `NW_MCP_TOOL_MODE`. Wording and logic live in nw-mcp-builder (`nw_mcp_builder/tool_listing.py`); see its README.
+
+### `nw export` and `nw import`
+
+Hand a connector to someone else who has node-wire:
+
+```bash
+uv run nw export --connector-id plaid            # writes plaid-<version>.zip
+uv run nw import plaid-1.0.0.zip                 # shows what's inside, then asks
+uv run nw import plaid-1.0.0.zip --force --yes   # replace it, no question (needed without a terminal)
+```
+
+The file holds `src/node_wire_<id>/`, `packages/connectors/<id>/` and this connector's `config/connectors.yaml` entry (which
+sign-in it uses, the *names* of its secrets, the service's address). It never holds tenant configs, secret values, exposure
+profiles, wheels or MCP hosts. A `base_url` you changed is exported as the spec's own address; `export` prints every setting it
+sends, so check that nothing there is private.
+
+`import` adds the connector's own lines to `config/connectors.yaml`, `sample.env`, `scripts/build-packages.sh` and the
+`NW_ALLOWED_CONNECTORS` line of `.env`, and leaves everything else in them alone. If anything fails, nothing is changed. Restart
+to load it, then add a config with your own secrets. All its actions are available until you narrow them with `nw expose new`.
+
+It refuses a file that was unpacked and zipped again, one that needs a package or node-wire version you don't have, and replacing
+a hand-written connector (move that one aside first).
+
+> **Importing runs the sender's code.** No check can tell whether it is harmful: only import files from people you trust.
 
 ### `nw gen-whl`
 

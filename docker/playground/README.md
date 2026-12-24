@@ -120,9 +120,14 @@ Everything the playground saves lives in `/data`: the database (circuits, chats,
 sessions, audit log), the encrypted tenant-secrets file, tenant configs and build job folders.
 Back up the volume and the master key separately.
 
-Connectors you **publish** from Build a connector or Build with AI are written into the image's
-checkout, not `/data`: they survive a restart but not a new container (an image upgrade or
-`docker compose up --force-recreate`). Rebuild them from their saved spec after an upgrade.
+Connectors you **publish** from Build a connector or Build with AI, and the ones an admin **imports**, are written into the
+image's checkout. A copy of each is kept in `/data/connectors` and put back at every start, so they survive a restart and a new
+container; **Discard** removes the copy. One that no longer fits the new image is skipped and logged. Exposure profiles
+(`expose/`) aren't kept: create them again in a new container.
+
+Importing runs the sender's code with access to every tenant's
+secrets, so only admins can, and only files from people you trust should be. Extra Python packages can't be added to the image,
+so a connector that needs one is refused.
 
 ## Exposing it to the internet
 

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 from unittest.mock import patch
 
@@ -117,6 +118,38 @@ def test_promote_rollback_when_second_rename_fails(tmp_path: Path) -> None:
     assert (dest_pkg / "kept.toml").read_text(encoding="utf-8") == "keep-pkg\n"
     assert not (root / "src" / "node_wire_pet_store.promoting").exists()
     assert not (root / "packages" / "connectors" / "pet_store.promoting").exists()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_promote_replaces_folders_that_came_with_a_container_image(
+    tmp_path: Path, fails: bool
+) -> None:
+    """overlayfs refuses to rename them (EXDEV); a later failure still puts them back."""
+    staging, root = tmp_path / "staging", tmp_path / "root"
+    _staging_tree(staging, "pet_store")
+    src, pkg = root / "src/node_wire_pet_store", root / "packages/connectors/pet_store"
+    for folder in (src, pkg):
+        folder.mkdir(parents=True)
+        (folder / "old.txt").write_text("old", encoding="utf-8")
+    real_rename = Path.rename
+
+    def overlayfs(self: Path, target: Path) -> Path:
+        if self in (src, pkg):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        if fails and self.name == "pet_store.promoting":
+            raise OSError("simulated")
+        return real_rename(self, target)
+
+    with patch.object(Path, "rename", overlayfs):
+        if fails:
+            with pytest.raises(OSError, match="simulated"):
+                promote(staging, root, "pet_store", force=True)
+        else:
+            promote(staging, root, "pet_store", force=True)
+
+    assert (src / "old.txt").exists() is fails and (pkg / "old.txt").exists() is fails
+    assert (src / "logic.py").exists() is not fails
+    assert not list(root.rglob("*.bak")) and not list(root.rglob("*.promoting"))
 
 
 def test_promote_leaves_build_caches_behind(tmp_path: Path) -> None:

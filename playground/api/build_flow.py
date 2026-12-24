@@ -11,6 +11,7 @@ A published build can run again (regenerate, re-review); Publish itself only sta
 
 CLI:  generate → expose → test → publish → done
 AI:   resources → review → build → test → publish → done
+Import (a connector someone exported):  preview → install → done
 """
 
 from __future__ import annotations
@@ -81,6 +82,11 @@ FLOWS: dict[str, dict[str, Step]] = {
         "fix": Step(_s("test"), running_stage="test", ok_stage="publish"),
         "publish": Step(
             _s("publish"), running_stage="publish", ok_stage="done", ok_status=PUBLISHED
+        ),
+    },
+    "import": {
+        "install": Step(
+            _s("preview", "install"), running_stage="install", ok_stage="done", ok_status=PUBLISHED
         ),
     },
 }

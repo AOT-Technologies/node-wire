@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export a connector and import it in another node-wire.** `nw export --connector-id <id>` and `nw import <file>`, or Export on
+  the playground's connector page and Import on its Connectors page. One `.zip` carries the connector's code, package and
+  `connectors.yaml` entry, never configs, secret values or exposure profiles. On a deployed playground both need an admin, and
+  imported connectors survive a new container.
 - **The playground offers to allow a spec host the egress allowlist refused.** A Build a connector run whose spec URL host is not in
   `NW_REST_ALLOWED_HOSTS` now shows a warning with Yes / No instead of `gen-all failed`; Yes adds the host to `.env` (and to the
   running playground) and runs the build again.
@@ -139,6 +143,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Replacing a connector that ships in the playground image works.** Replace existing in Build a connector failed in a container
+  with `Invalid cross-device link`; importing over one did too.
+- **Deployed playground: published connectors survive a restart and a new container.** They used to disappear on the next start.
+  Publish now keeps a copy in `/data/connectors`, put back at every start; Discard removes it. Publish connectors from before
+  this change once more. Exposure profiles still aren't kept.
 - **Playground circuits: switching an empty transform field to Expression leaves it empty.** It used to fill in `""` (an empty
   JSONata string), which hid the example placeholder.
 - **Playground circuits: a step's top dot is fully clickable.** The step card covered the bottom half of the dot, so only

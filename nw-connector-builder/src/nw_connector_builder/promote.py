@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import shutil
 from pathlib import Path
@@ -38,7 +39,14 @@ def _backup_if_exists(dest: Path) -> Path | None:
     backup = dest.with_name(dest.name + ".bak")
     if backup.exists():
         shutil.rmtree(backup)
-    dest.rename(backup)
+    try:
+        dest.rename(backup)
+    except OSError as exc:
+        # In a container, a folder that came with the image can't be renamed (overlayfs): copy it.
+        if exc.errno != errno.EXDEV:
+            raise
+        shutil.copytree(dest, backup, symlinks=True)
+        shutil.rmtree(dest)
     return backup
 
 
