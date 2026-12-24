@@ -47,6 +47,9 @@ def mount(
             key.source,
             store,
         )
+        from playground.api import imports
+
+        imports.restore_saved()  # before anything loads the connectors
     from playground.api import (
         routes_builds,
         routes_chat,

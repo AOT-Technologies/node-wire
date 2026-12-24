@@ -501,6 +501,14 @@ def test_compose_trusts_one_proxy_by_default() -> None:
         ("PATCH", "/playground/api/local-models/p1", True),
         ("PATCH", "/playground/api/cli/claude", True),
         ("GET", "/playground/api/local-models", False),
+        ("POST", "/playground/api/imports", True),
+        ("POST", "/playground/api/imports/build_1/install", True),
+        ("POST", "/playground/api/imports/build_1/discard", True),
+        ("GET", "/playground/api/connectors/x/export", True),
+        ("GET", "/playground/api/connectors/x/export/", True),
+        ("HEAD", "/playground/api/connectors/x/export", True),
+        ("GET", "/playground/api/connectors/x", False),
+        ("GET", "/playground/api/connectors/export", False),
         ("POST", "/playground/api/tenantsx", False),
         ("POST", "/playground/api/connectors/x/actions/a/run", False),
         ("POST", "/connectors/x/do_thing", False),
@@ -527,6 +535,13 @@ def test_only_admins_change_shared_settings(client: TestClient) -> None:
         assert dana.get("/v1/tenants").status_code == 200, "reading is fine"
         for path in ("/v1/connectors/x/configs", f"{PREFIX}/local-models", f"{PREFIX}/tenants"):
             r = dana.post(path, json={}, headers=SAME)
+            assert r.status_code == 403 and r.json()["error_code"] == "AUTH_FORBIDDEN", path
+        for method, path in (
+            ("GET", "connectors/x/export"),
+            ("POST", "imports"),
+            ("POST", "imports/build_1/discard"),
+        ):
+            r = dana.request(method, f"{PREFIX}/{path}", headers=SAME)
             assert r.status_code == 403 and r.json()["error_code"] == "AUTH_FORBIDDEN", path
     assert client.post("/v1/connectors/x/configs", json={}, headers=SAME).status_code == 200
 

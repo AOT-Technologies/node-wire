@@ -293,6 +293,14 @@ Building a connector runs four stages, in order:
    entries appear after the next restart. **Discard** removes the generated package and reverts
    only the edits that build recorded.
 
+### Export and import a connector
+
+**Export** on a connector's page saves it as one `.zip`; **Import** on the Connectors page adds one: choose the file, check what
+it holds, import, then add a config with your own secrets. What the file holds and what gets refused:
+[`nw export` and `nw import`](../docs/cli/nw-cli.md#nw-export-and-nw-import). **Undo import** puts everything back; the connector
+stays loaded until the next restart. Importing runs the sender's code, so only import files from people you trust. Deployed, both
+need an admin.
+
 ### Build with AI
 
 Claude Code drafts an OpenAPI spec from resources that aren't one (Postman collections, samples,

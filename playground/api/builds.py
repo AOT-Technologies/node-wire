@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from node_wire_runtime.log_sanitization import single_line
-from playground.api import build_flow, claude_harness
+from playground.api import build_flow, claude_harness, imports
 from playground.api.build_cmds import read_gate, read_repairs, uv_argv
 from playground.api.data import dumps, loads, new_id, now
 from playground.api.errors import (
@@ -856,11 +856,19 @@ class BuildService:
         self.pg.catalog.clear(cid)
         if self.pg.chat is not None:
             self.pg.chat.reset_tools()
+        note = "Public REST routes and /docs list it after the next restart."
+        try:
+            await asyncio.to_thread(imports.keep_published, self, job_id, cid)
+        except Exception:  # noqa: BLE001 - it is loaded and works; only the copy is missing
+            logger.exception("build %s: couldn't keep a copy", single_line(job_id))
+            note = (
+                "It couldn't be saved, so it will be gone after a restart. The server log says why."
+            )
         job = await self.load(job_id)
         job["state"]["publish"] = {
             "tenants": tenants,
             "published_at": now(),
-            "restart_note": "Public REST routes and /docs list it after the next restart.",
+            "restart_note": note,
             "profile_hint": (job["state"].get("expose") or {}).get("hint"),
         }
         # Loaded is loaded: a Cancel that arrives now can't take it back.
@@ -898,6 +906,7 @@ class BuildService:
                 "build %s: discarding while its step is still winding down", single_line(job_id)
             )
         job = await self.load(job_id)
+        await asyncio.to_thread(imports.forget, self, job_id, job["connector_id"])
         result = await asyncio.to_thread(revert, EditLog.from_dict(job["state"].get("edits")))
         # Published at some point (maybe regenerated since): it is still loaded in this server.
         was_published = bool(job["state"].get("publish"))
