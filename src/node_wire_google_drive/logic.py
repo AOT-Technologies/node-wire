@@ -15,7 +15,14 @@ from urllib.parse import quote, urlencode
 import httpx
 from pydantic import BaseModel
 
-from node_wire_runtime import RestConnector, RestResponseOutput, nw_action
+from node_wire_runtime import (
+    RestAuthError,
+    RestConnector,
+    RestRateLimited,
+    RestResponseOutput,
+    RestUnavailable,
+    nw_action,
+)
 from node_wire_runtime import rest as _rest
 from node_wire_runtime.http_safety import sanitize_url_for_log
 from node_wire_runtime.models import ErrorCategory
@@ -246,6 +253,9 @@ class GoogleDriveConnector(RestConnector):
         httpx.ReadTimeout: (ErrorCategory.RETRYABLE, "HTTP_READ_TIMEOUT"),
         httpx.RequestError: (ErrorCategory.FATAL, "HTTP_REQUEST_ERROR"),
         httpx.HTTPStatusError: (ErrorCategory.BUSINESS, "HTTP_STATUS_ERROR"),
+        RestAuthError: (ErrorCategory.AUTH, "HTTP_AUTH_ERROR"),
+        RestRateLimited: (ErrorCategory.RETRYABLE, "HTTP_RATE_LIMITED"),
+        RestUnavailable: (ErrorCategory.RETRYABLE, "HTTP_UNAVAILABLE"),
         DriveContentTooLarge: (ErrorCategory.BUSINESS, "DRIVE_CONTENT_TOO_LARGE"),
         DriveContentUnreadable: (ErrorCategory.BUSINESS, "DRIVE_CONTENT_UNREADABLE"),
     }
@@ -478,7 +488,7 @@ class GoogleDriveConnector(RestConnector):
             timeout=float(os.getenv("NW_TIMEOUT", "30.0")),
         )
         if response.status_code >= 400:
-            response.raise_for_status()
+            raise _rest._status_error("POST", response)
         try:
             answer = response.json() if response.content else None
         except ValueError:

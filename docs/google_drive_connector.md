@@ -294,8 +294,12 @@ Field-level meaning lives on the models in `src/node_wire_google_drive/schema.py
 
 ### Error taxonomy
 
-- `HTTP_STATUS_ERROR` (`BUSINESS`): Drive answered with an error status. REST returns
-  [that status](errors.md#upstream-status).
+- `HTTP_AUTH_ERROR` (`AUTH`): Drive answered 401.
+- `HTTP_RATE_LIMITED` (`RETRYABLE`): Drive answered 429. A rate limit that Drive reports as a 403 (`rateLimitExceeded`,
+  `userRateLimitExceeded`) is `HTTP_STATUS_ERROR` and not retried.
+- `HTTP_UNAVAILABLE` (`RETRYABLE`): 502, 503 or 504 on a read or a delete.
+- `HTTP_STATUS_ERROR` (`BUSINESS`): any other error status, and 502, 503 or 504 on a write (the write may have run). What REST
+  returns is in [Upstream status](errors.md#upstream-status).
 - `HTTP_TIMEOUT`, `HTTP_READ_TIMEOUT`, `HTTP_CONNECT_ERROR` (`RETRYABLE`): Drive didn't answer or couldn't be reached.
 - `HTTP_REQUEST_ERROR` (`FATAL`): any other transport failure.
 - `DRIVE_CONTENT_TOO_LARGE`, `DRIVE_CONTENT_UNREADABLE` (`BUSINESS`): a download that is too big or can't be returned.
