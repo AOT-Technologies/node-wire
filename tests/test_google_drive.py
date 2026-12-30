@@ -23,6 +23,7 @@ import httpx
 import pytest
 import yaml
 from pydantic import ValidationError
+from tenacity import wait_none
 
 import node_wire_runtime.rest as rest
 from node_wire_google_drive.logic import GoogleDriveConnector
@@ -39,7 +40,7 @@ from node_wire_google_drive.schema import (
     DriveFilesDownloadInput,
     DriveFilesExportOutput,
 )
-from node_wire_runtime import SecretProvider
+from node_wire_runtime import SecretProvider, resilience
 from node_wire_runtime.auth import StaticTokenAuthProvider
 from node_wire_runtime.auth.apikey_query import ApiKeyQueryAuthProvider
 from node_wire_runtime.models import ErrorCategory
@@ -311,6 +312,47 @@ async def test_upload_errors_map_like_the_other_actions(monkeypatch: pytest.Monk
         {"action": "drive_files_upload", "name": "a", "mime_type": "text/plain", "content": "x"}
     )
     assert (result.error_code, result.error_category) == ("HTTP_STATUS_ERROR", "BUSINESS")
+
+
+_READ = {"action": "drive_files_get", "fileId": "f"}
+_DELETE = {"action": "drive_files_delete", "fileId": "f"}
+_DOWNLOAD = {"action": "drive_files_download", "fileId": "f"}
+_CREATE = {"action": "drive_files_create", "name": "a"}
+_UPLOAD = {"action": "drive_files_upload", "name": "a", "mime_type": "text/plain", "content": "x"}
+_ALL = (_READ, _DELETE, _DOWNLOAD, _CREATE, _UPLOAD)
+
+
+@pytest.mark.parametrize(
+    ("payload", "status", "code", "category", "calls"),
+    [
+        *[(p, 401, "HTTP_AUTH_ERROR", "AUTH", 1) for p in _ALL],
+        *[(p, 429, "HTTP_RATE_LIMITED", "RETRYABLE", 3) for p in _ALL],
+        *[(p, 503, "HTTP_UNAVAILABLE", "RETRYABLE", 3) for p in (_READ, _DELETE, _DOWNLOAD)],
+        # A gateway error on a write may have run it, so it is never repeated.
+        *[(p, 503, "HTTP_STATUS_ERROR", "BUSINESS", 1) for p in (_CREATE, _UPLOAD)],
+        *[(p, 500, "HTTP_STATUS_ERROR", "BUSINESS", 1) for p in _ALL],
+    ],
+)
+async def test_each_status_gets_its_category(
+    monkeypatch: pytest.MonkeyPatch,
+    payload: dict[str, str],
+    status: int,
+    code: str,
+    category: str,
+    calls: int,
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status, json={}, headers={"Retry-After": "9"})
+
+    _install(monkeypatch, httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(resilience, "wait_exponential", lambda **_: wait_none())
+    result = await _authed().run(payload)
+    assert (result.error_code, result.error_category) == (code, category), result.message
+    assert (result.upstream_status, result.retry_after_seconds) == (status, 9)
+    assert len(seen) == calls
 
 
 async def test_upload_returns_a_non_json_or_empty_answer_as_it_is(

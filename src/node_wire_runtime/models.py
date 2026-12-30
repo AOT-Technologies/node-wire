@@ -29,3 +29,5 @@ class ConnectorResponse(BaseModel):
     details: Optional[Any] = (
         None  # e.g. validation errors: [{"loc": ["url"], "msg": "...", "type": "..."}]
     )
+    upstream_status: Optional[int] = None  # the upstream's own HTTP error status, when it sent one
+    retry_after_seconds: Optional[int] = None  # from the upstream's Retry-After, when it sent one

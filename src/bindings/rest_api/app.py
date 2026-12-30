@@ -25,7 +25,7 @@ from bindings.factory import ConnectorFactory
 from bindings.invoke import ActionNotExposed, ConnectorNotExposed, build_exposure, invoke
 from node_wire_runtime.connector_registry import auto_register
 from node_wire_runtime.manifest import build_manifest
-from node_wire_runtime import ConnectorResponse
+from node_wire_runtime import ConnectorResponse, ErrorCategory
 from node_wire_runtime.errors import ErrorCode, NodeWireError, http_status, reject
 from node_wire_runtime.exposure import ActionExposure
 from node_wire_runtime.config_store import (
@@ -918,7 +918,14 @@ def _make_endpoint(cid: str, act: str) -> Any:
                 action=act,
                 tenant_id=tenant_id,
             ) from exc
-        status = http_status(response.error_category)
+        status = response.upstream_status or http_status(response.error_category)
+        if status in (502, 503, 504) and response.error_category is not ErrorCategory.RETRYABLE:
+            # A write the upstream may have run: clients that retry these statuses would repeat it.
+            # The body still has upstream_status.
+            status = http_status(response.error_category)
+        headers = {}
+        if response.retry_after_seconds is not None and status == response.upstream_status:
+            headers["Retry-After"] = str(response.retry_after_seconds)
 
         if not response.success:
             span.set_status(Status(StatusCode.ERROR))
@@ -930,6 +937,7 @@ def _make_endpoint(cid: str, act: str) -> Any:
         return JSONResponse(
             status_code=status,
             content=response.model_dump(),
+            headers=headers,
         )
 
     return endpoint

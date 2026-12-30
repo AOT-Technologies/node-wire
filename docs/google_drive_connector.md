@@ -177,9 +177,9 @@ You can also use the **Swagger UI** at `http://localhost:8000/docs` to test inte
 
 | Error | Likely cause | Fix |
 |---|---|---|
-| `GDRIVE_AUTH` / `401` or `403` | Service account key file path is wrong, or the JSON is invalid | Double-check `GOOGLE_DRIVE_SA_JSON` points to the correct absolute path |
-| `GDRIVE_AUTH` / `403` on a specific file | Service account doesn't have permission to that file/folder | Share the folder with the service account email |
-| `GDRIVE_BUSINESS_RULE` / `404` | Folder ID is wrong | Check the URL in Drive and re-copy the folder ID |
+| `401` or `403` | Service account key file path is wrong, or the JSON is invalid | Double-check `GOOGLE_DRIVE_SA_JSON` points to the correct absolute path |
+| `403` on a specific file | Service account doesn't have permission to that file/folder | Share the folder with the service account email |
+| `404` | Folder ID is wrong | Check the URL in Drive and re-copy the folder ID |
 | `ValueError`: "service account file not found" | `GOOGLE_DRIVE_SA_JSON` is not inline JSON and its path doesn't exist | Use an absolute path, not a relative one |
 
 ### Security notes
@@ -294,21 +294,15 @@ Field-level meaning lives on the models in `src/node_wire_google_drive/schema.py
 
 ### Error taxonomy
 
-All Google Drive errors are mapped into the platform error taxonomy using wrapper exceptions:
-
-- `GDRIVE_AUTH` (`AUTH`): authentication/authorization issues (for example, 401, 403 without rate-limit reason).
-- `GDRIVE_RATE_LIMIT` (`RETRYABLE`): quota or rate limit issues (403 with `quotaExceeded`/`rateLimitExceeded`, 429, 5xx).
-- `GDRIVE_BUSINESS_RULE` (`BUSINESS`): invalid IDs, conflicts, not found (400, 404, 409).
-- `GDRIVE_FATAL` (`FATAL`): any unhandled `HttpError` status or unexpected exception.
-
-The REST API maps these categories to HTTP status codes:
-
-- `BUSINESS` → 400
-- `AUTH` → 401
-- `RETRYABLE` → 503
-- `FATAL` → 500
-
-The connector never raises raw `HttpError`; it always translates errors into one of these exception classes so Layer A can apply consistent retry and circuit-breaker behavior.
+- `HTTP_AUTH_ERROR` (`AUTH`): Drive answered 401.
+- `HTTP_RATE_LIMITED` (`RETRYABLE`): Drive answered 429. A rate limit that Drive reports as a 403 (`rateLimitExceeded`,
+  `userRateLimitExceeded`) is `HTTP_STATUS_ERROR` and not retried.
+- `HTTP_UNAVAILABLE` (`RETRYABLE`): 502, 503 or 504 on a read or a delete.
+- `HTTP_STATUS_ERROR` (`BUSINESS`): any other error status, and 502, 503 or 504 on a write (the write may have run). What REST
+  returns is in [Upstream status](errors.md#upstream-status).
+- `HTTP_TIMEOUT`, `HTTP_READ_TIMEOUT`, `HTTP_CONNECT_ERROR` (`RETRYABLE`): Drive didn't answer or couldn't be reached.
+- `HTTP_REQUEST_ERROR` (`FATAL`): any other transport failure.
+- `DRIVE_CONTENT_TOO_LARGE`, `DRIVE_CONTENT_UNREADABLE` (`BUSINESS`): a download that is too big or can't be returned.
 
 ### Related
 

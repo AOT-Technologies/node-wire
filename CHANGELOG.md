@@ -68,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: REST returns the external API's own error status.** An upstream 403, 404, 409 or 422 used to reach the caller as 400
+  (or 401), a 429 as 503 (400 from `google_drive`) and a 500 mostly as 400. Now the status is passed on as is, and `ConnectorResponse` has a new
+  `upstream_status` field that is `null` when node-wire itself refused or failed the call. A 502, 503 or 504 on a write keeps its
+  old 400 or 500, so that clients don't repeat a write that may have run; `upstream_status` has the real one. The upstream's
+  `Retry-After` is passed on too (and as `retry_after_seconds`). Error codes, categories and retries are unchanged (except in
+  `google_drive`, see below); clients that checked for exactly 400, 401 or 503 should read `error_category`. See
+  [Upstream status](docs/errors.md#upstream-status).
+- **`node-wire-google-drive`** now sorts Drive's errors like the other generated connectors, instead of calling each one
+  `HTTP_STATUS_ERROR` (`BUSINESS`): a 401 is `HTTP_AUTH_ERROR` (`AUTH`), a 429 is `HTTP_RATE_LIMITED`, and a 502, 503 or 504 on a
+  read or delete is `HTTP_UNAVAILABLE` (both `RETRYABLE`, so they are retried and count towards the circuit breaker).
 - **Generated models no longer cap `maxItems` / `maxLength` at 100 000 or more** (it was only `2147483647`). A bound that large
   limits nothing, and the generated model tests build a value that long, which could hang or exhaust memory in the gate. The
   build report notes the fields affected. Regenerating a connector whose spec has such a bound drops that one `max_length`.
