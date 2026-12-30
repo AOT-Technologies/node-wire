@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: REST returns the external API's own error status.** An upstream 403, 404, 409 or 422 used to reach the caller as 400
+  (or 401), a 429 as 503 and a 500 mostly as 400. Now the status is passed on as is, and `ConnectorResponse` has a new
+  `upstream_status` field that is `null` when node-wire itself refused or failed the call. Error codes, categories and retries
+  are unchanged; clients that checked for exactly 400, 401 or 503 should read `error_category`. See
+  [Upstream status](docs/errors.md#upstream-status).
 - **Generated models no longer cap `maxItems` / `maxLength` at 100 000 or more** (it was only `2147483647`). A bound that large
   limits nothing, and the generated model tests build a value that long, which could hang or exhaust memory in the gate. The
   build report notes the fields affected. Regenerating a connector whose spec has such a bound drops that one `max_length`.

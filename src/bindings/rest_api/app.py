@@ -918,7 +918,7 @@ def _make_endpoint(cid: str, act: str) -> Any:
                 action=act,
                 tenant_id=tenant_id,
             ) from exc
-        status = http_status(response.error_category)
+        status = response.upstream_status or http_status(response.error_category)
 
         if not response.success:
             span.set_status(Status(StatusCode.ERROR))

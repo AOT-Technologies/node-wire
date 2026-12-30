@@ -28,12 +28,14 @@ A failure is a `ConnectorResponse` with `success: false`:
   "error_category": "AUTH",
   "message": "X-Tenant-ID is required when multitenancy is enabled",
   "trace_id": "3b5d519f-7a6f-439b-937d-12615e0706e6",
-  "details": null
+  "details": null,
+  "upstream_status": null
 }
 ```
 
 `details` is set for some codes, for example, `VALIDATION_ERROR` lists `{"loc": [...], "msg": ...}` per
-bad field. On MCP the same failure also reads as one line:
+bad field. `upstream_status` is the HTTP status (400-599) the external API
+answered with, or `null` when node-wire itself refused or failed the call. On MCP the same failure also reads as one line:
 
 ```text
 MISSING_TENANT [AUTH]: X-Tenant-ID is required when multitenancy is enabled (trace_id=3b5d519f-7a6f-439b-937d-12615e0706e6)
@@ -41,14 +43,28 @@ MISSING_TENANT [AUTH]: X-Tenant-ID is required when multitenancy is enabled (tra
 
 ## Categories
 
-The category decides the HTTP status REST uses for a connector failure:
+The category decides whether node-wire retries, and the HTTP status REST uses when there is no
+[upstream status](#upstream-status):
 
-| Category | Meaning | HTTP status (REST, connector failures) |
+| Category | Meaning | HTTP status (REST, no upstream status) |
 |---|---|---|
 | `BUSINESS` | The request is wrong; fix it and retry | 400 |
 | `AUTH` | Not authenticated, or not allowed | 401 |
 | `RETRYABLE` | Transient; retrying may succeed | 503 |
 | `FATAL` | The server or upstream is misconfigured or broken | 500 |
+
+## Upstream status
+
+When the external API answers a connector with an HTTP error, REST returns that status as is (a 404 stays a 404) and
+sets `upstream_status`. After retries it is the last answer's status. The code and category don't change.
+
+- **Whose error is it?** A 401, 403 or 404 with `upstream_status` set came from the external API, for example, because the
+  connector's own credential was refused. With `null` it came from node-wire.
+- **Retry on the category, not the status.** Only `RETRYABLE` is safe to repeat. A 502, 503 or 504 on a write is not
+  `RETRYABLE`: the API may already have run it, so a client that retries every 503 could run it twice.
+- **No upstream status:** timeouts, connection failures, an open circuit breaker, a failed OAuth token request, APIs that report
+  errors inside a 200, and connectors that raise their own exceptions (`slack`, `smtp`, `postgres`). `http_generic` returns every
+  answer as a success, with the status in `data.status_code`.
 
 ## Where a code comes from
 
@@ -95,8 +111,8 @@ The following table shows how each surface reports a failed call:
 
 | Surface | A failed call |
 |---|---|
-| REST | The envelope, plus `detail` (the message) for clients of the plain FastAPI errors. Connector failures: status from the [category](#categories). Refused before running: the status REST has always used, for example, 400 `MISSING_TENANT`, 403 `CONFIG_NOT_FOUND` (fail-closed), 404 `CONNECTOR_NOT_AVAILABLE`, 409 `CONFIG_NAME_CONFLICT`, 429 `RATE_LIMIT_EXCEEDED` with `Retry-After` |
-| gRPC | `InvokeResponse` with `success`, `error_code`, `error_category`, `message`, `trace_id` |
+| REST | The envelope, plus `detail` (the message) for clients of the plain FastAPI errors. Connector failures: the [upstream status](#upstream-status), else the status from the [category](#categories). Refused before running: the status REST has always used, for example, 400 `MISSING_TENANT`, 403 `CONFIG_NOT_FOUND` (fail-closed), 404 `CONNECTOR_NOT_AVAILABLE`, 409 `CONFIG_NAME_CONFLICT`, 429 `RATE_LIMIT_EXCEEDED` with `Retry-After` |
+| gRPC | `InvokeResponse` with `success`, `error_code`, `error_category`, `message`, `trace_id` (no `upstream_status`) |
 | MCP, node-wire host | `isError: true`; the text is the one-line form; `structuredContent` is the envelope (the tools' declared output schema) |
 | MCP, stacklok-built server | `isError: true`; the text is the one-line form (after FastMCP's `Error executing tool <name>: ` for failures inside a tool) |
 

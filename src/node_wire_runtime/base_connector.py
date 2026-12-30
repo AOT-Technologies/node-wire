@@ -29,6 +29,7 @@ from typing import (
     List,
 )
 
+import httpx
 from opentelemetry import metrics, trace
 from opentelemetry.trace import Tracer
 from opentelemetry.util.types import AttributeValue
@@ -113,6 +114,13 @@ def _merge_nested_failure_details(nested: ConnectorResponse) -> Any:
         merged.setdefault("nested_trace_id", tid)
         return merged
     return {"nested_trace_id": tid, "nested_details": d}
+
+
+def _upstream_status(exc: Exception) -> Optional[int]:
+    """The error status the upstream answered with; ``None`` when it sent none (a timeout, say)."""
+    if isinstance(exc, httpx.HTTPStatusError) and 400 <= exc.response.status_code <= 599:
+        return exc.response.status_code
+    return None
 
 
 # principal, tenant_id, scopes — set during :meth:`run` for nested :meth:`call_action`.
@@ -851,6 +859,7 @@ class BaseConnector(ABC):
                     message=nested.message,
                     trace_id=trace_id,
                     details=_merge_nested_failure_details(nested),
+                    upstream_status=nested.upstream_status,
                 )
                 return _response
             except Exception as exc:  # noqa: BLE001
@@ -876,6 +885,7 @@ class BaseConnector(ABC):
                     error_category=mapped.category,
                     message=redact_credentials(str(exc)),
                     trace_id=trace_id,
+                    upstream_status=_upstream_status(exc),
                 )
                 return _response
             finally:
