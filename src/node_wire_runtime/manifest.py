@@ -93,6 +93,7 @@ def _connector_response_schema(output_model: Type[BaseModel]) -> Dict[str, Any]:
             "trace_id": {"type": "string"},
             "details": {},
             "upstream_status": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            "retry_after_seconds": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
         },
         "required": ["success", "trace_id"],
     }

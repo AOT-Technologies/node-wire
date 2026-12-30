@@ -7,13 +7,17 @@ from __future__ import annotations
 import contextvars
 import inspect
 import logging
+import math
 import os
+import re
 import time
 import uuid
 from abc import ABC
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import (
     Annotated,
     Any,
@@ -121,6 +125,22 @@ def _upstream_status(exc: Exception) -> Optional[int]:
     if isinstance(exc, httpx.HTTPStatusError) and 400 <= exc.response.status_code <= 599:
         return exc.response.status_code
     return None
+
+
+def _retry_after_seconds(exc: Exception) -> Optional[int]:
+    """The upstream's ``Retry-After`` (seconds or a date) in seconds; ``None`` if absent or invalid."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return None
+    value = exc.response.headers.get("retry-after", "").strip()
+    if re.fullmatch(r"[0-9]{1,9}", value):
+        return int(value)
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0, math.ceil((when - datetime.now(timezone.utc)).total_seconds()))
 
 
 # principal, tenant_id, scopes — set during :meth:`run` for nested :meth:`call_action`.
@@ -860,6 +880,7 @@ class BaseConnector(ABC):
                     trace_id=trace_id,
                     details=_merge_nested_failure_details(nested),
                     upstream_status=nested.upstream_status,
+                    retry_after_seconds=nested.retry_after_seconds,
                 )
                 return _response
             except Exception as exc:  # noqa: BLE001
@@ -886,6 +907,7 @@ class BaseConnector(ABC):
                     message=redact_credentials(str(exc)),
                     trace_id=trace_id,
                     upstream_status=_upstream_status(exc),
+                    retry_after_seconds=_retry_after_seconds(exc),
                 )
                 return _response
             finally:

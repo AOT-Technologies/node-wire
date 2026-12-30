@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from typing import Any, ClassVar, Literal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -166,8 +168,6 @@ def upstream(monkeypatch: pytest.MonkeyPatch) -> Upstream:
         *[(m, 401, "AUTH", 1) for m in ("GET", "POST")],
         *[(m, 429, "RETRYABLE", 3) for m in ("GET", "POST")],
         *[("GET", s, "RETRYABLE", 3) for s in (502, 503, 504)],
-        # A gateway error on a write may have run it: passed on, but still never retried.
-        *[("POST", s, "BUSINESS", 1) for s in (502, 503, 504)],
         ("GET", 520, "BUSINESS", 1),  # not a standard code (Cloudflare)
     ],
 )
@@ -179,6 +179,57 @@ def test_the_upstream_status_is_passed_on(
     assert (resp.status_code, body["upstream_status"]) == (status, status)
     assert (body["success"], body["error_category"]) == (False, category)
     assert made == calls
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_gateway_error_on_a_write_does_not_invite_a_retry(
+    upstream: Upstream, status: int
+) -> None:
+    """The write may have run, and a client that retries every 503 would run it twice."""
+    answer = httpx.Response(status, headers={"Retry-After": "5"})
+    resp, calls = upstream(answer, method="POST")
+    body = resp.json()
+    assert (resp.status_code, body["upstream_status"], calls) == (400, status, 1)
+    assert body["error_category"] == "BUSINESS"
+    assert "retry-after" not in resp.headers
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [
+        ("30", 30),
+        ("0", 0),
+        ("Wed, 21 Oct 2015 07:28:00 GMT", 0),  # already past
+        ("Wed, 21 Oct 2015 07:28:00 -0000", 0),  # a date without a zone
+        ("soon", None),
+        ("-5", None),
+        ("1.5", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_the_upstream_retry_after_is_passed_on(
+    upstream: Upstream, value: str | None, seconds: int | None
+) -> None:
+    headers = {} if value is None else {"Retry-After": value}
+    resp, _ = upstream(httpx.Response(429, headers=headers), method="POST")
+    assert resp.status_code == 429
+    got = resp.json()["retry_after_seconds"]
+    assert got == seconds
+    assert resp.headers.get("retry-after") == (None if seconds is None else str(seconds))
+
+
+def test_an_upstream_retry_after_date_becomes_seconds(upstream: Upstream) -> None:
+    later = format_datetime(datetime.now(timezone.utc) + timedelta(hours=1), usegmt=True)
+    resp, _ = upstream(httpx.Response(429, headers={"Retry-After": later}))
+    assert 3500 < int(resp.headers["retry-after"]) <= 3600
+
+
+@pytest.mark.parametrize("status", [403, 503])
+def test_retry_after_on_other_statuses_and_nested_calls(upstream: Upstream, status: int) -> None:
+    resp, _ = upstream(httpx.Response(status, headers={"Retry-After": "7"}), nested=True)
+    assert (resp.status_code, resp.headers["retry-after"]) == (status, "7")
+    assert resp.json()["retry_after_seconds"] == 7
 
 
 def test_after_retries_the_last_status_counts(upstream: Upstream) -> None:
