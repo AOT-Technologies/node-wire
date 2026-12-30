@@ -440,7 +440,9 @@ print(f"{cid}: {count} actions")
 """
 
 
-def _load_in_child(staging: Path, connector_id: str, log: Callable[[str], None]) -> None:
+def _load_in_child(
+    staging: Path, connector_id: str, log: Callable[[str], None], timeout: float
+) -> None:
     """Import the unpacked connector in its own process, before this checkout changes."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     env["PYTHONPATH"] = os.pathsep.join(
@@ -455,10 +457,10 @@ def _load_in_child(staging: Path, connector_id: str, log: Callable[[str], None])
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=IMPORT_TIMEOUT,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        raise BundleError(f"{connector_id} didn't load within {IMPORT_TIMEOUT:.0f} s") from exc
+        raise BundleError(f"{connector_id} didn't load within {timeout:.0f} s") from exc
     if done.returncode != 0:
         lines = (done.stderr or done.stdout).strip().splitlines() or ["no output"]
         raise BundleError(f"{connector_id} doesn't load here: {lines[-1]}")
@@ -498,6 +500,7 @@ def import_connector(
     *,
     force: bool = False,
     log: Callable[[str], None] = lambda line: None,
+    timeout: float = IMPORT_TIMEOUT,
 ) -> Inspected:
     """Install the connector. Runs its code. Any failure leaves the checkout as it was."""
     info = inspect_bundle(root, data)
@@ -523,7 +526,7 @@ def import_connector(
             path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
-        _load_in_child(staging, cid, log)
+        _load_in_child(staging, cid, log, timeout)
 
         before = {path: path.read_bytes() if path.is_file() else None for path in shared}
         for folder in folders:

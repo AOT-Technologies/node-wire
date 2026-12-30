@@ -249,6 +249,20 @@ async def test_an_import_survives_a_restart_and_a_new_container(
     assert not deployed.exists()
 
 
+async def test_an_import_stays_loaded_when_its_copy_could_not_be_saved(
+    svc: Any, repo: Path, loaded: list[bytes], deployed: Path
+) -> None:
+    before = tree(repo)
+    deployed.parent.write_text("in the way", encoding="utf-8")  # the folder can't be made
+    view = await run_import(svc, ZIP)
+    assert (
+        view["status"] == "published" and "gone after a restart" in view["publish"]["restart_note"]
+    )
+    assert loaded == [(repo / LOGIC).read_bytes()], "what is loaded is still on disk"
+    await imports.discard(svc, view["id"])
+    assert tree(repo) == before
+
+
 async def test_restore_keeps_a_newer_version_and_skips_what_no_longer_fits(
     svc: Any, repo: Path, loaded: list[bytes], deployed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -261,6 +275,36 @@ async def test_restore_keeps_a_newer_version_and_skips_what_no_longer_fits(
     imports.restore_saved()  # the damaged one comes first and stops nothing
     assert (repo / LOGIC).read_bytes() == b"# rebuilt here since\n"
     assert os.environ["NW_ALLOWED_CONNECTORS"] == CID
+
+
+async def test_a_slow_restore_is_skipped_instead_of_holding_up_the_server(
+    svc: Any, repo: Path, loaded: list[bytes], deployed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fresh = tree(repo)
+    await run_import(svc, ZIP)
+    new_container(repo, fresh, monkeypatch)
+
+    monkeypatch.setattr(imports, "RESTORE_EACH", 2.0)
+    deployed.write_bytes(with_logic(b"\nimport time\ntime.sleep(120)\n"))
+    started = time.monotonic()
+    imports.restore_saved()
+    assert time.monotonic() - started < 60
+    assert tree(repo) == fresh and os.environ["NW_ALLOWED_CONNECTORS"] == "other"
+
+    deployed.write_bytes(ZIP)
+    monkeypatch.setattr(imports, "RESTORE_EACH", 60.0)
+    monkeypatch.setattr(imports, "RESTORE_ALL", 0.0)  # the ones before it used up the time
+    imports.restore_saved()
+    assert tree(repo) == fresh and os.environ["NW_ALLOWED_CONNECTORS"] == "other"
+
+    monkeypatch.setattr(imports, "RESTORE_ALL", 60.0)  # the next start
+    imports.restore_saved()
+    assert (repo / LOGIC).is_file() and os.environ["NW_ALLOWED_CONNECTORS"] == f"other,{CID}"
+
+    monkeypatch.setattr(imports, "RESTORE_ALL", 0.0)
+    monkeypatch.setenv("NW_ALLOWED_CONNECTORS", "other")
+    imports.restore_saved()  # already in place: costs no time, so it isn't skipped
+    assert os.environ["NW_ALLOWED_CONNECTORS"] == f"other,{CID}"
 
 
 # ---- connectors published from a build --------------------------------------------------

@@ -122,7 +122,9 @@ Back up the volume and the master key separately.
 
 Connectors you **publish** from Build a connector or Build with AI, and the ones an admin **imports**, are written into the
 image's checkout. A copy of each is kept in `/data/connectors` and put back at every start, so they survive a restart and a new
-container; **Discard** removes the copy. One that no longer fits the new image is skipped and logged. Exposure profiles
+container; **Discard** removes the copy. One that no longer fits the new image is skipped and logged. So is one that takes
+over 30 seconds to load, or is left after 45 seconds in total, so a slow restore can't hold up the server; the next start tries
+it again. Exposure profiles
 (`expose/`) aren't kept: create them again in a new container.
 
 Importing runs the sender's code with access to every tenant's

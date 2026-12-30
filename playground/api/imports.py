@@ -19,6 +19,7 @@ import contextlib
 import logging
 import os
 import shutil
+import time
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,10 @@ from playground.api.jobs import (
 logger = logging.getLogger("playground.imports")
 
 TIMEOUT = 10 * 60.0
+# Restoring holds up the server's start, and kubernetes.yaml's liveness probe gives up after about
+# 90 s. A connector takes 5 to 8 s on one CPU.
+RESTORE_EACH = 30.0
+RESTORE_ALL = 45.0
 
 
 def _bundle(svc: Any, job_id: str) -> Path:
@@ -163,7 +168,6 @@ async def _run(svc: Any, job_id: str, *, replace: bool) -> None:
     factory = svc.pg.factory()
     try:
         await asyncio.to_thread(hot_load, factory, cid)
-        await asyncio.to_thread(_keep, svc, job_id, cid, _bundle(svc, job_id).read_bytes())
     except Exception as exc:  # noqa: BLE001 - any failure to load undoes the import
         logger.exception("import: %s didn't load", single_line(cid))
         await _undo(svc, job_id)
@@ -178,13 +182,21 @@ async def _run(svc: Any, job_id: str, *, replace: bool) -> None:
     if svc.pg.chat is not None:
         svc.pg.chat.reset_tools()
     allowed = mode.is_deployed() or await asyncio.to_thread(allow_in_env, REPO / ".env", cid)
+    note = (
+        "Public REST routes and /docs list it after the next restart."
+        if allowed
+        else f"Add {cid} to NW_ALLOWED_CONNECTORS, or it won't load after a restart."
+    )
+    try:
+        await asyncio.to_thread(_keep, svc, job_id, cid, _bundle(svc, job_id).read_bytes())
+    except Exception:  # noqa: BLE001 - as in Publish: it is loaded and works; only the copy is missing
+        logger.exception("import: couldn't keep a copy of %s", single_line(cid))
+        note = "It couldn't be saved, so it will be gone after a restart. The server log says why."
     job = await svc.load(job_id)
     job["state"]["publish"] = {
         "tenants": [],
         "published_at": now(),
-        "restart_note": "Public REST routes and /docs list it after the next restart."
-        if allowed
-        else f"Add {cid} to NW_ALLOWED_CONNECTORS, or it won't load after a restart.",
+        "restart_note": note,
         "profile_hint": None,
     }
     await svc._finish_step(job, ok=True)
@@ -275,16 +287,24 @@ def forget(svc: Any, job_id: str, cid: str) -> None:
 def restore_saved() -> None:
     """Put imported and published connectors back into a new container, before the server loads connectors.
 
-    One that no longer fits (a newer image ships its own, a package is gone) is logged and
-    skipped: it never stops the server.
+    One that no longer fits (a newer image ships its own, a package is gone), hangs, or is left when
+    the time is up is logged and skipped: it never stops the server. The next start tries it again.
     """
+    deadline = time.monotonic() + RESTORE_ALL
     for saved in sorted((data_dir() / "connectors").glob("*.zip")):
         try:
             data = saved.read_bytes()
             info = inspect_bundle(REPO, data)
             cid = info.connector_id
             if not (info.exists and _current(info, saved)):
-                import_connector(REPO, data, force=info.exists)
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    logger.error(
+                        "playground: no time left to restore connector %s; restart to try again",
+                        single_line(cid),
+                    )
+                    continue
+                import_connector(REPO, data, force=info.exists, timeout=min(RESTORE_EACH, left))
                 logger.info("playground: restored connector %s", single_line(cid))
             allowed = os.environ.get("NW_ALLOWED_CONNECTORS", "")
             ids = [i.strip() for i in allowed.split(",") if i.strip()]
