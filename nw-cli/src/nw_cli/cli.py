@@ -28,6 +28,7 @@ from nw_mcp_builder.generate.connector_project import profiles_in_sync
 from nw_mcp_builder.tool_listing import DEFAULT_MAX_TOOL_LISTING_KB
 
 from nw_cli import ui
+from nw_cli.bundle import MAX_ZIP, allow_in_env, export_connector, import_connector, inspect_bundle
 from nw_cli.expose import expose_app, refresh_profiles
 from nw_cli.menu import Option, choose
 from nw_cli.names import docker_image_tag, mcp_project_dir
@@ -758,6 +759,74 @@ def _build_project_image(project: Path, tag: str, *, image: str | None = None) -
             ),
         )
         progress.result("Image", image)
+
+
+@app.command("export")
+@guard
+def export(
+    id: str = typer.Option(..., "--connector-id", help="Connector id", callback=_connector_id),
+    output: Optional[Path] = typer.Option(
+        None, "--output", help="File to write [default: <id>-<version>.zip here]"
+    ),
+) -> None:
+    """Export a connector to one .zip that `nw import` or the playground can import."""
+    exported = export_connector(resolve_node_wire_root(), id)
+    path = output or Path(exported.filename)
+    path.write_bytes(exported.data)
+    console.print(f"Exported {id} to {path}", highlight=False, markup=False, soft_wrap=True)
+    for note in exported.notes:
+        console.print(f"  {note}", highlight=False, markup=False, soft_wrap=True)
+    console.print("\nIt carries these settings. Check that nothing here is private:")
+    _print_entry(exported.entry)
+    console.print("Not included: tenant configs, secret values, exposure profiles.")
+
+
+def _print_entry(entry: dict[str, Any]) -> None:
+    import yaml
+
+    text = yaml.safe_dump(entry, sort_keys=False, allow_unicode=True)
+    console.print(
+        "".join(f"    {line}\n" for line in text.splitlines()), highlight=False, markup=False
+    )
+
+
+@app.command("import")
+@guard
+def import_(
+    file: Path = typer.Argument(..., help="The .zip from `nw export`", exists=True, dir_okay=False),
+    force: bool = typer.Option(False, "--force", help="Replace this connector if it exists"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before importing"),
+) -> None:
+    """Import a connector that someone exported. This runs the connector's code."""
+    root = resolve_node_wire_root()
+    with file.open("rb") as f:
+        data = f.read(MAX_ZIP + 1)
+    info = inspect_bundle(root, data)
+    console.print(
+        f"{info.connector_id} {info.version} ({len(info.files)} files, "
+        f"exported with node-wire {info.exported_with})",
+        highlight=False,
+        markup=False,
+    )
+    _print_entry(info.entry)
+    for text in info.warnings:
+        ui.warning(text)
+    if not info.problems and not (info.exists and not force):
+        ui.warning(
+            "Importing runs this connector's code on this computer. Only import files from people you trust."
+        )
+        if not yes:
+            if not is_interactive():
+                raise ui.usage_error("required without a terminal", flags="--yes")
+            typer.confirm("Import it?", abort=True)
+    import_connector(root, data, force=force, log=lambda line: console.print(line, markup=False))
+    console.print(f"Imported {info.connector_id} {info.version}", highlight=False, markup=False)
+    steps = [ui.Step("Restart node-wire or the playground to load it")]
+    if info.secrets:
+        steps.append(ui.Step(f"Add a config with its secrets: {', '.join(info.secrets)}"))
+    if not allow_in_env(root / ".env", info.connector_id):
+        steps.insert(0, ui.Step(f"Add {info.connector_id} to NW_ALLOWED_CONNECTORS"))
+    ui.next_steps(steps)
 
 
 @app.command("playground")

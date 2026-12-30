@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Connectors (board 04): every connector with its config count for the header tenant.
 import { useMemo, useState } from 'react';
-import { type DotStatus, Callout, EmptyState, Inline, LinkButton, ListRow, NativeSelect, SearchInput, Stack, StatusDot, SwitchChip, Text, Tile, type IconName } from '../../ui';
+import { type DotStatus, Button, Callout, EmptyState, Inline, LinkButton, ListRow, NativeSelect, SearchInput, Stack, StatusDot, SwitchChip, Text, Tile, type IconName } from '../../ui';
 import { useConnectors, usePreloadConnector } from '../../lib/queries';
 import { plural } from '../../lib/format';
 import type { ConnectorSummary } from '../../lib/types';
+import { useCanManageSettings } from '../../lib/auth';
 import { NoTenant } from '../shared/NoTenant';
+import { ImportDialog } from './ImportDialog';
 import css from './ConnectorsPage.module.css';
 
 /** Config health per connector: green when every config passed Test connection; amber when any
@@ -38,6 +40,8 @@ export function ConnectorTile({ id, monogram, size }: { id: string; monogram?: s
 export default function ConnectorsPage() {
   const q = useConnectors();
   const preload = usePreloadConnector();
+  const canManage = useCanManageSettings();
+  const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [setUpOnly, setSetUpOnly] = useState(false);
@@ -64,9 +68,15 @@ export default function ConnectorsPage() {
         </Stack>
         <SearchInput label="Search connectors" placeholder="Search connectors" value={search} onChange={setSearch} />
       </div>
-      <Callout kind="info" noIcon action={<LinkButton to="/connectors/build" variant="outline" size="sm">Build a connector</LinkButton>}>
+      <Callout kind="info" noIcon action={(
+        <Inline gap={2} align="center">
+          {canManage && <Button variant="outline" size="sm" icon="upload" onClick={() => setImporting(true)}>Import</Button>}
+          <LinkButton to="/connectors/build" variant="outline" size="sm">Build a connector</LinkButton>
+        </Inline>
+      )}>
         Need a system that isn't listed? Generate a connector from an OpenAPI spec with the node-wire CLI, or build one with AI.
       </Callout>
+      {canManage && <ImportDialog open={importing} onClose={() => setImporting(false)} />}
       <NoTenant>
         <Stack gap={8}>
           <div className={css.filters}>

@@ -259,5 +259,6 @@ def register_all_packages(node_wire_root: Path, connector_id: str) -> bool:
     new_text = (
         text[: match.start()] + match.group(1) + new_body + match.group(3) + text[match.end() :]
     )
-    script.write_text(new_text, encoding="utf-8")
+    # A bash script: Windows' own line endings would break it.
+    script.write_text(new_text, encoding="utf-8", newline="\n")
     return True

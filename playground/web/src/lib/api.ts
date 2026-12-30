@@ -68,6 +68,21 @@ export const put = <T>(path: string, body?: unknown, opts?: { tenant?: string | 
 export const patch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {});
 export const del = <T>(path: string, opts?: { tenant?: string | null }) => request<T>('DELETE', path, undefined, opts);
 
+/** Saves a file the API sends, under the name the server gives it. */
+export async function download(path: string): Promise<void> {
+  const res = await fetch(`${API}/${path}`, { credentials: 'same-origin' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    authSignal(res.status, data);
+    throw new ApiError(res.status, data);
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 /** Multipart upload (build resources, chat attachments). */
 export async function upload<T>(path: string, form: FormData): Promise<T> {
   const headers: Record<string, string> = {};

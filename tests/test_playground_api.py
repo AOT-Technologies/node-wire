@@ -953,6 +953,29 @@ def test_url_spec_is_kept_for_the_cli_and_split_uploads_are_refused(
     assert r.status_code == 400 and "Give its URL" in r.json()["message"]
 
 
+def test_export_a_connector_and_preview_it_as_an_import(client: TestClient) -> None:
+    import base64
+
+    r = client.get("/playground/api/connectors/opensanctions/export")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    assert 'filename="opensanctions-' in r.headers["content-disposition"]
+    assert client.get("/playground/api/connectors/nothing_here/export").status_code == 400
+
+    body = {"content_b64": base64.b64encode(r.content).decode()}
+    job = client.post("/playground/api/imports", json=body)
+    assert job.status_code == 201 and job.json()["bundle"]["exists"] is True
+    url = f"/playground/api/imports/{job.json()['id']}"
+    assert client.post(f"{url}/install", json={}).status_code == 400  # Replace isn't ticked
+    # Deployed, permissions go by path: the build routes must not reach an import.
+    for step in ("discard", "cancel"):
+        refused = client.post(f"/playground/api/builds/{job.json()['id']}/{step}")
+        assert refused.status_code == 400 and "/imports" in refused.json()["message"]
+    assert client.post(f"{url}/discard").json()["status"] == "discarded"
+    build = client.post("/playground/api/builds", json={"kind": "cli"}).json()
+    assert client.post(f"/playground/api/imports/{build['id']}/discard").status_code == 400
+    assert client.post("/playground/api/builds", json={"kind": "import"}).status_code == 400
+
+
 def test_new_builds_skip_mcp_host_and_wheels_by_default(client: TestClient) -> None:
     job = client.post("/playground/api/builds", json={"kind": "cli"}).json()
     assert job["options"] == {"wiring": True, "mcp": False, "wheels": False, "replace": False}

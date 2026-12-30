@@ -56,6 +56,24 @@ def wire_connectors_yaml(
     extra_auth_blocks: dict[str, dict[str, Any]] | None = None,
     headers: dict[str, str] | None = None,
 ) -> None:
+    block: dict[str, Any] = {
+        "enabled": True,
+        "exposed_via": ["rest", "grpc", "mcp"],
+        "base_url": base_url,
+    }
+    if auth_block:
+        block["auth"] = auth_block
+    if extra_auth_blocks:
+        # Named schemes beyond the connector default (multi-scheme specs).
+        block["auth_schemes"] = extra_auth_blocks
+    if headers:
+        # Sent on every request; `${VAR}` is substituted from the environment on load.
+        block["headers"] = dict(headers)
+    wire_connector_entry(path, connector_id, block)
+
+
+def wire_connector_entry(path: Path, connector_id: str, block: dict[str, Any]) -> None:
+    """Add or replace one connector's entry; every other line of the file is kept."""
     try:
         from ruamel.yaml import YAML
     except ImportError as exc:
@@ -73,20 +91,6 @@ def wire_connectors_yaml(
         data = {}
     if "connectors" not in data or data["connectors"] is None:
         data["connectors"] = {}
-
-    block: dict[str, Any] = {
-        "enabled": True,
-        "exposed_via": ["rest", "grpc", "mcp"],
-        "base_url": base_url,
-    }
-    if auth_block:
-        block["auth"] = auth_block
-    if extra_auth_blocks:
-        # Named schemes beyond the connector default (multi-scheme specs).
-        block["auth_schemes"] = extra_auth_blocks
-    if headers:
-        # Sent on every request; `${VAR}` is substituted from the environment on load.
-        block["headers"] = dict(headers)
     data["connectors"][connector_id] = block
 
     out = io.StringIO()

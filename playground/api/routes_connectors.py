@@ -16,6 +16,7 @@ from fastapi import APIRouter, Body, Request, Response
 
 from playground.api.data import dumps, now
 from playground.api.errors import PlaygroundError, not_found, validation
+from playground.api.jobs import REPO
 from playground.api.read_actions import PROBES, is_read_only
 from playground.api.state import Playground, multitenant, tenant_of
 from playground.engine.actions import call_action, config_arg, error_view
@@ -222,6 +223,24 @@ def build_router(pg: Playground) -> APIRouter:
         await asyncio.to_thread(_require, cid)
         text = await asyncio.to_thread(pg.catalog.readme, cid)
         return etag_json(request, {"connector_id": cid, "markdown": text})
+
+    @r.get("/connectors/{cid}/export")
+    async def export(cid: str) -> Response:
+        """The connector as one file for another node-wire (deployed: admins only)."""
+        from nw_cli.bundle import BundleError, export_connector
+
+        try:
+            out = await asyncio.to_thread(export_connector, REPO, cid)
+        except BundleError as exc:
+            raise validation(f"{exc}.") from None
+        return Response(
+            out.data,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{out.filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @r.get("/connectors/{cid}/actions/{action}")
     async def action_schema(request: Request, cid: str, action: str) -> Response:
